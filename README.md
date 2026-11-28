@@ -266,7 +266,7 @@ bean share -seal -out for-ana.bean -note "my lipids" -type 'comparison.*'
 bean check-bundle for-ana.bean     # what Ana runs: it asks for the six words, checks, then shows what it holds
 ```
 
-Two people who both run bean can share with no words read out. The reader makes a key file once with `bean address`, and gives its address to the sender. `bean share -for <address>` seals a package to it, and `bean check-bundle -key <file>` opens it. A reply goes back the same way: `bean reply -for`, and `bean accept -key`. [docs/FIRST-RUN.md](docs/FIRST-RUN.md) is one page for the two people. [docs/SHARE.md](docs/SHARE.md) says what that costs: a key file to guard, and no call that says which share a package is.
+Two people who both run bean can share with no words read out. The reader makes a key file once with `bean address`, protected with a passphrase, and gives its address to the sender. `bean share -for <address>` seals a package to it, and `bean check-bundle -key <file>` opens it. A reply goes back the same way: `bean reply -for`, and `bean accept -key`. [docs/FIRST-RUN.md](docs/FIRST-RUN.md) is one page for the two people. [docs/SHARE.md](docs/SHARE.md) says what that costs: a key file and its passphrase to guard, and no call that says which share a package is.
 
 - It shows what will leave and asks first. Only the records you choose go, with what they are about. Files go only with `-files`, and a lab report only when you name it.
 - The reader can tell that each record is yours and unchanged, and that nothing was added or removed. They can check it without bean: `tools/second/checkbundle.py`.
@@ -364,7 +364,7 @@ A backup is a copy of the log. An export is plain files for leaving; `bean resto
 
 **What a backup and an export do not hold.** Keep each of these yourself.
 
-- **A key file from `bean address`.** It is outside the log, and the 24 words do not bring it back. Without it, no package that was sealed to its address opens again. bean does not encrypt a key file, so keep it as any secret key is kept ([SECURITY.md](SECURITY.md), [docs/SHARE.md](docs/SHARE.md#seal-it-to-a-readers-address)).
+- **A key file from `bean address`.** It is outside the log, and the 24 words do not bring it back. Without it, or without its passphrase, no package that was sealed to its address opens again. From 0.8.9 bean protects a new key file with a passphrase, unless you pass `-plain`. Keep the file as any secret key is kept ([SECURITY.md](SECURITY.md), [docs/SHARE.md](docs/SHARE.md#seal-it-to-a-readers-address)).
 - **A package or a bundle that you sent or received.** It is a file or a folder outside the log.
 - **A reference pack.** A saved comparison names its pack by a SHA-256, and nobody computes that comparison again without the file.
 - **What an export leaves out of the log.** The records that you deleted, and the files of `local/`, which [docs/COMMANDS.md](docs/COMMANDS.md#files-in-a-log-folder) lists. `manifest.json` in an export lists what bean did not write, and why.

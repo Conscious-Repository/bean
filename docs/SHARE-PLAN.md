@@ -66,7 +66,7 @@ This is one release. A step that seals with no step that opens would leave a rea
 - Whoever has a copy of the file opens every package that was sealed to it. That holds for as long as a copy of the package exists.
 - A folder that syncs, and a backup, each hold a copy of the file.
 - An address cannot be taken back. If the file is stolen, tell each sender to stop, by another channel.
-- A program that runs as you, such as an assistant with a shell, opens such a package with no word typed.
+- A program that runs as you, such as an assistant with a shell, opens such a package with no word typed. (For a plain key file. Since 0.8.9 a protected file has lines of its own, DECISIONS 362.)
 - A sender needs the eight address words from you, and gives them to bean with every share.
 - No call tells you which share a package is. The check shows its time and id. Ask the sender, by another way than the package came.
 - To open on a second machine you copy the file, and every copy opens everything.
@@ -88,7 +88,7 @@ This is one release. A step that seals with no step that opens would leave a rea
 - The package is sealed to an address. Whoever holds the key file of that address can open it.
 - bean checked only that the address words belong to the address.
 - A reader with only a browser, or with an earlier bean, cannot open it. Such a reader needs a package that is sealed with words.
-- A program that runs as the reader opens it with no word typed.
+- If the reader's key file has no passphrase, a program that runs as the reader opens it with no word typed. bean cannot tell whether it has one. (Since 0.8.9, DECISIONS 362.)
 - It stays closed only while the key file stays with the reader and the cipher holds. That is so for as long as any copy of the file exists.
 - You cannot open this file again, unless the address is your own. To keep a copy, do not delete those records, or keep a `bean export`.
 - The record names no address. A `-note` can say who the package is for. The note is signed, and travels to the reader and to whoever gets the bundle later.
@@ -115,7 +115,7 @@ A package that is sealed to a key can be opened the moment it is written. So the
 - **One scan decides what a file is.** After the first line, split on LF. Find the first line that starts `---`, in the first 4 KiB. Refuse a CR before it. Exactly one line starts `->`. It starts `-> scrypt ` or `-> X25519 `. Anything else is refused before any work.
 - **A file for two readers is refused,** though the `age` tool opens it. The documents say so.
 - **`-key <file>`** on `check-bundle` and on `reply -to` names an identity file with exactly one identity. bean tries that key and no other. A flag comes before the file's name.
-- **A key file that is protected with a passphrase is refused** in this step, with a line that says so.
+- **A key file that is protected with a passphrase is refused** in this step, with a line that says so. 0.8.9 opens one (DECISIONS 362).
 - **A file that is not such a key** gets one fixed line, with nothing of the file in it.
 
 **The lines.**
@@ -230,7 +230,7 @@ It adds these points, which the plan left open.
 
 ## Later, each with a real case and a design of its own
 
-- **A key file that is protected with a passphrase.** It gives back the gate of F9: a person types before another person's package opens.
+- **A key file that is protected with a passphrase.** It gives back the gate of F9: a person types before another person's package opens. Built in 0.8.9 (DECISIONS 362).
 - **The check page opens with a key, and makes one.** A page cannot prove itself, and a key opens more than six words do. ROADMAP had this as the first step. It is not the first step now.
 - **A member of the share record that names the reader.** A pool needs it, to tell a contribution that a person meant from a share that was passed on.
 - **bean remembers an address that a person confirmed.** Then the address words are given once.
@@ -256,7 +256,7 @@ Step 1 lifts the hold of DECISIONS 313 on a package by link. The cost is said in
 
 ## Known weak points
 
-- **The gate of the six words is gone for a reader who uses a key (F9).** The answer in step 1 is lines on a screen and in three documents. The real answer is a protected key file, which is later.
+- **The gate of the six words is gone for a reader who uses a key (F9).** The answer in step 1 is lines on a screen and in three documents. The real answer is a protected key file, built in 0.8.9 (DECISIONS 362). It holds against a program that does not watch the terminal.
 - **Eight address words with every share** are friction. They prove nothing when the address and the words came by one channel.
 - **No forward secrecy.** A stolen key file opens everything that was sealed to it and still exists anywhere.
 - **A share record can exist for a file that never left.** A failed write leaves one, and the person purges it by hand.

@@ -695,7 +695,7 @@ var forKeyLines = []string{
 	"The package is sealed to an address. Whoever holds the key file of that address can open it.",
 	"bean checked only that the address words belong to the address.",
 	"A reader with only a browser, or with an earlier bean, cannot open it. Such a reader needs a package that is sealed with words.",
-	"A program that runs as the reader opens it with no word typed.",
+	"If the reader's key file has no passphrase, a program that runs as the reader opens it with no word typed. bean cannot tell whether it has one.",
 	"It stays closed only while the key file stays with the reader and the cipher holds. That is so for as long as any copy of the file exists.",
 	"You cannot open this file again, unless the address is your own. To keep a copy, do not delete those records, or keep a bean export.",
 	"Your share record names no address. A -note can say who the package is for. The note is signed, and travels to the reader and to whoever gets the bundle later.",

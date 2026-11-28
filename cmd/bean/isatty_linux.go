@@ -15,3 +15,6 @@ func isTerminal(f *os.File) bool {
 	_, _, errno := syscall.Syscall(syscall.SYS_IOCTL, f.Fd(), uintptr(syscall.TCGETS), uintptr(unsafe.Pointer(&t)))
 	return errno == 0
 }
+
+// The calls that read and set a terminal's modes, for echo.go.
+const ioctlGetTermios, ioctlSetTermios = syscall.TCGETS, syscall.TCSETS

@@ -155,8 +155,8 @@ mkdir "$T/alone"; b share -yes -seal -files -out "$T/alone/p.bean" "$C1" $FR >/d
 # and neither without the key, with another key, or after a change. The page
 # opens no such package. Its check must say what the file asks for, before
 # the page shows a box for words, and must print what bean prints.
-bean address -out "$T/reader.key" >"$T/addr.txt" 2>"$T/err" || { echo "bean address failed: $(cat "$T/err")"; exit 1; }
-bean address -out "$T/other.key" >/dev/null 2>&1 || { echo "bean address failed"; exit 1; }
+bean address -plain -out "$T/reader.key" >"$T/addr.txt" 2>"$T/err" || { echo "bean address failed: $(cat "$T/err")"; exit 1; }
+bean address -plain -out "$T/other.key" >/dev/null 2>&1 || { echo "bean address failed"; exit 1; }
 ADDR=$(sed -n 's/^address \(age1.*\)/\1/p' "$T/addr.txt"); AW=$(sed -n 's/^address words //p' "$T/addr.txt")
 b share -yes -files -note "to a key" -for "$ADDR" -address-words "$AW" -out "$T/forkey.bean" "$C1" $FR >"$T/for.txt" 2>"$T/err" || { echo "share -for failed: $(cat "$T/err")"; exit 1; }
 grep -q 'six words' "$T/for.txt" && { echo "DIFFER: a share to an address prints a line about six words"; rc=1; }

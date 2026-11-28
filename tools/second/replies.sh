@@ -55,8 +55,8 @@ grep -q '^took 2 notes' "$T/accept.txt" || { echo "DIFFER: bean accept did not t
 # A reply that is sealed to the person's address. The Python reader opens it
 # with the key file, in a key mode of its own, and the two checks hold it to
 # one verdict. Neither opens it with another key.
-bean address -out "$T/ben.key" >"$T/addr.txt" 2>"$T/err" || die "bean address failed"
-bean address -out "$T/other.key" >/dev/null 2>"$T/err" || die "bean address failed"
+bean address -plain -out "$T/ben.key" >"$T/addr.txt" 2>"$T/err" || die "bean address failed"
+bean address -plain -out "$T/other.key" >/dev/null 2>"$T/err" || die "bean address failed"
 BA=$(sed -n 's/^address \(age1.*\)/\1/p' "$T/addr.txt"); BW=$(sed -n 's/^address words //p' "$T/addr.txt")
 echo "$SW" | ana reply -to "$T/for-ana.bean" -for "$BA" -address-words "$BW" -yes -out "$T/reply-key.bean" "$R1" "Sealed to your address." >"$T/reply.txt" 2>"$T/err" || die "reply -for failed"
 grep -q 'six words' "$T/reply.txt" && { echo "DIFFER: a reply to an address prints six words"; rc=1; }

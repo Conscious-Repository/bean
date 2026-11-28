@@ -37,7 +37,7 @@ This plan records the stages of the first host trial. Each publisher runs its ow
 - **A relay is in the first setup** (DECISIONS 314, 318). The reviews said that a file host is enough to begin. He wants the relay and its pointers tried from the start. The earlier Blossom trial includes it at stage 2 and opens it at stage 4. The read-only path below can run first (DECISIONS 344). Nothing depends on the relay.
 - **He gave the word to host the two packs of the survey** (DECISIONS 314). He had read the survey's terms. They limit how the data is used, and say nothing on handing it on (DECISIONS 313).
 - **The first data on a publisher's host is those two packs** (DECISIONS 325).
-- **No package of his goes on a public host** before a key file can have a passphrase (DECISIONS 328).
+- **No package of his goes on a public host** before a key file can have a passphrase (DECISIONS 328). bean can protect one from 0.8.9. He asks each reader by voice whether their file has one, since bean cannot check it (DECISIONS 362).
 - **No publisher is special, and the documents name none** (DECISIONS 318).
 - **The address is a name under the publisher's own domain** (DECISIONS 338). Which name is open.
 

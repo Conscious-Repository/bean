@@ -61,10 +61,12 @@ Share
                                 one file that only its reader can open, with
                                 six words that you give them. With -for: one
                                 file that is sealed to the reader's address.
-  address -out <new file> | -key <file>
+  address -out <new file> [-plain] | -key <file>
                                 Make a key file and its address, for packages
-                                that are sealed to you. Or show the address
-                                of a key file. It needs no log.
+                                that are sealed to you. On a terminal it asks
+                                for a passphrase, and -plain writes none. Or
+                                show the address of a key file. It needs no
+                                log. A passphrase comes from the terminal only.
   check-bundle [-key <file>] [-signer "<eight words>"|<id>] [-share <id>] [-unpack <new folder>] [-pack <file>]... [-accept-pack <sha256>]... <folder or file>
                                 Check a bundle or a sealed package someone
                                 sent you. -key opens a package that is sealed
@@ -133,7 +135,7 @@ var syntax = map[string]string{
 	"show":          "show <id>",
 	"verify":        "verify",
 	"share":         "share -out <new folder or file> [-seal | -for <address> [-address-words \"<eight words>\"]] [-files] [-note <text>] [-yes] <id>... | -type <type> [-since <time>] [-until <time>]",
-	"address":       "address -out <new key file> | address -key <key file>",
+	"address":       "address -out <new key file> [-plain] | address -key <key file>",
 	"check-bundle":  "check-bundle [-key <key file>] [-signer \"<eight identity words>\"|<identity id>] [-share <share id>] [-unpack <new folder>] [-pack <file>]... [-accept-pack <sha256>]... <folder, zip file or sealed package>",
 	"reply":         "reply -to <what you received> [-key <key file>] [-for <address> [-address-words \"<eight words>\"] [-yes]] -out <new file> <id> <note> [<id> <note>]...",
 	"accept":        "accept [-label <name>] [-words \"<eight words>\"] [-yes | -key <key file>] <reply>",

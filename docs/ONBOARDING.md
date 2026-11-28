@@ -23,7 +23,7 @@ Give the assistant these rules first:
 > 2. Do not look at my health data. Do not open my lab reports or log files, and do not run `bean ls`, `bean show`, `bean compare`, `bean coverage`, `bean check-bundle`, `bean export` or `bean blob get` unless I ask. Never run `bean share`, `bean reply` or `bean accept`: I decide what leaves and what comes in, at my own terminal. Use exit codes and counts: the `added` line of an import, the `summary` line of `bean verify`. Never ask for my sex or my birth, and never add a `person.sex` or `person.birth` record for me. If a compare stops for a cohort, tell me, and do not choose one for me.
 > 3. If no reading was read, ask for the counts of `bean-import-lab -count`, as the guide shows, not the report or its values.
 > 4. Keep my data on my machine. Do not upload files or paste my records anywhere. Connecting you to my log through MCP is where my records start to reach your provider. Do it only when I say so, read-only first (`bean mcp`, no `-write` or `-blobs`). Ask before `-write` or `-blobs`.
-> 5. Never run `bean address`, and never read or copy a key file. A key file opens every package that was sealed to its address. Never pass `-key` or `-address-words` for me. I type the address words myself: they are my check that an address is my reader's.
+> 5. Never run `bean address`, and never read or copy a key file. A key file opens every package that was sealed to its address. Never pass `-key`, `-plain` or `-address-words` for me. I type the address words myself: they are my check that an address is my reader's. Never ask for my passphrase, never type one, and never keep one. If a passphrase prompt shows in a terminal that you read, stop and tell me.
 
 ## 1. Install
 
@@ -161,7 +161,7 @@ Nothing is written until you add `-save`. Then each result is a record that you 
 **Yourself,** in each case: a share shows your values, and it cannot be taken back once it is opened.
 
 - **A reader with no bean,** such as a doctor. `bean share -seal -out for-ana.bean <id>` writes one file that opens with six words, in a browser or with bean. Send the file one way and say the words another.
-- **A peer who runs bean.** [FIRST-RUN.md](FIRST-RUN.md) is one page for the two of you: a sealed package, a signed reply, and the comparison of step 5. No six words are read out.
+- **A peer who runs bean.** [FIRST-RUN.md](FIRST-RUN.md) is one page for the two of you: a sealed package, a signed reply, and the comparison of step 5. No six words are read out. Your key file has a passphrase: type it only in a window that no assistant reads.
 
 The reader checks that each record is yours and unchanged. They cannot check that a value is true, or that you sent everything. [SHARE.md](SHARE.md) has the limits, and [examples/blood](../examples/blood/README.md) runs an import, a comparison with the survey's files and a share on a synthetic report.
 
@@ -293,6 +293,10 @@ Saved comparisons, the reference files you kept and the records of your shares a
 | `-signer, -share: nothing was compared` | The bundle failed its own check, so bean compared nothing. The lines above say why. Do not use the bundle. |
 | `-pack: nothing was computed again, since the bundle is not the one that you named`, and the same for `-unpack` | bean refused the bundle, so it computed nothing and wrote nothing. See the row for `bundle REFUSED`. |
 | `-signer takes ...`, `-share takes ...` from `check-bundle` | Check the spelling of each word, or give the identity id in full. Give the whole share id that `bean share` printed after `share record`, not its start. |
+| `there is no terminal to ask on` for a key file | The key file has a passphrase. Run the command yourself, in a terminal window that no assistant reads. No flag takes a passphrase. |
+| `this is not its passphrase, the file was changed, or it is not a key file` | Run the command again, and type the passphrase again. Nothing was changed. A lost passphrase is a lost key: make a new address, and ask for a new share. |
+| `it asks for scrypt work factor ..., and this bean does at most 20` | Another tool protected the file with more work. Open it with that tool, and protect the key again with `age -p`. |
+| `no key was made: bean address asks for a passphrase` | Run `bean address -out` yourself, in a terminal window. |
 | `-accept-pack ... does not count` | The line says why. Pass only the SHA-256 that the publisher states for a pack that a comparison names. |
 | Exit 3 from `check-bundle -pack` | The bundle passed. A comparison did not compute again or was not checked, or the bundle holds none. The lines after `bundle ok` say which. |
 | `not comparable: ...` in a row | The row says why, for example a unit that the pack does not take. bean converts no unit. |

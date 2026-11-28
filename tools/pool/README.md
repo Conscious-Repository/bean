@@ -22,7 +22,7 @@ It prints one line when both tests pass. A line that starts `FAIL:` names what d
 
 ## Two words
 
-The operator is whoever runs the test: here, `run.sh`. The operator makes an address with `bean address -out`, and holds its key file.
+The operator is whoever runs the test: here, `run.sh`. The operator makes an address with `bean address -plain -out`, since a script has no terminal to type a passphrase on, and holds its key file.
 
 The builder is `build.py`. It holds no key, and reads opened bundles only.
 

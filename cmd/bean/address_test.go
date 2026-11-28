@@ -23,7 +23,7 @@ import (
 func newAddress(t *testing.T, name string) (string, string, string) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), name)
-	out, errs, code := run(t, t.TempDir(), "", "address", "-out", path)
+	out, errs, code := run(t, t.TempDir(), "", "address", "-plain", "-out", path)
 	if code != 0 {
 		t.Fatalf("address -out: %d\n%s\n%s", code, out, errs)
 	}
@@ -47,7 +47,7 @@ func TestAddress(t *testing.T) {
 	empty := t.TempDir() // BEAN_DIR, with no log in it
 	where := t.TempDir()
 	path := filepath.Join(where, "reader.key")
-	out, errs, code := run(t, empty, "", "address", "-out", path)
+	out, errs, code := run(t, empty, "", "address", "-plain", "-out", path)
 	if code != 0 {
 		t.Fatalf("address -out with no log: %d\n%s\n%s", code, out, errs)
 	}
@@ -123,7 +123,7 @@ func TestAddress(t *testing.T) {
 	// It never writes over a file: not a key file, and not any other.
 	for _, there := range []string{path, other} {
 		before, _ := os.ReadFile(there)
-		_, errs, code := run(t, empty, "", "address", "-out", there)
+		_, errs, code := run(t, empty, "", "address", "-plain", "-out", there)
 		after, _ := os.ReadFile(there)
 		if code != 1 || !strings.Contains(errs, "is there already") || !bytes.Equal(before, after) {
 			t.Errorf("address -out onto a file: %d %s", code, errs)
@@ -149,7 +149,7 @@ func TestAddress(t *testing.T) {
 		t.Errorf("address -key on a large file: %d %s", code, errs)
 	}
 	// A folder that is not there: bean makes none, and says so.
-	if _, errs, code := run(t, empty, "", "address", "-out", filepath.Join(where, "no-such-folder", "reader.key")); code != 1 || !strings.Contains(errs, "is not there. Make it first") {
+	if _, errs, code := run(t, empty, "", "address", "-plain", "-out", filepath.Join(where, "no-such-folder", "reader.key")); code != 1 || !strings.Contains(errs, "is not there. Make it first") {
 		t.Errorf("address -out into a folder that is not there: %d %s", code, errs)
 	}
 	// One of -out and -key, and nothing else.
@@ -167,12 +167,12 @@ func TestAddress(t *testing.T) {
 	os.Mkdir(log, 0o700)
 	run(t, log, "", "init")
 	for _, inside := range []string{filepath.Join(log, "reader.key"), filepath.Join(log, "local", "reader.key")} {
-		_, errs, code := run(t, log, "", "address", "-out", inside)
+		_, errs, code := run(t, log, "", "address", "-plain", "-out", inside)
 		if _, err := os.Stat(inside); code != 1 || !strings.Contains(errs, "is inside your log") || err == nil {
 			t.Errorf("a key file inside a log: %d %s", code, errs)
 		}
 	}
-	if _, errs, code := run(t, empty, "", "address", "-out", filepath.Join(empty, "reader.key")); code != 0 {
+	if _, errs, code := run(t, empty, "", "address", "-plain", "-out", filepath.Join(empty, "reader.key")); code != 0 {
 		t.Errorf("a key file in a folder that holds no log: %d %s", code, errs)
 	}
 	// A link into the log is a place inside the log.
@@ -180,7 +180,7 @@ func TestAddress(t *testing.T) {
 	if err := os.Symlink(filepath.Join(log, "local"), link); err != nil {
 		t.Skip("no links here")
 	}
-	_, errs, code = run(t, log, "", "address", "-out", filepath.Join(link, "linked.key"))
+	_, errs, code = run(t, log, "", "address", "-plain", "-out", filepath.Join(link, "linked.key"))
 	if _, err := os.Stat(filepath.Join(log, "local", "linked.key")); code != 1 || !strings.Contains(errs, "is inside your log") || err == nil {
 		t.Errorf("a key file inside a log, through a link: %d %s", code, errs)
 	}
@@ -189,7 +189,7 @@ func TestAddress(t *testing.T) {
 	spelled := filepath.Join(filepath.Dir(log), strings.ToUpper(filepath.Base(log)))
 	if a, err := os.Stat(spelled); err == nil && spelled != log {
 		if b, _ := os.Stat(log); os.SameFile(a, b) {
-			_, errs, code = run(t, log, "", "address", "-out", filepath.Join(spelled, "cased.key"))
+			_, errs, code = run(t, log, "", "address", "-plain", "-out", filepath.Join(spelled, "cased.key"))
 			if _, err := os.Stat(filepath.Join(log, "cased.key")); code != 1 || !strings.Contains(errs, "is inside your log") || err == nil {
 				t.Errorf("a key file inside a log, in other capitals: %d %s", code, errs)
 			}
@@ -197,7 +197,7 @@ func TestAddress(t *testing.T) {
 	}
 	// A folder beside the log, and a folder above it, are not inside it.
 	beside := filepath.Join(filepath.Dir(log), "beside.key")
-	if _, errs, code := run(t, log, "", "address", "-out", beside); code != 0 {
+	if _, errs, code := run(t, log, "", "address", "-plain", "-out", beside); code != 0 {
 		t.Errorf("a key file beside the log: %d %s", code, errs)
 	}
 	os.Remove(beside)
@@ -221,7 +221,7 @@ func TestReadBack(t *testing.T) {
 	dir := t.TempDir()
 	good := filepath.Join(dir, "good.key")
 	os.WriteFile(good, []byte("# public key: "+made.Recipient().String()+"\n"+made.String()+"\n"), 0o600)
-	if err := readBack(good, made); err != nil {
+	if err := readBack(good, made, ""); err != nil {
 		t.Errorf("a key file that reads back: %v", err)
 	}
 	if _, err := os.Stat(good); err != nil {
@@ -234,7 +234,7 @@ func TestReadBack(t *testing.T) {
 	} {
 		path := filepath.Join(dir, "bad.key")
 		os.WriteFile(path, []byte(content), 0o600)
-		err := readBack(path, made)
+		err := readBack(path, made, "")
 		if _, serr := os.Stat(path); err == nil || !strings.Contains(err.Error(), "no address was made") || !strings.Contains(err.Error(), "is removed") || serr == nil {
 			t.Errorf("%s: %v, the file is there: %v", name, err, serr == nil)
 		}
@@ -480,7 +480,7 @@ func TestShareFor(t *testing.T) {
 	wordsOfKey, _ := bundle.NewWords()
 	sealedKey, _ := bundle.Seal(keyData, wordsOfKey)
 	os.WriteFile(protected, sealedKey, 0o600)
-	for file, want := range map[string]string{two: bundle.ErrKeyFile.Error(), protected: "protected with a passphrase", f.pkg: "encrypted age file", filepath.Join(f.where, "none"): "cannot be read"} {
+	for file, want := range map[string]string{two: bundle.ErrKeyFile.Error(), protected: "it has a passphrase, and there is no terminal to ask on", f.pkg: "it is an age file that is sealed to a key, and no passphrase opens it", filepath.Join(f.where, "none"): "cannot be read"} {
 		stdout, errs, code := run(t, reader, "", "check-bundle", "-key", file, f.pkg)
 		if code != 1 || strings.Contains(stdout, "It holds") || !strings.Contains(stdout, want) || strings.Contains(stdout+errs, "AGE-SECRET") {
 			t.Errorf("check-bundle -key %s: %d\n%s", filepath.Base(file), code, stdout)
@@ -761,7 +761,11 @@ func TestSealPackageTo(t *testing.T) {
 
 // onTerminal runs bean in the log on a terminal that Python makes, and
 // answers each prompt in turn. It returns what bean wrote on the terminal,
-// and its exit code. The test is skipped when there is no python3.
+// and its exit code. The test is skipped when there is no python3. An
+// answer "<CTRL-C>" types Ctrl-C, and "<SIGTERM>" sends that signal to
+// bean. With BEAN_TEST_ECHO set, the last line says whether the terminal
+// echoes after bean ended: "echo on" or "echo off". BEAN_TEST_STDERR and
+// BEAN_TEST_STDIN name a file in place of the terminal.
 func onTerminal(t *testing.T, log string, answers [][2]string, args ...string) (string, int) {
 	t.Helper()
 	python, err := exec.LookPath("python3")
@@ -771,13 +775,15 @@ func onTerminal(t *testing.T, log string, answers [][2]string, args ...string) (
 	// A prompt that the test does not expect gets no answer: after 20
 	// seconds bean is stopped, and the run counts as failed (exit 124).
 	const script = `
-import os, pty, select, signal, sys, time
+import os, pty, select, signal, sys, termios, time
 n = int(sys.argv[1])
 answers = [(sys.argv[2 + 2 * i].encode(), sys.argv[3 + 2 * i].encode()) for i in range(n)]
 pid, fd = pty.fork()
 if pid == 0:
     if os.environ.get("BEAN_TEST_STDERR"):
         os.dup2(os.open(os.environ["BEAN_TEST_STDERR"], os.O_WRONLY | os.O_CREAT, 0o600), 2)
+    if os.environ.get("BEAN_TEST_STDIN"):
+        os.dup2(os.open(os.environ["BEAN_TEST_STDIN"], os.O_RDONLY), 0)
     os.execv(sys.argv[2 + 2 * n], sys.argv[2 + 2 * n:])
 seen = b""
 mark = 0
@@ -798,9 +804,17 @@ while True:
     seen += got
     if answers and answers[0][0] in seen[mark:]:
         mark = len(seen)
-        os.write(fd, answers.pop(0)[1] + b"\n")
-sys.stdout.buffer.write(seen)
+        answer = answers.pop(0)[1]
+        if answer == b"<SIGTERM>":
+            os.kill(pid, signal.SIGTERM)
+        elif answer == b"<CTRL-C>":
+            os.write(fd, b"\x03")
+        else:
+            os.write(fd, answer + b"\n")
 _, status = os.waitpid(pid, 0)
+if os.environ.get("BEAN_TEST_ECHO"):
+    seen += b"\necho on\n" if termios.tcgetattr(fd)[3] & termios.ECHO else b"\necho off\n"
+sys.stdout.buffer.write(seen)
 sys.exit(124 if late else os.waitstatus_to_exitcode(status))
 `
 	argv := []string{"-I", "-c", script, fmt.Sprint(len(answers))}

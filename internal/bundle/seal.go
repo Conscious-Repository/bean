@@ -203,6 +203,9 @@ func Unseal(sealed []byte, words string) ([]byte, error) {
 	return readOpened(r, maxPackage)
 }
 
+// errTooLarge is an opened file that holds more than its limit.
+var errTooLarge = errors.New("it holds more than a package can")
+
 // readOpened reads what an opened package holds, whole or not at all, and
 // no more than limit bytes. A package that was cut short gives a part of
 // what it held before the error: nothing of that part is handed on.
@@ -212,7 +215,7 @@ func readOpened(r io.Reader, limit int64) ([]byte, error) {
 		return nil, fmt.Errorf("it is damaged: %w", err)
 	}
 	if int64(len(packed)) > limit {
-		return nil, errors.New("it holds more than a package can")
+		return nil, errTooLarge
 	}
 	return packed, nil
 }
@@ -246,21 +249,15 @@ func CleanAddressWords(text string) string {
 	return strings.Join(strings.Fields(strings.NewReplacer(",", " ", "-", " ", ".", " ", ";", " ").Replace(strings.ToLower(text))), " ")
 }
 
-// Errors of a key file. Each is one fixed line, with nothing of the file
-// in it: a key file holds a secret.
-var (
-	ErrKeyProtected = errors.New("it is an encrypted age file. A key file that is protected with a passphrase is one, and this bean does not open such a key file")
-	ErrKeyFile      = errors.New("it is not a key file that bean reads: a file with exactly one age identity, as bean address -out or age-keygen writes it")
-)
+// ErrKeyFile is a file that is not a plain key file. It is one fixed line,
+// with nothing of the file in it: a key file holds a secret.
+var ErrKeyFile = errors.New("it is not a key file that bean reads: a file with exactly one age identity, as bean address -out or age-keygen writes it")
 
-// ParseKey reads a key file: a standard age identity file with exactly one
-// identity. bean tries that key and no other.
+// ParseKey reads a plain key file: a standard age identity file with
+// exactly one identity. bean tries that key and no other. A protected key
+// file is an age file, whose first line is no identity: ScanKey and OpenKey
+// read it.
 func ParseKey(data []byte) (*age.X25519Identity, error) {
-	// A key file that is protected with a passphrase is itself an age
-	// file, plain or in armor.
-	if IsSealed(data) || isArmor(data) {
-		return nil, ErrKeyProtected
-	}
 	ids, err := age.ParseIdentities(bytes.NewReader(data))
 	if err != nil || len(ids) != 1 {
 		return nil, ErrKeyFile

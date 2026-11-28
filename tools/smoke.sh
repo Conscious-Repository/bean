@@ -151,7 +151,7 @@ echo "== leaving: an export, a restore, and a key file that was kept apart (DECI
 # holds it. With the key file that was kept apart, the old package opens
 # for the restored log. Without it, nothing opens.
 S=$W/lv-sender; R=$W/lv-reader; newlog "$S"; newlog "$R"
-bean -dir "$W/lv-nolog" address -out "$W/lv-reader.key" >"$W/lv-addr.txt" 2>/dev/null
+bean -dir "$W/lv-nolog" address -plain -out "$W/lv-reader.key" >"$W/lv-addr.txt" 2>/dev/null
 LADDR=$(sed -n 's/^address \(age1.*\)/\1/p' "$W/lv-addr.txt"); LWORDS=$(sed -n 's/^address words //p' "$W/lv-addr.txt")
 LREC=$(bean -dir "$S" add weight 81 -unit kg)
 want "a share to the reader's address" 0 "share record" bean -dir "$S" share -yes -for "$LADDR" -address-words "$LWORDS" -out "$W/lv-pkg.bean" "$LREC"

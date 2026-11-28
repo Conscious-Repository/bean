@@ -3,13 +3,17 @@
 
     unseal.py <package> <new folder>      (the six words on standard input)
     unseal.py -key <key file> <package> <new folder>
+        (for a key file with a passphrase: the passphrase on standard input)
 
 A sealed package is the folder of a bundle as one zip file, encrypted in
 the age format (age-encryption.org/v1). It is sealed in one of two ways.
 With words: a scrypt recipient, whose passphrase is the six words in lower
 case, with one space between. To an address: an X25519 recipient, which the
 key file of that address opens. A key file is an age identity file with
-exactly one identity. This reads the format from its specification and
+exactly one identity, plain or protected with a passphrase as `age -p`
+makes it: an age file with one scrypt stanza, whose payload is the plain
+key file. The passphrase is the bytes of one line, without its line end.
+This reads the format from its specification and
 shares no code with bean or with the age tool: `age -d` opens a package
 too. It writes the bundle's folder, which checkbundle.py then checks. It
 exits 1 if the words or the key do not open the package, or the package was
@@ -36,6 +40,7 @@ HEADER = 4096  # a header for one reader ends well before this
 KEY_FILE = 64 << 10  # a key file is not larger than this
 CHUNK = 64 * 1024
 WORK = 16  # bean seals with this work factor, and opens none above it
+KEY_WORK = 20  # the most work that this reader does for a key file
 MAX_OPEN = 1 << 30  # the most that a package may hold once it is open
 
 
@@ -139,8 +144,41 @@ def read_key(path):
         raise Refused("the key file cannot be read: %s" % err.strerror)
     if len(data) > KEY_FILE:
         raise Refused("the key file is not an age identity file with exactly one identity")
-    if data.startswith(INTRO.rstrip()) or data.lstrip().startswith(b"-----BEGIN AGE ENCRYPTED FILE-----"):
-        raise Refused("the key file is an encrypted age file, and this tool does not open such a key file")
+    if data.lstrip().startswith(b"-----BEGIN AGE ENCRYPTED FILE-----"):
+        raise Refused("the key file is an age file in armor, and this tool does not open it")
+    if data.startswith(INTRO):
+        return open_key(data)
+    return parse_key(data)
+
+
+def open_key(data):
+    """The secret of a key file that is protected with a passphrase. The
+    work factor is read from the header before any work."""
+    try:
+        kind, _, _ = scan(data)
+    except Refused as err:
+        raise Refused("the key file is an age file that this tool does not open: %s" % err)
+    if kind != "words":
+        raise Refused("the key file is an age file that is sealed to a key, and no passphrase opens it")
+    line = sys.stdin.buffer.readline()
+    passphrase = line[:-1] if line.endswith(b"\n") else line
+    passphrase = passphrase[:-1] if passphrase.endswith(b"\r") else passphrase
+    if not passphrase:
+        raise Refused("the key file did not open: no passphrase was given")
+    try:
+        plain = unseal(data, passphrase, None, KEY_WORK, KEY_FILE)
+    except Refused as err:
+        raise Refused("the key file did not open: %s" % err)
+    try:
+        return parse_key(plain)
+    except Refused:
+        raise Refused("the key file opened, and does not hold an age identity file with exactly one identity")
+
+
+def parse_key(data):
+    """The one secret of a plain key file."""
+    if data.startswith(INTRO.rstrip()):
+        raise Refused("the key file is not an age identity file with exactly one identity")
     try:
         # A line ends at LF, and one CR before it is not part of the line, as
         # the age tool reads a key file. Nothing else ends a line.
@@ -184,28 +222,32 @@ def file_key_from_key(lines, secret):
         raise Refused("it was sealed to another address, or it was changed on the way")
 
 
-def file_key_from_words(lines, words):
-    """The file key of a package that is sealed with words: the scrypt
-    recipient stanza of the age specification."""
+def file_key_from_words(lines, passphrase, work_max):
+    """The file key of a file that is sealed with a passphrase, such as the
+    six words: the scrypt recipient stanza of the age specification."""
     args = lines[0].decode("ascii").split(" ")
     if len(args) != 4:
         raise Refused("its header is not one bean writes")
-    if not re.fullmatch(r"[1-9][0-9]*", args[3]) or int(args[3]) > WORK:
+    if not re.fullmatch(r"[1-9][0-9]*", args[3]):
         raise Refused("its header is not one bean writes")
+    if int(args[3]) > work_max:
+        raise Refused("it asks for scrypt work factor %s, and this tool does at most %d" % (args[3], work_max))
     salt, work = b64(args[2]), int(args[3])
     if len(salt) != 16 or len(lines) != 2:
         raise Refused("its header is not one bean writes")
     wrapped = b64(lines[1].decode("ascii"))
-    key = Scrypt(salt=b"age-encryption.org/v1/scrypt" + salt, length=32, n=1 << work, r=8, p=1).derive(words.encode())
+    key = Scrypt(salt=b"age-encryption.org/v1/scrypt" + salt, length=32, n=1 << work, r=8, p=1).derive(passphrase)
     try:
         return ChaCha20Poly1305(key).decrypt(b"\x00" * 12, wrapped, None)
     except InvalidTag:
         raise Refused("these words do not open it, or it was changed on the way")
 
 
-def unseal(data, words, secret=None):
+def unseal(data, words, secret=None, work_max=WORK, limit=MAX_OPEN):
     """The packed bundle of a sealed package. secret is the 32 bytes of a
-    key file, or None for a package that opens with words."""
+    key file, or None for a package that opens with words. words are text
+    for a package, and bytes for a key file. work_max and limit are the most
+    work that is done, and the most that it may hold once open."""
     kind, lines, at = scan(data)
     if kind == "key" and secret is None:
         raise Refused("it is sealed to a key, not with words: open it with -key <key file>")
@@ -225,7 +267,8 @@ def unseal(data, words, secret=None):
     # The reader's stanza is the first line after the first, as age writes.
     if not lines[0].startswith(b"->"):
         raise Refused("its header is damaged")
-    file_key = file_key_from_words(lines, words) if secret is None else file_key_from_key(lines, secret)
+    passphrase = words.encode() if isinstance(words, str) else words
+    file_key = file_key_from_words(lines, passphrase, work_max) if secret is None else file_key_from_key(lines, secret)
     if len(file_key) != 16:
         raise Refused("its header is not one bean writes")
     want = hmac.new(hkdf(file_key, None, b"header"), header, hashlib.sha256).digest()
@@ -249,7 +292,7 @@ def unseal(data, words, secret=None):
             raise Refused("it was changed or cut short")
         count += 1
         total += len(out[-1])
-        if total > MAX_OPEN:
+        if total > limit:
             raise Refused("it holds more than a package can")
         if last:
             return b"".join(out)

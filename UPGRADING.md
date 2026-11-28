@@ -38,6 +38,20 @@ Do not run `purge` or `gc` on the copies. Only they erase anything.
 
 ## Changes
 
+### 0.8.9 (not released)
+
+No record changes, and `bean verify`, `bean ls` and `bean rotate` print the same for an existing log. A reader's key file can have a passphrase ([DECISIONS 362](docs/DECISIONS.md)). A plain key file reads as before, with the same lines and exits.
+
+- **`bean address -out` asks twice for a passphrase on a terminal,** and protects the new file as `age -p` does. It prints `wrote the key file <path>, with a passphrase`, and the lines for such a file.
+- **With no terminal, `bean address -out` makes no key, and exits 1.** A script adds `-plain`, which writes the plain file of 0.8.8 with the same lines. bean's own scripts do so.
+- **`bean address -key`, `check-bundle -key`, `reply -to -key` and `accept -key` read a protected key file.** They ask for its passphrase on a terminal only. With no terminal they refuse, and read nothing.
+- **`-yes` never gives or skips a passphrase.** `bean accept -yes -key` is still an error of use.
+- **A refusal of a key file is now one whole line.** Before, `check-bundle` and `reply -to` printed `<package> was not opened: ` before it. Now the line starts `the key file <path>`.
+- **An age file that no passphrase opens, given as a key file, gets new words.** One that is sealed to a key says so. One in armor, or with two stanzas, says why, and what bean reads. 0.8.8 said of each: `it is an encrypted age file`.
+- **A build before 0.8.9 refuses a protected key file.** It prints `it is an encrypted age file. A key file that is protected with a passphrase is one, and this bean does not open such a key file`.
+- **A sender's review says one line in other words.** `bean share -for` and `bean reply -for` said that a program that runs as the reader opens the file with no word typed. Now that holds only if the reader's key file has no passphrase, and bean cannot tell.
+- **`tools/second/unseal.py -key` reads a protected key file,** with the passphrase as one line on standard input.
+
 ### 0.8.8 (2026-11-28)
 
 No record changes, and `bean verify` and `bean ls` print the same for an existing log. Three small changes to `bean check-bundle -pack` and its documents ([DECISIONS 357](docs/DECISIONS.md)), and two new flags. Without the new flags and without `-pack` the check prints what it printed before.

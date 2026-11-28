@@ -65,10 +65,11 @@ func readPackage(path string, in *bufio.Reader, keyFile string) bundle.Input {
 	words := ""
 	switch asks, _ := bundle.Asks(data); {
 	case asks == bundle.AsksKey && keyFile != "":
-		// The one key of that file is tried, and no other.
-		key, err := readKey(keyFile)
+		// The one key of that file is tried, and no other. A passphrase is
+		// read through in, the one reader of standard input.
+		key, _, err := readKey(keyFile, in)
 		if err != nil {
-			return bundle.Input{Fatal: []string{fmt.Sprintf("%s was not opened: %s", path, err)}, Locked: true, Asks: asks}
+			return bundle.Input{Fatal: []string{err.Error()}, Locked: true, Asks: asks}
 		}
 		return bundle.FromPackageKey(path, data, key)
 	case asks == bundle.AsksWords:
@@ -89,7 +90,7 @@ var replyForKeyLines = []string{
 	"The reply is sealed to an address. Whoever holds the key file of that address can open it.",
 	"bean checked only that the address words belong to the address.",
 	"The person you reply to needs a bean that has bean accept -key. An earlier bean does not open it.",
-	"A program that runs as that person opens it with no word typed.",
+	"If that person's key file has no passphrase, a program that runs as that person opens it with no word typed. bean cannot tell whether it has one.",
 	"It stays closed only while the key file stays with that person and the cipher holds. That is so for as long as any copy of the file exists.",
 	"You cannot open this reply again, unless the address is your own. Your log keeps a record that you replied, and not the notes.",
 }
