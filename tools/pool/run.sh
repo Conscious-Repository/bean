@@ -71,7 +71,7 @@ bean-pack-nhanes -unknown-files -out "$T/other.pack" "${SYN[0]}" "${SYN[2]}" >/d
 SURVEY=$(sha "$T/syn.pack")
 
 # The operator makes an address. The key file stays with the operator.
-bean address -out "$T/operator.key" >"$T/address.txt" 2>&1 || { echo "the operator's address was not made"; exit 1; }
+bean address -plain -out "$T/operator.key" >"$T/address.txt" 2>&1 || { echo "the operator's address was not made"; exit 1; }
 ADDR=$(sed -n 's/^address \(age1[0-9a-z]*\)$/\1/p' "$T/address.txt")
 WORDS=$(sed -n 's/^address words //p' "$T/address.txt")
 [ -n "$ADDR" ] && [ -n "$WORDS" ] || { echo "the address or its words were not read"; exit 1; }

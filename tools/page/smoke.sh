@@ -30,7 +30,7 @@ WORDS=$(sed -n 's/^  //p' "$T/seal.txt" | head -1)
 # The same records, sealed to a reader's address, which the page does not
 # open. And that file with a second reader in its header, which nothing of
 # bean opens.
-"$T/ex/bin/bean" -dir "$T/empty" address -out "$T/reader.key" >"$T/addr.txt"
+"$T/ex/bin/bean" -dir "$T/empty" address -plain -out "$T/reader.key" >"$T/addr.txt"
 "$T/ex/bin/bean" -dir "$T/ex/log" share -yes -for "$(sed -n 's/^address \(age1.*\)/\1/p' "$T/addr.txt")" -address-words "$(sed -n 's/^address words //p' "$T/addr.txt")" -out "$T/b/forkey.bean" -type 'comparison.*' >/dev/null 2>&1
 "$PY" -I -c 'import sys
 d = open(sys.argv[1], "rb").read(); start = d.index(b"\n") + 1; mac = d.index(b"\n--- ")

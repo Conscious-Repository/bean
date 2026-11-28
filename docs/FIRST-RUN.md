@@ -6,11 +6,13 @@ This is one page for two people who each run bean in a terminal. One shares reco
 
 **Each person runs every command here at their own terminal.** A check prints the other person's values. So no assistant runs these commands, and no assistant sees a key file ([ONBOARDING.md](ONBOARDING.md)).
 
+**A step marked (passphrase) asks for the passphrase of your key file.** Type it only at a terminal that no assistant reads, never in a chat. A terminal inside an AI app is one that an assistant can read.
+
 In the examples, Ben shares and Ana answers.
 
 ## Before the call
 
-1. **Both install release 0.8.8 or later.** `bean version` names the release. 0.8.8 adds `check-bundle -signer` and `-share`. 0.8.7 adds `check-bundle -pack` and `-accept-pack`. 0.8.1 is the oldest release that opens these files ([UPGRADING.md](../UPGRADING.md)).
+1. **Both install release 0.8.8 or later.** `bean version` names the release. 0.8.9 adds a key file with a passphrase: only the one who holds the key file needs it. 0.8.8 adds `check-bundle -signer` and `-share`. 0.8.7 adds `check-bundle -pack` and `-accept-pack`. 0.8.1 is the oldest release that opens these files ([UPGRADING.md](../UPGRADING.md)).
 
    ```
    go install github.com/Conscious-Repository/bean/cmd/...@latest
@@ -25,14 +27,16 @@ In the examples, Ben shares and Ana answers.
 
    A value that you entered by hand reads like a lab's result. Say so in the note.
 
-3. **Each makes a key file and an address, once.** The folder must be there. bean writes over no file.
+3. **Each makes a key file and an address, once (passphrase).** The folder must be there. bean writes over no file.
 
    ```
    mkdir -p ~/keys && chmod 700 ~/keys
    bean address -out ~/keys/bean.key
    ```
 
-   It prints your address, which starts `age1`, and eight address words. Neither is a secret. The key file is a secret: bean does not encrypt it, and an export and the 24 words do not hold it. If you lose it, no package that was sealed to its address opens again.
+   From 0.8.9 bean asks twice for a passphrase, and protects the file with it. Choose one that you keep: nothing brings it back. An earlier bean writes a plain file.
+
+   It prints your address, which starts `age1`, and eight address words. Neither is a secret. Write both down now: to show them again takes the passphrase. The key file is a secret. An export and the 24 words do not hold it. If you lose it, or its passphrase, no package that was sealed to its address opens again.
 
 4. **Each sends their address to the other,** in a message. Do not send the address words in that message.
 
@@ -41,7 +45,8 @@ In the examples, Ben shares and Ana answers.
 One call, by voice. Each writes down what the other reads.
 
 - **Your eight identity words.** `bean whoami` shows them. They say which identity signs your records.
-- **Your eight address words.** `bean address -key ~/keys/bean.key` shows them again. They let the other person catch a wrong or swapped address.
+- **Your eight address words,** as you wrote them down. `bean address -key ~/keys/bean.key` shows them again (passphrase). They let the other person catch a wrong or swapped address.
+- **Whether your key file has a passphrase.** Ask each other, and say it by voice. bean cannot check the other person's file. No package of yours goes on a public host while the reader's key file has none ([DECISIONS 362](DECISIONS.md)).
 
 ## Ben shares
 
@@ -63,6 +68,7 @@ bean check-bundle -key ~/keys/bean.key for-ana.bean
 bean reply -to for-ana.bean -key ~/keys/bean.key -for <Ben's address> -out reply-to-ben.bean <id> "Looks fine to me."
 ```
 
+- Each of the two commands asks for your passphrase (passphrase).
 - The check shows the signer's identity words. They must be the words that Ben read in the call. If they are not, stop.
 - The check shows the start of the share's id. It must be the one that Ben told you.
 - bean compares both for you. Add `-signer "<Ben's eight identity words>" -share <Ben's whole share id>` before the file's name. bean refuses a package that is not that one, and shows none of its records. If it refuses, stop.
@@ -81,6 +87,7 @@ bean ls
 
 - bean shows the identity words of whoever signed the reply. They must be the words that Ana read in the call.
 - bean shows the start of the reply's id. It must be the one that Ana told you. If either is not the same, answer `n`.
+- bean asks for your passphrase first (passphrase).
 - `-label` is the name under which Ana's notes show. `bean ls` then shows each note with `[peer Ana]`.
 
 Then change places: Ana shares, and Ben answers.
@@ -120,6 +127,8 @@ bean compare -pack nhanes.pack -cohort male-30-39 -type 'lab.*'
 | `sealed to another address, or it was changed on the way` | `bean address -key ~/keys/bean.key` shows your address. Compare it with the one that the sender used. |
 | `these are not the address words of this address` | You mistyped a word, or the address is not the one from the call. Ask again. |
 | `-yes does not go with -key` | Run `bean accept -key` yourself, at a terminal. |
+| `this is not its passphrase, the file was changed, or it is not a key file` | Run the command again, and type the passphrase again. Check that `-key` names your key file. |
+| `there is no terminal to ask on` | Run the command yourself, at a terminal. No flag takes a passphrase. |
 | bean asks for six words | You run an earlier bean, or the sender sealed with `-seal`. Update, or ask the sender for the six words. |
 
 **The way back to six words.** `bean share -seal` and `bean reply` without `-for` work as before. bean prints six words, and you read them out in a call.

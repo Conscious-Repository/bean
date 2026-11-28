@@ -61,10 +61,12 @@ Share
                                 one file that only its reader can open, with
                                 six words that you give them. With -for: one
                                 file that is sealed to the reader's address.
-  address -out <new file> | -key <file>
+  address -out <new file> [-plain] | -key <file>
                                 Make a key file and its address, for packages
-                                that are sealed to you. Or show the address
-                                of a key file. It needs no log.
+                                that are sealed to you. On a terminal it asks
+                                for a passphrase, and -plain writes none. Or
+                                show the address of a key file. It needs no
+                                log. A passphrase comes from the terminal only.
   check-bundle [-key <file>] [-signer "<eight words>"|<id>] [-share <id>] [-unpack <new folder>] [-pack <file>]... [-accept-pack <sha256>]... <folder or file>
                                 Check a bundle or a sealed package someone
                                 sent you. -key opens a package that is sealed

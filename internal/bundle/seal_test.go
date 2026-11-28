@@ -416,15 +416,15 @@ func TestParseKey(t *testing.T) {
 		"an address":                {[]byte(key.Recipient().String() + "\n"), ErrKeyFile},
 		"a damaged secret":          {[]byte(key.String()[:60] + "\n"), ErrKeyFile},
 		"a secret and another line": {[]byte(key.String() + "\nmy health notes\n"), ErrKeyFile},
-		"protected":                 {protected, ErrKeyProtected},
-		"protected, in armor":       {[]byte("\n-----BEGIN AGE ENCRYPTED FILE-----\nYWdlLWVuY3J5cHRpb24ub3JnL3YxCg==\n-----END AGE ENCRYPTED FILE-----\n"), ErrKeyProtected},
+		"protected":                 {protected, ErrKeyFile},
+		"protected, in armor":       {[]byte("\n-----BEGIN AGE ENCRYPTED FILE-----\nYWdlLWVuY3J5cHRpb24ub3JnL3YxCg==\n-----END AGE ENCRYPTED FILE-----\n"), ErrKeyFile},
 	} {
 		_, err := ParseKey(c.data)
 		if err != c.want {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	for _, e := range []error{ErrKeyFile, ErrKeyProtected} {
+	for _, e := range []error{ErrKeyFile, ErrKeyPassphrase, ErrKeyDamaged, ErrKeyInside} {
 		if strings.Contains(e.Error(), "%") {
 			t.Errorf("a line about a key file is not fixed: %s", e)
 		}

@@ -65,10 +65,11 @@ func readPackage(path string, in *bufio.Reader, keyFile string) bundle.Input {
 	words := ""
 	switch asks, _ := bundle.Asks(data); {
 	case asks == bundle.AsksKey && keyFile != "":
-		// The one key of that file is tried, and no other.
-		key, err := readKey(keyFile)
+		// The one key of that file is tried, and no other. A passphrase is
+		// read through in, the one reader of standard input.
+		key, _, err := readKey(keyFile, in)
 		if err != nil {
-			return bundle.Input{Fatal: []string{fmt.Sprintf("%s was not opened: %s", path, err)}, Locked: true, Asks: asks}
+			return bundle.Input{Fatal: []string{err.Error()}, Locked: true, Asks: asks}
 		}
 		return bundle.FromPackageKey(path, data, key)
 	case asks == bundle.AsksWords:
@@ -89,7 +90,7 @@ var replyForKeyLines = []string{
 	"The reply is sealed to an address. Whoever holds the key file of that address can open it.",
 	"bean checked only that the address words belong to the address.",
 	"The person you reply to needs a bean that has bean accept -key. An earlier bean does not open it.",
-	"A program that runs as that person opens it with no word typed.",
+	"If that person's key file has no passphrase, a program that runs as that person opens it with no word typed. bean cannot tell whether it has one.",
 	"It stays closed only while the key file stays with that person and the cipher holds. That is so for as long as any copy of the file exists.",
 	"You cannot open this reply again, unless the address is your own. Your log keeps a record that you replied, and not the notes.",
 }
@@ -141,6 +142,19 @@ func cmdReply(s *core.Store, args []string) {
 	if _, err := os.Lstat(*out); err == nil {
 		fail(fmt.Errorf("%s is there already: a reply is a new file", *out))
 	}
+	// What can be judged without what was received is judged first: a
+	// mistyped id costs no words and no passphrase.
+	if len(pos)/2 > reply.MaxNotes {
+		fail(fmt.Errorf("a reply holds at most %d notes", reply.MaxNotes))
+	}
+	for i := 0; i < len(pos); i += 2 {
+		if _, err := idPrefix(pos[i]); err != nil {
+			badArg(err)
+		}
+		if text := pos[i+1]; strings.TrimSpace(text) == "" || len(text) > reply.MaxNote {
+			badArg(fmt.Errorf("a note is a text of 1 to %d bytes", reply.MaxNote))
+		}
+	}
 	stdin := bufio.NewReader(os.Stdin)
 	// The gate against a wrong address, before anything is read or
 	// written. -yes never stands in for the address words.
@@ -177,9 +191,6 @@ func cmdReply(s *core.Store, args []string) {
 	if l.ID == got.Identity {
 		fail(errors.New("this share is your own: a reply is for another person's share"))
 	}
-	if len(pos)/2 > reply.MaxNotes {
-		fail(fmt.Errorf("a reply holds at most %d notes", reply.MaxNotes))
-	}
 	// Each pair is a record of the share, by its id or the start of it,
 	// and the text of a note about it. The share itself can be named too.
 	about := append(slices.Clone(got.Listed), got.Share)
@@ -188,9 +199,6 @@ func cmdReply(s *core.Store, args []string) {
 		target, err := oneOf(about, pos[i])
 		if err != nil {
 			badArg(err)
-		}
-		if text := pos[i+1]; strings.TrimSpace(text) == "" || len(text) > reply.MaxNote {
-			badArg(fmt.Errorf("a note is a text of 1 to %d bytes", reply.MaxNote))
 		}
 		targets = append(targets, target)
 	}
@@ -326,9 +334,9 @@ const maxReply = 64 << 20
 // oneOf finds the one id in ids that is given in full or by the first 6
 // or more hex digits.
 func oneOf(ids []string, given string) (string, error) {
-	prefix := strings.TrimPrefix(given, "sha256:")
-	if len(prefix) < 6 || strings.Trim(prefix, "0123456789abcdef") != "" {
-		return "", fmt.Errorf("%q is not an id: give a record's id from the check, or its first 6 or more hex digits", given)
+	prefix, err := idPrefix(given)
+	if err != nil {
+		return "", err
 	}
 	var found []string
 	for _, id := range ids {
@@ -343,6 +351,16 @@ func oneOf(ids []string, given string) (string, error) {
 		return found[0], nil
 	}
 	return "", fmt.Errorf("%s is the start of %d ids of this share: give more digits", given, len(found))
+}
+
+// idPrefix reads an id as a person gives it: whole, or its first 6 or more
+// hex digits.
+func idPrefix(given string) (string, error) {
+	prefix := strings.TrimPrefix(given, "sha256:")
+	if len(prefix) < 6 || strings.Trim(prefix, "0123456789abcdef") != "" {
+		return "", fmt.Errorf("%q is not an id: give a record's id from the check, or its first 6 or more hex digits", given)
+	}
+	return prefix, nil
 }
 
 // cmdAccept is bean accept: the side of the person who shared.

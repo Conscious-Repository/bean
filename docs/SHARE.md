@@ -50,9 +50,11 @@ Your log's share record says `"seal": "passphrase"`. It does not hold the words.
 Two people who both run bean can share with no words read out. The reader makes a key file once, and gives its address to the sender. The sender seals each package to that address, and the reader's key file opens it.
 
 ```
-# the reader, once
+# the reader, once, at a terminal that no assistant reads
 $ bean address -out ~/keys/bean-reader.key
-wrote the key file /Users/ana/keys/bean-reader.key
+Choose a passphrase for the new key file /Users/ana/keys/bean-reader.key. ...
+Type the passphrase again, then Enter:
+wrote the key file /Users/ana/keys/bean-reader.key, with a passphrase
 address age1c66cfc86n0mk5kf3lsq8twsqlfyvahd3wvf50wwdzulm66y6pvqsu7l2az
 address words table nothing proud slender scare away clay cherry
 ...
@@ -69,14 +71,15 @@ $ bean check-bundle -key ~/keys/bean-reader.key for-ana.bean
 
 - **An address** is a recipient of the age format for X25519: the text `age1…`, 62 characters. It is not a secret.
 - **Its key** is a standard age identity file. You place it. bean keeps no such key and no list of them, and no copy of a log holds one.
-- **`bean address -out <new file>`** makes a key. bean asks for mode 0600, and writes over no file. It makes no folder: the folder must be there. It holds the line `# public key: <address>`, as `age-keygen` writes it, and the secret.
+- **`bean address -out <new file>`** makes a key. bean asks for mode 0600, and writes over no file. It makes no folder: the folder must be there. The key file holds the line `# public key: <address>`, as `age-keygen` writes it, and the secret.
+- **On a terminal it asks for a passphrase, twice,** and protects the file with it ([below](#a-key-file-with-a-passphrase)). With no terminal it makes no key. `-plain` writes the file with no passphrase, as bean did before 0.8.9.
 - **It needs no log.** When it finds a log, it refuses a place inside the log's folder, also through a link. A copy of the log would carry the key.
 - **It prints the address only after the file is written, synced and read back.**
-- **`bean address -key <file>`** shows the address of a key file. It works the address out from the secret, and prints nothing secret.
+- **`bean address -key <file>`** shows the address of a key file. It works the address out from the secret, and prints nothing secret. For a protected file it asks for the passphrase: the address is inside.
 - **A key from `age-keygen` works.** Run `bean address -key` on it before you give the address away. It prints the address words, and what you must know.
 - **The eight address words** are made from the address as identity words are made from an id. Take the SHA-256 of the address text, in ASCII, with no line end. Its first 88 bits are eight numbers of 11 bits, and each is a word of the BIP-39 English list. So a tool other than bean can make them. The address in the example has the words in the example.
 
-**What `bean address` says each time, before you give the address away.** First: give the address by one channel, and the address words by another, such as a call. Then:
+**What `bean address` says each time, before you give the address away.** First: give the address by one channel, and the address words by another, such as a call. Then, for a plain key file:
 
 - The key is this one file. `bean restore`, `bean export` and a copy of your log do not hold it.
 - Without the file you cannot open what was sealed to it. Then make a new address, and ask for a new share.
@@ -90,6 +93,28 @@ $ bean check-bundle -key ~/keys/bean-reader.key for-ana.bean
 - If you delete the file, tell each sender. Their next package is one that you cannot open.
 - For a package on a public host: make an address for that one sender. Delete the key file after you have read and answered.
 
+For a key file with a passphrase, bean says the lines that differ in other words. The key is the file and its passphrase. A lost passphrase is a lost key. Whoever copies the file can guess the passphrase with no limit. A program that runs as you needs the passphrase too. `bean address -out` then says to write the address and its words down now: to show them again takes the passphrase.
+
+**A key file with a passphrase.**
+
+- **The format is what `age -p` makes of a plain key file:** an age file, not in armor, with exactly one stanza, `-> scrypt`. Its payload is the plain key file. bean invents no cipher.
+- **So you can leave with it.** `age -d -i <key file>` reads it and asks for the passphrase. `age -d <key file>` gives the plain file back. `tools/second/unseal.py -key` reads it too.
+- **bean writes scrypt work factor 18,** as `age -p` does. One guess costs about half a second and 256 MiB on a new laptop.
+- **bean reads a work factor up to 20,** which is 1 GiB and about two seconds. It reads the factor from the header before any work. A higher factor is refused, with what to do. The limit is bean's, and no rule of the format ([DECISIONS 362](DECISIONS.md)).
+- **bean takes the passphrase from the terminal only.** No flag, variable, file or descriptor takes one. `unseal.py`, a tool for checks, reads it from standard input, as it reads the six words. bean turns the echo off with a call to the kernel.
+- **With no terminal, bean refuses and reads nothing.** It refuses too when it cannot turn the echo off. It asks only for a package that is sealed to a key. It asks before it knows that the package is for this key: only the key can tell.
+- **Ctrl-C, `Ctrl-\`, a hang-up and `SIGTERM` turn the echo back on** before bean ends. A kill cannot, and neither can Ctrl-Z, which stops bean. Then `stty echo` turns it on.
+- **The passphrase is the bytes of the line as typed.** bean trims nothing and changes no letter case, as the `age` tool reads it. A passphrase of more than 1000 bytes is refused, since a terminal can cut such a line. On macOS a line of 1024 bytes or more does not end at Enter: press Ctrl-C.
+- **What you type before the prompt is dropped.** It was shown on the screen, since the echo was still on. Type the passphrase only after the prompt.
+- **One try for each run.** A wrong passphrase ends the command, and nothing was changed. Run it again to type it again.
+- **bean does not judge how strong a passphrase is.** Whoever copies the file can guess with no limit. A short passphrase falls to a guesser.
+- **Type it only at a terminal that no assistant reads, never in a chat.** bean cannot tell such a terminal from another. An assistant can write a false prompt in a chat.
+- **What it stops, and what not.** An assistant with a shell and no passphrase cannot open a package. A program that turned can watch the terminal, or put a false `bean` on the `PATH`.
+- **A sender cannot see it.** An address from a protected file looks like any other. A rule that a peer's file has a passphrase rests on the peer's word.
+- **To protect a key file that you have:** make a new address, which is protected by default, and ask each sender to use it. Copies of the old file in a backup or a synced folder still open what was sealed to the old address.
+- **Or keep the address,** with `age -p -o <new file> <key file>`. bean reads the result. Delete the plain file yourself, and each copy of it that you know of.
+- **No protection lasts for the values.** After a check, the values are on your screen. `-unpack` writes plain files.
+
 **The sender's side.**
 
 - **`-for <address>` seals to the address.** It implies `-seal`, and bean writes one recipient. The file is an age file, and the `age` tool opens it with the key file.
@@ -102,7 +127,7 @@ $ bean check-bundle -key ~/keys/bean-reader.key for-ana.bean
   - The package is sealed to an address. Whoever holds the key file of that address can open it.
   - bean checked only that the address words belong to the address.
   - A reader with only a browser, or with an earlier bean, cannot open it. Such a reader needs a package that is sealed with words.
-  - A program that runs as the reader opens it with no word typed.
+  - If the reader's key file has no passphrase, a program that runs as the reader opens it with no word typed. bean cannot tell whether it has one.
   - It stays closed only while the key file stays with the reader and the cipher holds. That is so for as long as any copy of the file exists.
   - You cannot open this file again, unless the address is your own. To keep a copy, do not delete those records, or keep a `bean export`.
   - Your share record names no address. A `-note` can say who the package is for. The note is signed, and travels to the reader and to whoever gets the bundle later.
@@ -111,7 +136,7 @@ $ bean check-bundle -key ~/keys/bean-reader.key for-ana.bean
 
 **The reader's side.**
 
-- **`-key <file>`** on `check-bundle` and on `reply -to` names your key file. The file holds exactly one identity, and bean tries that key and no other. The flag comes before the file's name.
+- **`-key <file>`** on `check-bundle` and on `reply -to` names your key file. The file holds exactly one identity, and bean tries that key and no other. The flag comes before the file's name. A protected file asks for its passphrase.
 - **What a key shows.** The check says: the package was sealed to your address. Anyone who has your address can seal to it, also an older share of the signer. bean cannot tell who sealed it.
 - **Then the signer's identity words, and the share's time and id,** as for any package. The identity words show who signed the records.
 - **Ask the signer whether they sent you a share whose id starts so.** Ask by another way than the package came: whoever delivered a false package would answer on that way.
@@ -123,9 +148,9 @@ $ bean check-bundle -key ~/keys/bean-reader.key for-ana.bean
 - **A share that someone sealed again.** A share that bean sealed to an address says `"seal": "recipient"` in its share record. A package can open with a key when its record does not say so. Then the check says that the signer's record does NOT say so: someone sealed it again, or another tool sealed it.
 - **That check looks one way only.** It does not mark a package that opened with words and whose record says `recipient`. A record that says `recipient` shows what the signer wrote, and not for which address.
 - **A file for two readers is refused,** though the `age` tool opens it. A package names one reader. An `age` file in armor is refused too: the `age` tool opens it.
-- **A key file that is protected with a passphrase is refused.** This bean does not open one.
+- **A key file that is protected with a passphrase opens, from 0.8.9.** An earlier bean refuses it.
 - **A key file that other users can read gets a warning.** bean reads the mode of the file, and says how to mend it: `chmod 600`. It still uses the key. That holds for `bean address -key` too.
-- **A file that is not such a key gets one fixed line,** with nothing of the file in it.
+- **A file that is not such a key gets one fixed line,** with nothing of the file in it. So does each fault of a passphrase.
 - **Without bean.** `age -d -i <key file> for-ana.bean > bundle.zip` opens a package, and `bean check-bundle bundle.zip` or `checkbundle.py` then checks it. `tools/second/unseal.py -key <key file> for-ana.bean <new folder>` opens one too, and shares no code with bean. On these ways nothing says what a key shows: anyone who has your address can seal to it.
 - **The check page does not open such a package.** It says that the file is sealed to a key, and that it cannot open it. A forged page that took a key would open every package of that key.
 - **An earlier bean does not open it.** [UPGRADING.md](../UPGRADING.md) says what release 0.7.2 prints. Both people update first.
@@ -141,6 +166,19 @@ $ bean check-bundle -key ~/keys/bean-reader.key for-ana.bean
 | The key does not open it | It was sealed to another address, or it was changed on the way. bean cannot tell which. `bean address -key <file>` shows the address of a key file. |
 | `bean accept` on a file that is sealed to a key, and no `-key` | It is sealed to a key. Open it with `bean accept -key <your key file>`. |
 
+**What bean says of a key file that does not open.** Each is one line that starts "the key file `<path>`".
+
+| Case | What bean says |
+|---|---|
+| A passphrase, and no terminal | It was not used: it has a passphrase, and there is no terminal to ask on. Run this command yourself, at a terminal. No flag takes a passphrase. |
+| The echo does not go off | It was not used: bean could not hide what you type on this terminal, so it did not ask for the passphrase. |
+| A wrong passphrase | It did not open, and nothing was changed: this is not its passphrase, the file was changed, or it is not a key file. Run the command again. |
+| A work factor over 20 | It was not opened: it asks for scrypt work factor `<n>`, and this bean does at most 20. Protect the key again with `age -p`: for a file of rage, `rage -d <file> \| age -p -o <new file>`. |
+| Armor, two stanzas, or sealed to a key | It was not used: the reason, then that bean reads a plain key file, or one that `age -p` protected with no `-a`. |
+| It opened and holds no key | It opened with its passphrase, and what it holds is not a key file that bean reads. |
+| It opened and is damaged | It is damaged: the passphrase is right, and the file does not read whole. |
+| The header does not read | It is damaged: its header does not read, so bean did not try the passphrase. Use a copy of the file that you kept. |
+
 **When to choose which seal.**
 
 - **Words:** for a reader with no key, or with only a browser. It takes one call for each package.
@@ -150,7 +188,7 @@ $ bean check-bundle -key ~/keys/bean-reader.key for-ana.bean
 
 - **The reader holds a key file that can be lost or stolen.** A stolen key file opens everything that was sealed to it and still exists anywhere.
 - **The sender cannot open the file again.**
-- **A program that runs as the reader opens what others sent, with no act of the person.** The six words were also a gate: such a program does not have them. bean says so, and does not prevent it.
+- **With a plain key file, a program that runs as the reader opens what others sent, with no act of the person.** The six words were also a gate: such a program does not have them. A key file with a passphrase gives that gate back, for a program that does not watch the terminal. The sender cannot tell which kind the reader holds.
 - **The call is gone in which the sender said which share this is.** An older share that someone sealed again opens like a new one. Whoever holds any key of the sender, also a retired one, can deliver a share that they signed.
 - **It is not closed for good.** Such a package is closed until the reader's key file leaks or the cipher breaks. On a host that keeps files for good, that matters.
 
@@ -351,7 +389,7 @@ bean accept -key ~/keys/bean-ben.key -label Ana reply-to-ben.bean
   - The reply is sealed to an address. Whoever holds the key file of that address can open it.
   - bean checked only that the address words belong to the address.
   - The person you reply to needs a bean that has `bean accept -key`. An earlier bean does not open it.
-  - A program that runs as that person opens it with no word typed.
+  - If that person's key file has no passphrase, a program that runs as that person opens it with no word typed. bean cannot tell whether it has one.
   - It stays closed only while the key file stays with that person and the cipher holds. That is so for as long as any copy of the file exists.
   - You cannot open this reply again, unless the address is your own. Your log keeps a record that you replied, and not the notes.
 - **Then it asks, on a terminal.** `-yes` writes without the question. Without a terminal and without `-yes`, nothing is written. `-yes` and `-address-words` go with `-for` only.
@@ -366,9 +404,9 @@ bean accept -key ~/keys/bean-ben.key -label Ana reply-to-ben.bean
 - **`bean accept -key <your key file>` opens the reply.** Its checks are those of any reply.
 - **What a key shows.** bean says first: the reply was sealed to your address. Anyone who has your address can seal to it, also an older reply of the signer. bean cannot tell who sealed it. The reply's id, which you compare by voice, tells you which reply it is.
 - **A reply that someone sealed again.** When the replier's record does not say `recipient`, bean says so. That check looks one way only, as for a share. A reply whose record says `recipient`, and that opened with six words, is not marked. A record that says `recipient` shows what the replier wrote, and not for which address.
-- **`-yes` does not go with `-key`.** `bean accept -key` asks on a terminal, and takes nothing into your log without one. A program that runs as you and holds the key file opens such a reply with no word typed. It can make the eight identity words from the reply itself, so `-words` is no check for it.
+- **`-yes` does not go with `-key`.** `bean accept -key` asks on a terminal, and takes nothing into your log without one. A program that runs as you and holds a plain key file opens such a reply with no word typed. It can make the eight identity words from the reply itself, so `-words` is no check for it.
 - **What that rule does not do.** It guards your log, and not what such a program reads. Without a terminal, `bean accept -key` still lists the notes. The `age` tool opens the file with the key. A program that makes a terminal of its own can answer the question. The rule stops the flag that a script would use, and it is no wall.
-- **What that rule costs.** A person who hands the work to an assistant runs `bean accept -key` themselves. A key file with a passphrase is the gate that is planned ([SHARE-PLAN.md](SHARE-PLAN.md)).
+- **What that rule costs.** A person who hands the work to an assistant runs `bean accept -key` themselves. `-yes` never gives or skips a passphrase, and the rule holds for both kinds of key file.
 - **Without `-key`,** bean says that the file is sealed to a key, and how to open it. With another key, bean says that it was sealed to another address, or changed on the way.
 - **An earlier bean does not take it.** [UPGRADING.md](../UPGRADING.md) says what release 0.8.0 prints. Both people update first.
 
