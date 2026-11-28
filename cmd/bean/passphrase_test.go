@@ -21,7 +21,7 @@ const (
 	again    = "Type the passphrase again, then Enter:"
 	typeKey  = "Type the passphrase of the key file"
 	notChat  = "Type it only at a terminal that no assistant reads, never in a chat"
-	noTermLn = "it has a passphrase, and there is no terminal to ask on. Run this command yourself, at a terminal. No flag takes a passphrase"
+	noTermLn = "it has a passphrase, and there is no terminal to ask on: bean asks only when standard input and standard error are both a terminal. Run this command yourself, at a terminal, and redirect neither. No flag takes a passphrase"
 )
 
 // cheapKey writes a key file that the age library protected with
@@ -175,6 +175,18 @@ func TestPassphraseBytes(t *testing.T) {
 	if code != 0 || !strings.Contains(seen, "address age1") {
 		t.Errorf("typed ahead of the prompt: %d\n%s", code, seen)
 	}
+	// A line that ends at Ctrl-D, not at Enter, is no passphrase: also
+	// when it is the start of the right one.
+	if seen, code := onTerminal(t, t.TempDir(), [][2]string{{typeKey, "<RAW>a passphrase\x04\x04"}}, "address", "-key", path); code != 1 || !strings.Contains(seen, "was not used: the line ended before Enter, so bean took no passphrase") {
+		t.Errorf("a line with no Enter: %d\n%s", code, seen)
+	}
+	cut := filepath.Join(t.TempDir(), "cut.key")
+	if seen, code := onTerminal(t, t.TempDir(), [][2]string{{choose, "<RAW>zz\x04\x04"}}, "address", "-out", cut); code != 1 || !strings.Contains(seen, "no key was made: the line ended before Enter") {
+		t.Errorf("a new passphrase with no Enter: %d\n%s", code, seen)
+	}
+	if _, err := os.Stat(cut); err == nil {
+		t.Error("a key file was made from a line with no Enter")
+	}
 	// An empty line is no passphrase, and costs no work.
 	if seen, code := onTerminal(t, t.TempDir(), [][2]string{{typeKey, ""}}, "address", "-key", path); code != 1 || !strings.Contains(seen, bundle.ErrKeyPassphrase.Error()) {
 		t.Errorf("an empty passphrase: %d\n%s", code, seen)
@@ -235,7 +247,7 @@ func TestAddressOutRefusals(t *testing.T) {
 	}
 	// No terminal, and no -plain: no key, and no word read.
 	out, errs, code := run(t, t.TempDir(), "a passphrase\na passphrase\n", "address", "-out", path)
-	if _, err := os.Stat(path); code != 1 || err == nil || out != "" || !strings.Contains(errs, "no key was made: bean address asks for a passphrase for the new key file, and there is no terminal to ask on. Run it yourself, at a terminal") || strings.Contains(errs, "-plain") {
+	if _, err := os.Stat(path); code != 1 || err == nil || out != "" || !strings.Contains(errs, "no key was made: bean address asks for a passphrase for the new key file, and there is no terminal to ask on: standard input and standard error must both be a terminal. Run it yourself, at a terminal, and redirect neither") || strings.Contains(errs, "-plain") {
 		t.Errorf("address -out with no terminal: %d\n%s%s", code, out, errs)
 	}
 	// A folder that is not there is named before a passphrase is asked.

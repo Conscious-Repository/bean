@@ -293,7 +293,7 @@ Saved comparisons, the reference files you kept and the records of your shares a
 | `-signer, -share: nothing was compared` | The bundle failed its own check, so bean compared nothing. The lines above say why. Do not use the bundle. |
 | `-pack: nothing was computed again, since the bundle is not the one that you named`, and the same for `-unpack` | bean refused the bundle, so it computed nothing and wrote nothing. See the row for `bundle REFUSED`. |
 | `-signer takes ...`, `-share takes ...` from `check-bundle` | Check the spelling of each word, or give the identity id in full. Give the whole share id that `bean share` printed after `share record`, not its start. |
-| `there is no terminal to ask on` for a key file | The key file has a passphrase. Run the command yourself, in a terminal window that no assistant reads. No flag takes a passphrase. |
+| `there is no terminal to ask on` for a key file | The key file has a passphrase. Run the command yourself, in a terminal window that no assistant reads, and redirect neither standard input nor standard error. No flag takes a passphrase. |
 | `this is not its passphrase, the file was changed, or it is not a key file` | Run the command again, and type the passphrase again. Nothing was changed. A lost passphrase is a lost key: make a new address, and ask for a new share. |
 | `it asks for scrypt work factor ..., and this bean does at most 20` | Another tool protected the file with more work. Open it with that tool, and protect the key again with `age -p`. |
 | `no key was made: bean address asks for a passphrase` | Run `bean address -out` yourself, in a terminal window. |

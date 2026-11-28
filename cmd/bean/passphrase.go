@@ -22,6 +22,7 @@ var (
 	errNoTerminal = errors.New("no terminal")
 	errNoEcho     = errors.New("no echo")
 	errLong       = errors.New("too long")
+	errNoLine     = errors.New("no line end")
 )
 
 // askPassphrase asks on standard error, and reads one line through in, the
@@ -48,6 +49,11 @@ func askPassphrase(in *bufio.Reader, prompt string) (string, error) {
 	line, _ := in.ReadString('\n')
 	restore()
 	fmt.Fprintln(os.Stderr)
+	// A line that ends at Ctrl-D, or where the input closed, was not
+	// finished with Enter: it is no passphrase.
+	if !strings.HasSuffix(line, "\n") {
+		return "", errNoLine
+	}
 	line = strings.TrimSuffix(strings.TrimSuffix(line, "\n"), "\r")
 	if len(line) > maxPassphrase {
 		return "", errLong
@@ -67,9 +73,11 @@ func readPrompt(path string) string {
 func keyAskErr(err error) string {
 	switch err {
 	case errNoTerminal:
-		return "was not used: it has a passphrase, and there is no terminal to ask on. Run this command yourself, at a terminal. No flag takes a passphrase"
+		return "was not used: it has a passphrase, and there is no terminal to ask on: bean asks only when standard input and standard error are both a terminal. Run this command yourself, at a terminal, and redirect neither. No flag takes a passphrase"
 	case errNoEcho:
 		return "was not used: bean could not hide what you type on this terminal, so it did not ask for the passphrase. Run the command at another terminal"
+	case errNoLine:
+		return "was not used: the line ended before Enter, so bean took no passphrase. Run the command again"
 	}
 	return fmt.Sprintf("was not used: the passphrase is longer than %d bytes, and a terminal can cut such a line. Open the file with the age tool", maxPassphrase)
 }
@@ -91,7 +99,9 @@ func newPassphrase(in *bufio.Reader, path string) (string, error) {
 	case nil:
 		return first, nil
 	case errNoTerminal:
-		return "", errors.New("no key was made: bean address asks for a passphrase for the new key file, and there is no terminal to ask on. Run it yourself, at a terminal")
+		return "", errors.New("no key was made: bean address asks for a passphrase for the new key file, and there is no terminal to ask on: standard input and standard error must both be a terminal. Run it yourself, at a terminal, and redirect neither")
+	case errNoLine:
+		return "", errors.New("no key was made: the line ended before Enter, so bean took no passphrase. Run bean address -out again")
 	case errNoEcho:
 		return "", errors.New("no key was made: bean could not hide what you type on this terminal, so it did not ask for a passphrase. Run it at another terminal")
 	}

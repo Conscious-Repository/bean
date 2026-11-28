@@ -104,7 +104,8 @@ For a key file with a passphrase, bean says the lines that differ in other words
 - **bean takes the passphrase from the terminal only.** No flag, variable, file or descriptor takes one. `unseal.py`, a tool for checks, reads it from standard input, as it reads the six words. bean turns the echo off with a call to the kernel.
 - **With no terminal, bean refuses and reads nothing.** It refuses too when it cannot turn the echo off. It asks only for a package that is sealed to a key. It asks before it knows that the package is for this key: only the key can tell.
 - **Ctrl-C, `Ctrl-\`, a hang-up and `SIGTERM` turn the echo back on** before bean ends. A kill cannot, and neither can Ctrl-Z, which stops bean. Then `stty echo` turns it on.
-- **The passphrase is the bytes of the line as typed.** bean trims nothing and changes no letter case, as the `age` tool reads it. A passphrase of more than 1000 bytes is refused, since a terminal can cut such a line. On macOS a line of 1024 bytes or more does not end at Enter: press Ctrl-C.
+- **The passphrase is the bytes of the line as typed.** bean trims nothing and changes no letter case, as the `age` tool reads it. A passphrase of more than 1000 bytes is refused, since a terminal can cut such a line. So bean does not open a file that `age -p` protected with a longer one: the `age` tool does. On macOS a line of 1024 bytes or more does not end at Enter: press Ctrl-C.
+- **For a work factor over 20, in two steps.** Run `rage -d -o plain.key <file>`, then `age -p -o <new file> plain.key`. Each asks on its own, so the prompts do not mix. Then delete `plain.key`. A pipe between the two would start both prompts at once.
 - **What you type before the prompt is dropped.** It was shown on the screen, since the echo was still on. Type the passphrase only after the prompt.
 - **One try for each run.** A wrong passphrase ends the command, and nothing was changed. Run it again to type it again.
 - **bean does not judge how strong a passphrase is.** Whoever copies the file can guess with no limit. A short passphrase falls to a guesser.
@@ -170,10 +171,11 @@ For a key file with a passphrase, bean says the lines that differ in other words
 
 | Case | What bean says |
 |---|---|
-| A passphrase, and no terminal | It was not used: it has a passphrase, and there is no terminal to ask on. Run this command yourself, at a terminal. No flag takes a passphrase. |
+| A passphrase, and no terminal | It was not used: it has a passphrase, and there is no terminal to ask on. bean asks only when standard input and standard error are both a terminal. Run it at a terminal, and redirect neither. |
+| A line that ends at Ctrl-D, not at Enter | It was not used: the line ended before Enter, so bean took no passphrase. Run the command again. |
 | The echo does not go off | It was not used: bean could not hide what you type on this terminal, so it did not ask for the passphrase. |
 | A wrong passphrase | It did not open, and nothing was changed: this is not its passphrase, the file was changed, or it is not a key file. Run the command again. |
-| A work factor over 20 | It was not opened: it asks for scrypt work factor `<n>`, and this bean does at most 20. Protect the key again with `age -p`: for a file of rage, `rage -d <file> \| age -p -o <new file>`. |
+| A work factor over 20 | It was not opened: it asks for scrypt work factor `<n>`, and this bean does at most 20. Open it with the tool that wrote it into a plain file, and protect that with `age -p`. |
 | Armor, two stanzas, or sealed to a key | It was not used: the reason, then that bean reads a plain key file, or one that `age -p` protected with no `-a`. |
 | It opened and holds no key | It opened with its passphrase, and what it holds is not a key file that bean reads. |
 | It opened and is damaged | It is damaged: the passphrase is right, and the file does not read whole. |

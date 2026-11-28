@@ -81,7 +81,7 @@ func ScanKey(data []byte) (protected bool, err error) {
 		return false, keyNotUsed("its header is damaged. " + keyReads)
 	}
 	if n, err := strconv.Atoi(string(args[3])); err != nil || n > MaxKeyWork {
-		return false, fmt.Errorf("was not opened: it asks for scrypt work factor %s, and this bean does at most %d. A higher factor can keep this machine busy for long. If the file is yours, protect the key again with age -p, which writes factor %d. For a file of rage: rage -d <file> | age -p -o <new file>", args[3], MaxKeyWork, KeyWork)
+		return false, fmt.Errorf("was not opened: it asks for scrypt work factor %s, and this bean does at most %d. A higher factor can keep this machine busy for long. If the file is yours, open it with the tool that wrote it into a plain file, and protect that with age -p, which writes factor %d. docs/SHARE.md shows how", args[3], MaxKeyWork, KeyWork)
 	}
 	return true, nil
 }
