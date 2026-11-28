@@ -129,7 +129,7 @@ func TestAddressWithAPassphrase(t *testing.T) {
 	if out, errs, code := run(t, log, "", "share", "-yes", "-for", address, "-address-words", lineAfter(seen, "address words "), "-out", pkg, strings.TrimSpace(rec)); code != 0 {
 		t.Fatalf("share -for: %d\n%s%s", code, out, errs)
 	}
-	for typed, want := range map[string]string{pass: "opened into", strings.TrimSpace(pass): "the key file did not open"} {
+	for typed, want := range map[string]string{pass: "opened into", strings.TrimSpace(pass): "the key file did not open: this is not its passphrase, or the file was changed"} {
 		cmd := exec.Command(py, "-I", "../../tools/second/unseal.py", "-key", path, pkg, filepath.Join(t.TempDir(), "opened"))
 		cmd.Stdin = strings.NewReader(typed + "\n")
 		if out, _ := cmd.CombinedOutput(); !strings.Contains(string(out), want) {
@@ -230,6 +230,11 @@ func TestAddressOutRefusals(t *testing.T) {
 	if _, err := os.Stat(path); code != 1 || err == nil || out != "" || !strings.Contains(errs, "no key was made: bean address asks for a passphrase for the new key file, and there is no terminal to ask on. Run it yourself, at a terminal") || strings.Contains(errs, "-plain") {
 		t.Errorf("address -out with no terminal: %d\n%s%s", code, out, errs)
 	}
+	// A folder that is not there is named before a passphrase is asked.
+	nowhere := filepath.Join(where, "no-such-folder", "reader.key")
+	if seen, code := onTerminal(t, t.TempDir(), nil, "address", "-out", nowhere); code != 1 || !strings.Contains(seen, "is not there. Make it first") || strings.Contains(seen, choose) {
+		t.Errorf("address -out into a folder that is not there, on a terminal: %d\n%s", code, seen)
+	}
 	// A file that is there is named before a passphrase is asked.
 	os.WriteFile(path, []byte("x"), 0o600)
 	if seen, code := onTerminal(t, t.TempDir(), nil, "address", "-out", path); code != 1 || !strings.Contains(seen, "is there already") || strings.Contains(seen, choose) {
@@ -248,12 +253,12 @@ func TestAddressOutRefusals(t *testing.T) {
 	}
 }
 
-// TestPassphraseSignals: Ctrl-C and SIGTERM at the prompt end bean, and
-// the terminal echoes again.
+// TestPassphraseSignals: Ctrl-C, Ctrl-\, SIGTERM and SIGHUP at the prompt
+// end bean, and the terminal echoes again.
 func TestPassphraseSignals(t *testing.T) {
 	t.Setenv("BEAN_TEST_ECHO", "1")
 	path, _, _ := cheapKey(t, "a passphrase")
-	for answer, want := range map[string]int{"<CTRL-C>": 130, "<SIGTERM>": 143} {
+	for answer, want := range map[string]int{"<CTRL-C>": 130, "<SIGTERM>": 143, "<CTRL-BACKSLASH>": 131, "<SIGHUP>": 129} {
 		seen, code := onTerminal(t, t.TempDir(), [][2]string{{typeKey, answer}}, "address", "-key", path)
 		if code != want || !strings.HasSuffix(seen, "echo on\n") {
 			t.Errorf("%s at the prompt: exit %d, want %d\n%s", answer, code, want, seen)

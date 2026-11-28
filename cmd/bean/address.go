@@ -23,10 +23,6 @@ import (
 // standard age identity file. The person places the file. bean keeps no
 // such key and no list of them, and no copy of a log holds one.
 
-// maxKeyFile is the most that a key file is read. One identity with its
-// comment lines has about 200 bytes, and a protected one about 330.
-const maxKeyFile = 64 << 10
-
 // addressLines are what a person must know before they give an address
 // away. bean address prints them every time, for a plain key file.
 var addressLines = []string{
@@ -92,9 +88,13 @@ func cmdAddress(s *core.Store, args []string) {
 		if hasLog(s) && insideLog(path) {
 			fail(fmt.Errorf("%s is inside your log: a key file goes somewhere else, since a copy of the log would carry it", path))
 		}
-		// Said before a passphrase is asked: bean writes over nothing.
+		// Said before a passphrase is asked: bean writes over nothing, and
+		// makes no folder.
 		if _, err := os.Lstat(path); err == nil {
 			fail(errThere(path))
+		}
+		if info, err := os.Stat(filepath.Dir(path)); err != nil || !info.IsDir() {
+			fail(errNoFolder(path))
 		}
 		passphrase := ""
 		if protected {
@@ -117,7 +117,7 @@ func cmdAddress(s *core.Store, args []string) {
 				fail(errThere(path))
 			}
 			if errors.Is(err, os.ErrNotExist) {
-				fail(fmt.Errorf("no key was made: the folder %s is not there. Make it first: bean makes no folder", filepath.Dir(path)))
+				fail(errNoFolder(path))
 			}
 			fail(fmt.Errorf("no key was made: %w", err))
 		}
@@ -148,6 +148,10 @@ func cmdAddress(s *core.Store, args []string) {
 	if protected && *out != "" {
 		fmt.Println("Write the address and its words down now. bean address -key shows them again only with the passphrase.")
 	}
+}
+
+func errNoFolder(path string) error {
+	return fmt.Errorf("no key was made: the folder %s is not there. Make it first: bean makes no folder", filepath.Dir(path))
 }
 
 func errThere(path string) error {
@@ -203,7 +207,7 @@ func readKey(path string, in *bufio.Reader) (*age.X25519Identity, bool, error) {
 	return key, protected, err
 }
 
-// readKeyData reads a key file of at most maxKeyFile bytes, and gives it
+// readKeyData reads a key file of at most bundle.MaxKeyFile bytes, and gives it
 // to parse. An error of parse is the end of a line that starts "the key
 // file <path> ". It warns when the mode of the file lets others read it.
 func readKeyData(path string, parse func([]byte) (*age.X25519Identity, error)) (*age.X25519Identity, error) {
@@ -212,11 +216,11 @@ func readKeyData(path string, parse func([]byte) (*age.X25519Identity, error)) (
 		return nil, fmt.Errorf("the key file cannot be read: %w", err)
 	}
 	defer f.Close()
-	data, err := io.ReadAll(io.LimitReader(f, maxKeyFile+1))
+	data, err := io.ReadAll(io.LimitReader(f, bundle.MaxKeyFile+1))
 	if err != nil {
 		return nil, fmt.Errorf("the key file cannot be read: %w", err)
 	}
-	if len(data) > maxKeyFile {
+	if len(data) > bundle.MaxKeyFile {
 		return nil, fmt.Errorf("the key file %s was not used: %w", path, bundle.ErrKeyFile)
 	}
 	key, err := parse(data)

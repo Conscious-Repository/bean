@@ -101,8 +101,9 @@ For a key file with a passphrase, bean says the lines that differ in other words
 - **So you can leave with it.** `age -d -i <key file>` reads it and asks for the passphrase. `age -d <key file>` gives the plain file back. `tools/second/unseal.py -key` reads it too.
 - **bean writes scrypt work factor 18,** as `age -p` does. One guess costs about half a second and 256 MiB on a new laptop.
 - **bean reads a work factor up to 20,** which is 1 GiB and about two seconds. It reads the factor from the header before any work. A higher factor is refused, with what to do. The limit is bean's, and no rule of the format ([DECISIONS 362](DECISIONS.md)).
-- **The passphrase comes from the terminal only.** No flag, variable, file or descriptor takes one. bean turns the echo off with a call to the kernel. Ctrl-C and `SIGTERM` turn it back on.
-- **With no terminal, bean refuses and reads nothing.** It refuses too when it cannot turn the echo off. It asks only for a package that is sealed to a key.
+- **bean takes the passphrase from the terminal only.** No flag, variable, file or descriptor takes one. `unseal.py`, a tool for checks, reads it from standard input, as it reads the six words. bean turns the echo off with a call to the kernel.
+- **With no terminal, bean refuses and reads nothing.** It refuses too when it cannot turn the echo off. It asks only for a package that is sealed to a key. It asks before it knows that the package is for this key: only the key can tell.
+- **Ctrl-C, `Ctrl-\`, a hang-up and `SIGTERM` turn the echo back on** before bean ends. A kill cannot, and neither can Ctrl-Z, which stops bean. Then `stty echo` turns it on.
 - **The passphrase is the bytes of the line as typed.** bean trims nothing and changes no letter case, as the `age` tool reads it. A passphrase of more than 1000 bytes is refused, since a terminal can cut such a line.
 - **One try for each run.** A wrong passphrase ends the command, and nothing was changed. Run it again to type it again.
 - **bean does not judge how strong a passphrase is.** Whoever copies the file can guess with no limit. A short passphrase falls to a guesser.
@@ -175,6 +176,7 @@ For a key file with a passphrase, bean says the lines that differ in other words
 | Armor, two stanzas, or sealed to a key | It was not used: the reason, then that bean reads a plain key file, or one that `age -p` protected with no `-a`. |
 | It opened and holds no key | It opened with its passphrase, and what it holds is not a key file that bean reads. |
 | It opened and is damaged | It is damaged: the passphrase is right, and the file does not read whole. |
+| The header does not read | It is damaged: its header does not read, so bean did not try the passphrase. Use a copy of the file that you kept. |
 
 **When to choose which seal.**
 

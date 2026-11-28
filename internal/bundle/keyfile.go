@@ -37,6 +37,9 @@ var (
 	// ErrKeyDamaged is a file that the passphrase opened, and that does not
 	// read whole.
 	ErrKeyDamaged = errors.New("is damaged: the passphrase is right, and the file does not read whole")
+	// ErrKeyHeader is a header that does not read, so the passphrase was
+	// not tried.
+	ErrKeyHeader = errors.New("is damaged: its header does not read, so bean did not try the passphrase. Use a copy of the file that you kept")
 	// ErrKeyInside is a file that opened, and holds no key that bean reads.
 	ErrKeyInside = errors.New("opened with its passphrase, and what it holds is not a key file that bean reads: a file with exactly one age identity, as bean address -out or age-keygen writes it")
 )
@@ -86,8 +89,10 @@ func ScanKey(data []byte) (protected bool, err error) {
 // OpenKey opens a key file that ScanKey found protected, with the
 // passphrase as it was typed, and reads the key file inside it.
 func OpenKey(data []byte, passphrase string) (*age.X25519Identity, error) {
-	if protected, err := ScanKey(data); err != nil || !protected {
-		return nil, errors.Join(err, errors.New("not a protected key file"))
+	if protected, err := ScanKey(data); err != nil {
+		return nil, err
+	} else if !protected {
+		return nil, ErrKeyFile
 	}
 	// The library refuses an empty passphrase, before any work. No file
 	// has one.
@@ -98,15 +103,21 @@ func OpenKey(data []byte, passphrase string) (*age.X25519Identity, error) {
 	// A second guard of the ceiling, in case the scan and the library ever
 	// read a header two ways.
 	id.SetMaxWorkFactor(MaxKeyWork)
-	r, err := age.Decrypt(bytes.NewReader(data), id)
+	// The passphrase is right only when its stanza gave the file key. A
+	// header that does not read fails before the stanza is tried.
+	try := &tried{id: id}
+	r, err := age.Decrypt(bytes.NewReader(data), try)
 	if err != nil {
 		var none *age.NoIdentityMatchError
-		if errors.As(err, &none) {
+		switch {
+		case errors.As(err, &none):
 			return nil, ErrKeyPassphrase
+		case !try.opened:
+			return nil, ErrKeyHeader
 		}
 		return nil, ErrKeyDamaged
 	}
-	plain, err := readOpened(r, maxKeyFile)
+	plain, err := readOpened(r, MaxKeyFile)
 	if err != nil {
 		if errors.Is(err, errTooLarge) {
 			return nil, ErrKeyInside
@@ -123,8 +134,22 @@ func OpenKey(data []byte, passphrase string) (*age.X25519Identity, error) {
 	return key, nil
 }
 
-// maxKeyFile is the most that a key file holds, plain or open.
-const maxKeyFile = 64 << 10
+// MaxKeyFile is the most that a key file holds, plain or open. One
+// identity with its comment lines has about 200 bytes, and a protected one
+// about 330.
+const MaxKeyFile = 64 << 10
+
+// tried is an identity that remembers whether it gave a file key.
+type tried struct {
+	id     age.Identity
+	opened bool
+}
+
+func (t *tried) Unwrap(stanzas []*age.Stanza) ([]byte, error) {
+	key, err := t.id.Unwrap(stanzas)
+	t.opened = err == nil
+	return key, err
+}
 
 // ProtectKey seals a plain key file with a passphrase, as `age -p` does:
 // one scrypt stanza of work factor KeyWork, and no armor.

@@ -762,8 +762,8 @@ func TestSealPackageTo(t *testing.T) {
 // onTerminal runs bean in the log on a terminal that Python makes, and
 // answers each prompt in turn. It returns what bean wrote on the terminal,
 // and its exit code. The test is skipped when there is no python3. An
-// answer "<CTRL-C>" types Ctrl-C, and "<SIGTERM>" sends that signal to
-// bean. With BEAN_TEST_ECHO set, the last line says whether the terminal
+// answer "<CTRL-C>" types Ctrl-C, "<CTRL-BACKSLASH>" types Ctrl-\, and
+// "<SIGTERM>" and "<SIGHUP>" send that signal to bean. With BEAN_TEST_ECHO set, the last line says whether the terminal
 // echoes after bean ended: "echo on" or "echo off". BEAN_TEST_STDERR and
 // BEAN_TEST_STDIN name a file in place of the terminal.
 func onTerminal(t *testing.T, log string, answers [][2]string, args ...string) (string, int) {
@@ -807,8 +807,12 @@ while True:
         answer = answers.pop(0)[1]
         if answer == b"<SIGTERM>":
             os.kill(pid, signal.SIGTERM)
+        elif answer == b"<SIGHUP>":
+            os.kill(pid, signal.SIGHUP)
         elif answer == b"<CTRL-C>":
             os.write(fd, b"\x03")
+        elif answer == b"<CTRL-BACKSLASH>":
+            os.write(fd, b"\x1c")
         else:
             os.write(fd, answer + b"\n")
 _, status = os.waitpid(pid, 0)

@@ -102,6 +102,19 @@ func TestProtectKey(t *testing.T) {
 	if _, err := OpenKey(last, "pass phrase "); err != ErrKeyDamaged {
 		t.Errorf("a changed last byte: %v", err)
 	}
+	// A header that does not read: the stanza's body is short, or the MAC
+	// is not base64. The passphrase is not tried, and bean does not say
+	// that it is right.
+	lines := bytes.SplitN(data, []byte("\n"), 4)
+	short := bytes.Join([][]byte{lines[0], lines[1], []byte("AAAA"), lines[3]}, []byte("\n"))
+	mac := bytes.Join([][]byte{lines[0], lines[1], lines[2], append([]byte("--- !!!!\n"), lines[3][bytes.IndexByte(lines[3], '\n')+1:]...)}, []byte("\n"))
+	for name, bad := range map[string][]byte{"a short stanza body": short, "a MAC that is not base64": mac} {
+		for _, pass := range []string{"pass phrase ", "wrong"} {
+			if _, err := OpenKey(bad, pass); err != ErrKeyHeader {
+				t.Errorf("%s, with %q: %v", name, pass, err)
+			}
+		}
+	}
 	// What opens must be a plain key file: not two keys, not an age file,
 	// and not more than a key file holds.
 	for name, inside := range map[string][]byte{
@@ -115,7 +128,7 @@ func TestProtectKey(t *testing.T) {
 			t.Errorf("%s inside: %v", name, err)
 		}
 	}
-	for _, e := range []error{ErrKeyPassphrase, ErrKeyDamaged, ErrKeyInside} {
+	for _, e := range []error{ErrKeyPassphrase, ErrKeyDamaged, ErrKeyInside, ErrKeyHeader} {
 		if strings.Contains(e.Error(), "%") || strings.Contains(e.Error(), "-plain") {
 			t.Errorf("a line about a key file is not fixed: %s", e)
 		}

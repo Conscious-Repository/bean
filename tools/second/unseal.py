@@ -41,6 +41,7 @@ KEY_FILE = 64 << 10  # a key file is not larger than this
 CHUNK = 64 * 1024
 WORK = 16  # bean seals with this work factor, and opens none above it
 KEY_WORK = 20  # the most work that this reader does for a key file
+WRONG_WORDS = "these words do not open it, or it was changed on the way"
 MAX_OPEN = 1 << 30  # the most that a package may hold once it is open
 
 
@@ -160,6 +161,9 @@ def open_key(data):
         raise Refused("the key file is an age file that this tool does not open: %s" % err)
     if kind != "words":
         raise Refused("the key file is an age file that is sealed to a key, and no passphrase opens it")
+    # A tool for checks and tests reads the passphrase as it reads the six
+    # words: one line on standard input, with no prompt and with no echo
+    # control. bean reads one from a terminal only.
     line = sys.stdin.buffer.readline()
     passphrase = line[:-1] if line.endswith(b"\n") else line
     passphrase = passphrase[:-1] if passphrase.endswith(b"\r") else passphrase
@@ -168,7 +172,10 @@ def open_key(data):
     try:
         plain = unseal(data, passphrase, None, KEY_WORK, KEY_FILE)
     except Refused as err:
-        raise Refused("the key file did not open: %s" % err)
+        why = str(err)
+        if why == WRONG_WORDS:
+            why = "this is not its passphrase, or the file was changed"
+        raise Refused("the key file did not open: %s" % why)
     try:
         return parse_key(plain)
     except Refused:
@@ -240,7 +247,7 @@ def file_key_from_words(lines, passphrase, work_max):
     try:
         return ChaCha20Poly1305(key).decrypt(b"\x00" * 12, wrapped, None)
     except InvalidTag:
-        raise Refused("these words do not open it, or it was changed on the way")
+        raise Refused(WRONG_WORDS)
 
 
 def unseal(data, words, secret=None, work_max=WORK, limit=MAX_OPEN):
