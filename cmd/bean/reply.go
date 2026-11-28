@@ -142,6 +142,19 @@ func cmdReply(s *core.Store, args []string) {
 	if _, err := os.Lstat(*out); err == nil {
 		fail(fmt.Errorf("%s is there already: a reply is a new file", *out))
 	}
+	// What can be judged without what was received is judged first: a
+	// mistyped id costs no words and no passphrase.
+	if len(pos)/2 > reply.MaxNotes {
+		fail(fmt.Errorf("a reply holds at most %d notes", reply.MaxNotes))
+	}
+	for i := 0; i < len(pos); i += 2 {
+		if _, err := idPrefix(pos[i]); err != nil {
+			badArg(err)
+		}
+		if text := pos[i+1]; strings.TrimSpace(text) == "" || len(text) > reply.MaxNote {
+			badArg(fmt.Errorf("a note is a text of 1 to %d bytes", reply.MaxNote))
+		}
+	}
 	stdin := bufio.NewReader(os.Stdin)
 	// The gate against a wrong address, before anything is read or
 	// written. -yes never stands in for the address words.
@@ -178,9 +191,6 @@ func cmdReply(s *core.Store, args []string) {
 	if l.ID == got.Identity {
 		fail(errors.New("this share is your own: a reply is for another person's share"))
 	}
-	if len(pos)/2 > reply.MaxNotes {
-		fail(fmt.Errorf("a reply holds at most %d notes", reply.MaxNotes))
-	}
 	// Each pair is a record of the share, by its id or the start of it,
 	// and the text of a note about it. The share itself can be named too.
 	about := append(slices.Clone(got.Listed), got.Share)
@@ -189,9 +199,6 @@ func cmdReply(s *core.Store, args []string) {
 		target, err := oneOf(about, pos[i])
 		if err != nil {
 			badArg(err)
-		}
-		if text := pos[i+1]; strings.TrimSpace(text) == "" || len(text) > reply.MaxNote {
-			badArg(fmt.Errorf("a note is a text of 1 to %d bytes", reply.MaxNote))
 		}
 		targets = append(targets, target)
 	}
@@ -327,9 +334,9 @@ const maxReply = 64 << 20
 // oneOf finds the one id in ids that is given in full or by the first 6
 // or more hex digits.
 func oneOf(ids []string, given string) (string, error) {
-	prefix := strings.TrimPrefix(given, "sha256:")
-	if len(prefix) < 6 || strings.Trim(prefix, "0123456789abcdef") != "" {
-		return "", fmt.Errorf("%q is not an id: give a record's id from the check, or its first 6 or more hex digits", given)
+	prefix, err := idPrefix(given)
+	if err != nil {
+		return "", err
 	}
 	var found []string
 	for _, id := range ids {
@@ -344,6 +351,16 @@ func oneOf(ids []string, given string) (string, error) {
 		return found[0], nil
 	}
 	return "", fmt.Errorf("%s is the start of %d ids of this share: give more digits", given, len(found))
+}
+
+// idPrefix reads an id as a person gives it: whole, or its first 6 or more
+// hex digits.
+func idPrefix(given string) (string, error) {
+	prefix := strings.TrimPrefix(given, "sha256:")
+	if len(prefix) < 6 || strings.Trim(prefix, "0123456789abcdef") != "" {
+		return "", fmt.Errorf("%q is not an id: give a record's id from the check, or its first 6 or more hex digits", given)
+	}
+	return prefix, nil
 }
 
 // cmdAccept is bean accept: the side of the person who shared.

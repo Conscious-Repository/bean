@@ -167,6 +167,14 @@ func TestPassphraseBytes(t *testing.T) {
 	if _, err := os.Stat(where); code != 1 || err == nil || !strings.Contains(seen, "no key was made: the passphrase is longer than 1000 bytes") {
 		t.Errorf("a passphrase that a terminal can cut, made: %d\n%s", code, seen)
 	}
+	// What was typed before the prompt was shown, and is dropped: the line
+	// typed at the prompt is the passphrase.
+	t.Setenv("BEAN_TEST_TYPEAHEAD", "typed too early\n")
+	seen, code = onTerminal(t, t.TempDir(), [][2]string{{typeKey, "a passphrase"}}, "address", "-key", path)
+	t.Setenv("BEAN_TEST_TYPEAHEAD", "")
+	if code != 0 || !strings.Contains(seen, "address age1") {
+		t.Errorf("typed ahead of the prompt: %d\n%s", code, seen)
+	}
 	// An empty line is no passphrase, and costs no work.
 	if seen, code := onTerminal(t, t.TempDir(), [][2]string{{typeKey, ""}}, "address", "-key", path); code != 1 || !strings.Contains(seen, bundle.ErrKeyPassphrase.Error()) {
 		t.Errorf("an empty passphrase: %d\n%s", code, seen)
@@ -240,10 +248,11 @@ func TestAddressOutRefusals(t *testing.T) {
 	if seen, code := onTerminal(t, t.TempDir(), nil, "address", "-out", path); code != 1 || !strings.Contains(seen, "is there already") || strings.Contains(seen, choose) {
 		t.Errorf("address -out onto a file, on a terminal: %d\n%s", code, seen)
 	}
-	// -plain goes with -out only, and writes the plain file of today.
-	for _, args := range [][]string{{"address", "-plain", "-key", path}, {"address", "-plain"}, {"address", "-plain=false", "-key", path}} {
-		if _, _, code := run(t, t.TempDir(), "", args...); code != 2 {
-			t.Errorf("%v: exit %d, want 2", args, code)
+	// -plain goes with -out only, and writes the plain file of today. The
+	// usage line of an error does not name it.
+	for _, args := range [][]string{{"address", "-plain", "-key", path}, {"address", "-plain"}, {"address", "-plain=false", "-key", path}, {"address", "-out"}} {
+		if _, errs, code := run(t, t.TempDir(), "", args...); code != 2 || strings.Contains(errs, "-plain") {
+			t.Errorf("%v: exit %d, want 2\n%s", args, code, errs)
 		}
 	}
 	plain := filepath.Join(where, "plain.key")
@@ -422,6 +431,15 @@ func TestOpenWithAProtectedKey(t *testing.T) {
 	stdout, _, code := run(t, reader, pass+"\n", "check-bundle", "-key", key, f.pkg)
 	if code != 1 || !strings.Contains(stdout, noTermLn) || strings.Contains(stdout, "bundle ok") {
 		t.Errorf("check-bundle -key with no terminal: %d\n%s", code, stdout)
+	}
+	// What can be refused with no key is refused before the passphrase is
+	// asked: -unpack into a folder that is there, and an id that is none.
+	there := t.TempDir()
+	if seen, code := onTerminal(t, reader, nil, "check-bundle", "-key", key, "-unpack", there, f.pkg); code != 1 || !strings.Contains(seen, "nothing was unpacked: "+there+" is there already") || strings.Contains(seen, typeKey) {
+		t.Errorf("-unpack into a folder that is there: %d\n%s", code, seen)
+	}
+	if seen, code := onTerminal(t, f.log, nil, "reply", "-to", f.pkg, "-key", key, "-out", filepath.Join(t.TempDir(), "r.bean"), "sha256:00", "A note."); code != 2 || !strings.Contains(seen, "is not an id") || strings.Contains(seen, typeKey) {
+		t.Errorf("reply -to with an id that is none: %d\n%s", code, seen)
 	}
 	// A package that asks for no key: the passphrase is not asked.
 	plain := filepath.Join(f.where, "plain")

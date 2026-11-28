@@ -17,3 +17,12 @@ func isTerminal(f *os.File) bool {
 
 // The calls that read and set a terminal's modes, for echo.go.
 const ioctlGetTermios, ioctlSetTermios = syscall.TIOCGETA, syscall.TIOCSETA
+
+// flushInput drops what was typed and not yet read: TIOCFLUSH with FREAD.
+func flushInput(fd uintptr) error {
+	what := int32(1)
+	if _, _, errno := syscall.Syscall(syscall.SYS_IOCTL, fd, syscall.TIOCFLUSH, uintptr(unsafe.Pointer(&what))); errno != 0 {
+		return errno
+	}
+	return nil
+}

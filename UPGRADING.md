@@ -51,6 +51,9 @@ No record changes, and `bean verify`, `bean ls` and `bean rotate` print the same
 - **A build before 0.8.9 refuses a protected key file.** It prints `it is an encrypted age file. A key file that is protected with a passphrase is one, and this bean does not open such a key file`.
 - **A sender's review says one line in other words.** `bean share -for` and `bean reply -for` said that a program that runs as the reader opens the file with no word typed. Now that holds only if the reader's key file has no passphrase, and bean cannot tell.
 - **`tools/second/unseal.py -key` reads a protected key file,** with the passphrase as one line on standard input.
+- **Two errors of use come earlier.** `check-bundle -unpack` into a folder that is there now stops before the check, with exit 1, and asks for no words. `reply -to` refuses an id that is no id, or an empty note, before it asks for anything.
+- **The usage line of `bean address` does not name `-plain`.** `bean help` and the documents do.
+- **`go.mod` names `golang.org/x/sys` as a direct need.** It was already needed, at the same version. bean calls it for one call to the Linux kernel.
 
 ### 0.8.8 (2026-11-28)
 

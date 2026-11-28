@@ -947,6 +947,11 @@ func cmdCheckBundle(args []string) {
 		given = readGivenPacks(packPaths)
 	}
 	path := fs.Arg(0)
+	// A folder that is there is named before any words or passphrase are
+	// asked: -unpack writes a new one.
+	if _, err := os.Lstat(*unpack); *unpack != "" && err == nil {
+		fail(fmt.Errorf("nothing was unpacked: %s is there already: -unpack writes a new folder", *unpack))
+	}
 	var res bundle.Result
 	var in bundle.Input
 	if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() {

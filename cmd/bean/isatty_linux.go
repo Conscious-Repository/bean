@@ -4,6 +4,8 @@ import (
 	"os"
 	"syscall"
 	"unsafe"
+
+	"golang.org/x/sys/unix"
 )
 
 // isTerminal reports whether f is a terminal: a person who can read what is
@@ -18,3 +20,8 @@ func isTerminal(f *os.File) bool {
 
 // The calls that read and set a terminal's modes, for echo.go.
 const ioctlGetTermios, ioctlSetTermios = syscall.TCGETS, syscall.TCSETS
+
+// flushInput drops what was typed and not yet read: TCFLSH with TCIFLUSH.
+// The package syscall does not name TCFLSH on each architecture, and
+// golang.org/x/sys/unix does.
+func flushInput(fd uintptr) error { return unix.IoctlSetInt(int(fd), unix.TCFLSH, unix.TCIFLUSH) }

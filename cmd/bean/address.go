@@ -67,7 +67,7 @@ func cmdAddress(s *core.Store, args []string) {
 	err := fs.Parse(args)
 	given := map[string]bool{}
 	fs.Visit(func(f *flag.Flag) { given[f.Name] = true })
-	if err != nil || fs.NArg() != 0 || given["out"] == given["key"] || (*out == "") == (*keyFile == "") || given["plain"] && !given["out"] {
+	if err != nil || fs.NArg() != 0 || given["out"] == given["key"] || *out+*keyFile == "" || given["plain"] && !given["out"] {
 		usage()
 	}
 	stdin := bufio.NewReader(os.Stdin)

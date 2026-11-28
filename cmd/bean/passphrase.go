@@ -12,8 +12,10 @@ import (
 // argument, a variable, a file or a descriptor. Each of those is a place
 // where a program that runs as the person reads it.
 
-// maxPassphrase is the longest passphrase that bean reads. A terminal cuts
-// a longer line, at 1024 bytes on macOS, and the cut is not shown.
+// maxPassphrase is the longest passphrase that bean reads. A terminal
+// keeps a line of limited length: on macOS a line of 1024 bytes or more
+// does not end at Enter, and bean waits until Ctrl-C or Ctrl-U. A line
+// near that limit is refused, so that no cut line becomes a passphrase.
 const maxPassphrase = 1000
 
 var (
@@ -33,6 +35,13 @@ func askPassphrase(in *bufio.Reader, prompt string) (string, error) {
 	}
 	restore, err := echoOff(os.Stdin)
 	if err != nil {
+		return "", errNoEcho
+	}
+	// What was typed before the echo went off was shown, and is no answer
+	// to this prompt: the terminal drops it. in holds none of it, since a
+	// terminal hands over one line for each read.
+	if flushInput(os.Stdin.Fd()) != nil {
+		restore()
 		return "", errNoEcho
 	}
 	fmt.Fprint(os.Stderr, prompt)

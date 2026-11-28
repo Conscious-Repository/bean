@@ -765,7 +765,8 @@ func TestSealPackageTo(t *testing.T) {
 // answer "<CTRL-C>" types Ctrl-C, "<CTRL-BACKSLASH>" types Ctrl-\, and
 // "<SIGTERM>" and "<SIGHUP>" send that signal to bean. With BEAN_TEST_ECHO set, the last line says whether the terminal
 // echoes after bean ended: "echo on" or "echo off". BEAN_TEST_STDERR and
-// BEAN_TEST_STDIN name a file in place of the terminal.
+// BEAN_TEST_STDIN name a file in place of the terminal. BEAN_TEST_TYPEAHEAD
+// is typed as soon as bean starts, before any prompt.
 func onTerminal(t *testing.T, log string, answers [][2]string, args ...string) (string, int) {
 	t.Helper()
 	python, err := exec.LookPath("python3")
@@ -785,6 +786,8 @@ if pid == 0:
     if os.environ.get("BEAN_TEST_STDIN"):
         os.dup2(os.open(os.environ["BEAN_TEST_STDIN"], os.O_RDONLY), 0)
     os.execv(sys.argv[2 + 2 * n], sys.argv[2 + 2 * n:])
+if os.environ.get("BEAN_TEST_TYPEAHEAD"):
+    os.write(fd, os.environ["BEAN_TEST_TYPEAHEAD"].encode())
 seen = b""
 mark = 0
 late = False
