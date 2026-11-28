@@ -288,6 +288,10 @@ Saved comparisons, the reference files you kept and the records of your shares a
 | `-signer: NOT the signer that you gave` from `check-bundle` | Another identity signed the package. Check the eight words that you typed. If they are right, do not use the package. Ask the person for their identity words again, by another way than the package came. |
 | `-share: NOT the share that you gave` from `check-bundle` | The package holds another share, which can be an older one of the same person. Check the id that you gave. If it is right, ask the sender which share they sent. |
 | `bundle REFUSED: it is not the one that you named` | A line above says which part differs. bean shows none of its records, and `-unpack` writes nothing. The exit is 1. |
+| `-signer and -share are each given once` from `check-bundle` | Give each flag one time, with the one value that you expect. |
+| `-signer holds a character that is not printable`, or `-share holds ...` | The value holds a tab, a no-break space or a hidden character, often from a copy. Type the words with plain spaces, or paste the id again. |
+| `-signer, -share: nothing was compared` | The bundle failed its own check, so bean compared nothing. The lines above say why. Do not use the bundle. |
+| `-pack: nothing was computed again, since the bundle is not the one that you named`, and the same for `-unpack` | bean refused the bundle, so it computed nothing and wrote nothing. See the row for `bundle REFUSED`. |
 | `-signer takes ...`, `-share takes ...` from `check-bundle` | Check the spelling of each word, or give the identity id in full. Give the whole share id that `bean share` printed after `share record`, not its start. |
 | `-accept-pack ... does not count` | The line says why. Pass only the SHA-256 that the publisher states for a pack that a comparison names. |
 | Exit 3 from `check-bundle -pack` | The bundle passed. A comparison did not compute again or was not checked, or the bundle holds none. The lines after `bundle ok` say which. |

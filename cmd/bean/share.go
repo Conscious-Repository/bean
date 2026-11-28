@@ -352,7 +352,10 @@ func cmdShare(s *core.Store, args []string) {
 	}
 	fmt.Printf("shared %d records and %d files in %s\n", len(shared), len(distinct), out)
 	fmt.Printf("share record %s\n", shareID)
-	who := "\nYour identity words, which are not a secret:\n  " + core.IDWords(l.ID) + "\nThe reader's check shows the identity words of whoever signed. Read yours to the reader, so that they know the records are yours.\nThe check also shows this share's time and the start of its id, " + shareID[7:19] + ": tell the reader, so that they know which share this is.\nSend the reader the whole id of the share record, above, by another way than the package. With bean 0.8.8 or later they give it to bean check-bundle -share, and your identity words to -signer. bean then refuses another signer or another share. The check page does not take them."
+	who := "\nYour identity words, which are not a secret:\n  " + core.IDWords(l.ID) + "\nThe reader's check shows the identity words of whoever signed. Read yours to the reader, so that they know the records are yours.\nThe check also shows this share's time and the start of its id, " + shareID[7:19] + ": tell the reader, so that they know which share this is.\nSend the reader the whole id of the share record, above, by another way than the package. With bean 0.8.8 or later they give it to bean check-bundle -share, and your identity words to -signer. bean then refuses another signer or another share."
+	// A share to an address says nothing of the check page: the page does not
+	// open such a package (DECISIONS 361).
+	page := "The check page in a browser does not take -signer and -share."
 	if to != nil {
 		fmt.Println("The package is sealed to the address that you gave. Whoever holds the key file of that address can open it.")
 		fmt.Println("You cannot open this file again, unless the address is your own. To keep a copy, do not delete those records, or keep a bean export.")
@@ -364,11 +367,11 @@ func cmdShare(s *core.Store, args []string) {
 		fmt.Println("The package is sealed. It opens with these six words:")
 		fmt.Println("  " + words)
 		fmt.Println("They are a secret between you and the reader. Give them by another way than the file, such as a phone call. bean does not keep them: if they are lost, share again.")
-		fmt.Println(who)
+		fmt.Println(who + " " + page)
 		fmt.Println("The reader opens it with bean check-bundle, or in a browser with bean-check.html.")
 		return
 	}
-	fmt.Println(who)
+	fmt.Println(who + " " + page)
 	fmt.Println("The bundle is not encrypted: anyone who gets the folder can read it. Share with -seal to write one file that only its reader can open.")
 }
 

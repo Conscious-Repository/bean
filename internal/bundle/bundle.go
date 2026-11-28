@@ -146,7 +146,7 @@ type Result struct {
 	// page both decide by it whether to ask for words.
 	Asks string `json:"asks"`
 	// Identity is the id of the identity that signed the share record, and
-	// Words that id as six words that a person can read out. Key is the
+	// Words that id as eight words that a person can read out. Key is the
 	// key that signed, and When the time that the share record states.
 	// They are set when every check passed.
 	Identity string `json:"identity"`

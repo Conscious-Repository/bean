@@ -367,12 +367,12 @@ func TestShareFor(t *testing.T) {
 	// What is printed: the identity words and the start of the share's id,
 	// that the sender cannot open the file, and no line about six words or
 	// a browser.
-	for _, want := range []string{"is sealed to the address that you gave", "You cannot open this file again, unless the address is your own", "Your identity words, which are not a secret", "the start of its id", "The reader opens it with bean check-bundle -key <their key file>, or with the age tool", "A bean that has no bean address does not open it", "Send the reader the whole id of the share record, above, by another way than the package", "The check page does not take them"} {
+	for _, want := range []string{"is sealed to the address that you gave", "You cannot open this file again, unless the address is your own", "Your identity words, which are not a secret", "the start of its id", "The reader opens it with bean check-bundle -key <their key file>, or with the age tool", "A bean that has no bean address does not open it", "Send the reader the whole id of the share record, above, by another way than the package"} {
 		if !strings.Contains(f.stdout, want) {
 			t.Errorf("share -for does not say %q:\n%s", want, f.stdout)
 		}
 	}
-	for _, not := range []string{"six words", "browser", f.address, f.words} {
+	for _, not := range []string{"six words", "browser", "check page", f.address, f.words} {
 		if strings.Contains(f.stdout, not) {
 			t.Errorf("share -for says %q:\n%s", not, f.stdout)
 		}
@@ -413,7 +413,7 @@ func TestShareFor(t *testing.T) {
 	// -seal still makes six words, and its record says "passphrase".
 	sealed := filepath.Join(f.where, "words.bean")
 	stdout, _, code := run(t, f.log, "", "share", "-yes", "-seal", "-out", sealed, f.record)
-	if code != 0 || !strings.Contains(stdout, "It opens with these six words") {
+	if code != 0 || !strings.Contains(stdout, "It opens with these six words") || !strings.Contains(stdout, "The check page in a browser does not take -signer and -share.") {
 		t.Fatalf("share -seal: %d\n%s", code, stdout)
 	}
 	six := ""
