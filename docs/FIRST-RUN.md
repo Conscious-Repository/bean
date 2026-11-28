@@ -128,7 +128,7 @@ bean compare -pack nhanes.pack -cohort male-30-39 -type 'lab.*'
 | `these are not the address words of this address` | You mistyped a word, or the address is not the one from the call. Ask again. |
 | `-yes does not go with -key` | Run `bean accept -key` yourself, at a terminal. |
 | `this is not its passphrase, the file was changed, or it is not a key file` | Run the command again, and type the passphrase again. Check that `-key` names your key file. |
-| `there is no terminal to ask on` | Run the command yourself, at a terminal. No flag takes a passphrase. |
+| `there is no terminal to ask on` | Run the command yourself, at a terminal, and redirect neither standard input nor standard error. No flag takes a passphrase. |
 | bean asks for six words | You run an earlier bean, or the sender sealed with `-seal`. Update, or ask the sender for the six words. |
 
 **The way back to six words.** `bean share -seal` and `bean reply` without `-for` work as before. bean prints six words, and you read them out in a call.

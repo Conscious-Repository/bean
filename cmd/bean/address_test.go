@@ -763,7 +763,8 @@ func TestSealPackageTo(t *testing.T) {
 // answers each prompt in turn. It returns what bean wrote on the terminal,
 // and its exit code. The test is skipped when there is no python3. An
 // answer "<CTRL-C>" types Ctrl-C, "<CTRL-BACKSLASH>" types Ctrl-\, and
-// "<SIGTERM>" and "<SIGHUP>" send that signal to bean. With BEAN_TEST_ECHO set, the last line says whether the terminal
+// "<SIGTERM>" and "<SIGHUP>" send that signal to bean. "<RAW>" types what
+// follows it, with no Enter. With BEAN_TEST_ECHO set, the last line says whether the terminal
 // echoes after bean ended: "echo on" or "echo off". BEAN_TEST_STDERR and
 // BEAN_TEST_STDIN name a file in place of the terminal. BEAN_TEST_TYPEAHEAD
 // is typed as soon as bean starts, before any prompt.
@@ -816,6 +817,8 @@ while True:
             os.write(fd, b"\x03")
         elif answer == b"<CTRL-BACKSLASH>":
             os.write(fd, b"\x1c")
+        elif answer.startswith(b"<RAW>"):
+            os.write(fd, answer[5:])
         else:
             os.write(fd, answer + b"\n")
 _, status = os.waitpid(pid, 0)
