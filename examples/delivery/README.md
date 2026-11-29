@@ -66,9 +66,9 @@ The seal and the wrap carry the same `expiration`, one to two hours after the se
 5. The notice is hostile input. It must be at most 512 printable ASCII characters, with exactly the four members, each in its form. A member twice is refused. A number must be whole: a float, NaN or a bool is refused. The size is at most 64 MiB.
 6. It fetches by the hash from the pinned host, and reads no more than the stated size plus one byte. The bytes must have the SHA-256 of the notice.
 7. It writes a new file, `<hash>.bean`, over no file. A write that fails says so, and is no file that is there already. It deletes nothing, on the relay or on the host.
-8. It prints the `bean check-bundle` command, and the person runs it. The command asks for the share id that the sender told them by another way. It shows the notice's share id apart. That id shows only that the sender's delivery key named it.
+8. It prints the `bean check-bundle` command, and the person runs it. The command asks for the share id that the sender told them by another way. It shows the first 12 digits of the notice's share id apart, as bean shows the start of an id. That id shows only that the sender's delivery key named it.
 
-A wrap goes on a list of wraps seen, in the reader's folder, only at an end that no later run can change. That is a refusal for what the notice is, a file that is there already, or a package written. A fetch or a write that fails leaves it off. So do an expiry by this machine's clock, a key that is not the pinned sender, and a stop half way. The next run then tries that notice again. So a host that was down, or served the wrong bytes once, cannot use up a notice. The list grows, and nothing prunes it.
+A wrap goes on the list of wraps seen, in the reader's folder, only at an end that a later run should not change. That is a refusal for what the notice is, a file that is there already, or a package written. A fetch or a write that fails leaves it off. So do an expiry by this machine's clock, a key that is not the pinned sender, and a stop half way. The next run then tries that notice again. So a host that was down, or served the wrong bytes once, cannot use up a notice. The list grows, and nothing prunes it.
 
 The out folder's name may hold only letters, digits and `. _ / + @ -`, and may not start with `-`. So the printed command is safe to copy.
 
@@ -97,7 +97,7 @@ Each case prints a line that starts `held:`, or the script stops with `FAILED`.
 | 13 | A stand-in for the relay hands over a wrap with a changed signature, and a wrap for another key. A host serves more bytes than the notice states, under their own hash. `send` and `receive` get an address that is none of the script's own. Each is refused. |
 | 14 | The reader's out folder cannot be written. `receive` says so, and the next run writes the package. |
 
-Some things have no case. The flags that make `curl` use no proxy and follow no redirect are not tested. Nor is a relay that refuses a notice, rather than one that is not there. A file system where a hard link fails, such as exFAT, makes each write fail. A `nak` command has no time limit, so a host that never answers holds the run until Ctrl-C. A stop by TERM waits for the `nak` command that runs.
+Some things have no case. The cap of 512 characters on a notice, the check of a wrap's kind, and the exact tags of a wrap are not tested. Nor are the branches of the mode for a real host, apart from the need for a terminal. The flags that make `curl` use no proxy and follow no redirect are not tested. Nor is a relay that refuses a notice, rather than one that is not there. A file system where a hard link fails, such as exFAT, makes each write fail. A `nak` command has no time limit, so a host that never answers holds the run until Ctrl-C. A stop by TERM waits for the `nak` command that runs.
 
 ## The probes
 
@@ -146,7 +146,7 @@ Some hosts take no upload from a key that they have never seen. Some relays refu
 - A receipt to the sender, and a delete after the fetch. The reader's client deletes nothing.
 - A list of share ids seen before, so that an old genuine package sent again is known.
 - The envelope of a delivery key, and what binds a delivery key to a person.
-- Contact files, more than one relay or host, retries and a client that stays running.
+- Contact files, more than one relay or host, a sender that sends again, and a client that stays running. Two runs of `receive` at once, in one folder, share their files: do not run two.
 - The rules for an assistant. From trial 2, the person runs `send` and `receive`, since `send` releases bytes and both use the delivery key.
 - A flood of notices, which is trial 2's work with the catch-up after an outage. `receive` asks for at most 1000, and many relays give at most 500. A flood of junk wraps can hide a genuine notice, and the reader is not told. Each wrap costs `receive` about a quarter of a second.
 - An upper bound on a notice's expiration, and a rumor that carries an `id`, as some NIP-59 clients send. That rumor is refused as not well formed. So is every notice from a relay that adds a member to an event.

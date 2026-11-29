@@ -463,7 +463,7 @@ receive() {
     got=$((got + 1))
     echo "received $f"
     echo "  $sz bytes from $host, SHA-256 $sha"
-    echo "  The notice names the share $share. That shows only that the sender's delivery key named it."
+    echo "  The notice names a share whose id starts ${share:7:12}. That shows only that the sender's delivery key named it."
     echo "  The person checks it next, with their own key file, and the share id that the sender told them by another way:"
     echo "  bean check-bundle -key <your key file> -signer \"$words\" -share <the share id from the sender> \"$f\""
   done <"$me/wraps"
@@ -483,7 +483,7 @@ receive() {
   [ "$other" = 0 ] || echo "  $other the host served other bytes than the notice names, and the next run tries again"
   [ "$exists" = 0 ] || echo "  $exists a file of that name is there already, so nothing was written"
   [ "$unwritten" = 0 ] || echo "  $unwritten could not be written in $out, and the next run tries again"
-  [ $((form + notmine + noopen + forged + exists)) = 0 ] || echo "  If a refused one should have come from your sender, ask them by another way to send again."
+  [ $((form + notmine + noopen + forged + exists + gone + other + expired)) = 0 ] || echo "  If a refused one should have come from your sender, ask them by another way to send again. For an expired one, check this machine's clock too."
   return 0
 }
 
