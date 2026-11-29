@@ -50,11 +50,12 @@ The seal and the wrap carry the same `expiration`, one hour after the send: a de
 
 `send <my folder> <relay> <host> <reader's delivery key> <file> <share id>`:
 
-1. It computes the SHA-256 and the size of the file.
+1. It refuses a file that does not start as an age file does: plain text, for one. It cannot tell one sealed package from another. It computes the SHA-256 and the size.
 2. It writes the upload key on record, then uploads with that key.
 3. It reads the file back by its hash, and compares. If the bytes differ, it takes the upload back and sends no notice.
 4. It builds the notice and the wrap, and publishes the wrap.
-5. If the relay does not take it, it takes the upload back, and says what each host answered.
+5. If the relay does not take it, it takes the upload back, and says what the host answered.
+6. It prints a command that takes the package back, with the keys on record. The command shows no key.
 
 `receive <my folder> <relay> <host> <sender's delivery key> <sender's eight identity words> <out folder>`:
 
@@ -62,14 +63,18 @@ The seal and the wrap carry the same `expiration`, one hour after the send: a de
 2. For each wrap: kind 1059, a good signature, exactly a `p` tag that is its own key and an `expiration` that has not passed. A wrap seen before is skipped.
 3. The seal: kind 13, a good signature, and only the same `expiration` tag.
 4. The rumor: the project's kind, no tags, and the seal's key as its author. That key must be the pinned sender.
-5. The notice is hostile input. It must be at most 512 printable ASCII characters, with exactly the four members, each in its form. A member twice, a float or NaN is refused. The size is at most 64 MiB.
+5. The notice is hostile input. It must be at most 512 printable ASCII characters, with exactly the four members, each in its form. A member twice is refused. A number must be whole: a float, NaN or a bool is refused. The size is at most 64 MiB.
 6. It fetches by the hash from the pinned host, and reads no more than the stated size plus one byte. The bytes must have the size and the SHA-256 of the notice.
 7. It writes a new file, `<hash>.bean`, over no file. It deletes nothing, on the relay or on the host.
-8. It prints the `bean check-bundle` command. The person runs it.
+8. It prints the `bean check-bundle` command. The person runs it. The share id in it is the notice's. It shows only that the sender's delivery key named it. If the sender told the reader the id by another way, the reader gives that one.
+
+Each wrap with a good signature goes on a list of wraps seen, in the reader's folder. A fetch that fails takes it off again: no answer, no blob, or other bytes. The next run then tries that notice again, until it expires. So a host that was down, or served the wrong bytes once, cannot use up a notice. The list grows, and nothing prunes it.
+
+The out folder's name may hold only letters, digits and `. _ / + @ -`, so that the printed command is safe to copy.
 
 At its end it says how many notices it refused, by class. It shows nothing of their content.
 
-`take_back <my folder> <hash> [host [key]]` deletes a package with the key of each upload of it on record. Only an answer of 404 counts as gone: `nak blossom delete` exits 0 also when it deleted nothing.
+`take_back` is the script's own way to delete a package with the keys on record. Only an answer of 404 counts as gone: `nak blossom delete` exits 0 also when it deleted nothing. After a failed send, `send` deletes with that one upload's key. An earlier upload of the same file stays.
 
 ## The cases
 
@@ -81,14 +86,16 @@ Each case prints a line that starts `held:`, or the script stops with `FAILED`.
 | 2 | `receive` runs again, and skips the notice that it saw. |
 | 3 | The same package comes again. `receive` writes over no file. |
 | 4 | A package with another share id than its own: bean says `bundle REFUSED`. |
-| 5 | A host serves changed bytes, fewer bytes and more bytes: `receive` refuses each before bean runs. A host serves other bytes back to the sender: `send` sends no notice, and takes back that upload only. |
+| 5 | A host serves changed bytes, fewer bytes and more bytes: `receive` refuses each before bean runs. The next `receive`, from a host that serves the right bytes, writes the package once. A host serves other bytes back to the sender: `send` sends no notice, and takes back that upload only. |
 | 6 | A forged notice: a stranger signs the seal, and the rumor claims the sender's key. Refused. |
 | 7 | A notice from a key that is not the pinned sender. Refused, and nothing of it is shown. |
-| 8 | Hostile notices from the sender's own key: a bad hash, a huge size, an extra member, a control character, a member twice. One more has expired. Each is refused, nothing is fetched, and nothing of them is printed. |
-| 9 | A host and a relay that are not there, for `send` and for `receive`. Each says so. A `send` whose relay fails takes the package back. |
-| 10 | The sender takes a package back. `receive` then says that the blob is gone. |
+| 8 | Hostile notices from the sender's own key: a bad hash, a huge size, an extra member, control characters, a member twice, floats and bools. A seal has a changed signature, and one has another expiration than its wrap. One more has expired. Each is refused, nothing is fetched, and nothing of them is printed. |
+| 9 | A host and a relay that are not there, for `send` and for `receive`. Each says so. A `send` whose relay fails takes the package back. The next `receive` tries the notice again, and gets the package. |
+| 10 | The sender takes a package back, with the command that `send` printed. `receive` then says that the blob is gone. |
+| 11 | `send` refuses the made-up readings as plain text. |
+| 12 | A host's error with control characters prints as printable text only. `receive` refuses an out folder whose name is not safe to copy. The mode for a real host does not run with no terminal. |
 
-Two checks of `receive` have no case. A wrap whose `p` tag is another key gets through only from a relay that ignores the filter, and the test relay does not. A wrap whose signature fails does not reach the script: `nak req` drops it first.
+Some guards have no case. A wrap whose `p` tag is another key gets through only from a relay that ignores the filter, and the test relay does not. A wrap whose signature fails does not reach the script: `nak req` drops it first. The cap at the stated size plus one byte guards memory and disk: the hash check refuses the bytes anyway. A file system where a hard link fails is not tried.
 
 ## The probes
 
@@ -106,13 +113,15 @@ The test server of `nak` 0.22.3 answers yes to each. So this trial shows the cli
 examples/delivery/run.sh -real-host -relay wss://<relay> -host https://<blob host>
 ```
 
-It runs case 1 and the probes with made-up data, against a relay and a blob host that you name. It takes only `wss://` and `https://`. It talks to those two and to no other address. No name of a host goes into this repository.
+It runs case 1 and the probes with made-up data, against a relay and a blob host that you name. It takes only `wss://` and `https://`. It runs only at a terminal, so that you read what it leaves before it starts. It sends to those two and to no other address. `curl` follows no redirect. Whether `nak` follows one on an upload or a delete was not tried. No name of a host goes into this repository.
 
 Before it starts, it prints what it leaves, and waits for Enter at a terminal:
 
-- On the host: one sealed package of made-up readings, about 4 KB, and one probe blob of random bytes. It deletes both at its end, also after a stop, and says what the host answered.
-- On the relay: one notice to a made-up delivery key. It stays until it expires, an hour later, or until the relay deletes it.
-- In the logs of both: times, sizes and this machine's network address.
+- On the host: one sealed package of made-up readings, about 4 KB, and one probe blob of random bytes. The host keeps each until it is deleted. The script deletes both at its end, also after Ctrl-C, and says what the host answered. It also asks `/list` for a made-up key, and asks a second made-up key to delete.
+- On the relay: one notice to a made-up delivery key. It stays until it expires, an hour later, or until the relay deletes it. Two made-up keys do AUTH and ask for it.
+- In the logs of both: times, sizes, the made-up keys and this machine's network address.
+
+When the host keeps a package that the script asked it to delete, the script keeps the keys of the uploads. It copies them to a file outside its scratch folder, prints that file's name and a command that deletes the package, and exits 1.
 
 Some hosts take no upload from a key that they have never seen. Some relays refuse a wrap from one. Either stops the run with a clear line, and that is a fact about the host. What a real host must do is the owner's decision ([DECISIONS 364](../../docs/DECISIONS.md)).
 
@@ -125,6 +134,8 @@ Some hosts take no upload from a key that they have never seen. Some relays refu
 - **The reader:** all that the package holds, as with any share. The sender's delivery key, from the seal.
 - **The sender:** nothing about whether the reader fetched.
 - **A thief of the reader's delivery key:** each notice, each sender's delivery key, and the sealed bytes. Not the content today: that needs the reader's key file.
+- **A thief of the sender's delivery key:** can send an older genuine package of that sender, with its own share id in the notice. bean then says `bundle ok`. Only a share id that came by another way, or trial 2's list of share ids seen, tells it apart.
+- **A relay or a host that turned:** can drop a notice or a package, and neither person learns of it.
 
 ## What it leaves out
 
@@ -133,5 +144,6 @@ Some hosts take no upload from a key that they have never seen. Some relays refu
 - The envelope of a delivery key, and what binds a delivery key to a person.
 - Contact files, more than one relay or host, retries and a client that stays running.
 - The rules for an assistant. From trial 2, the person runs `send` and `receive`, since `send` releases bytes and both use the delivery key.
-- More than 1000 notices in one run: `receive` asks the relay for at most that many.
+- A flood of notices. `receive` asks for at most 1000, and many relays give at most 500. A flood of junk wraps can hide a genuine notice. From 500 notices on, `receive` says that the relay may hold more.
+- An upper bound on a notice's expiration, and a rumor that carries an `id`, as some NIP-59 clients send. That rumor is refused as not well formed.
 - Any change to bean.
