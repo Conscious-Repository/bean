@@ -5,7 +5,7 @@
 PY ?= python3
 FUZZTIME ?= 2m
 
-.PHONY: help check tools build fmt vet test lint vuln prose vectors second compare pack pool bundles device page dist pagetest example differential demo fuzz smoke
+.PHONY: help check tools build fmt vet test lint vuln prose vectors second compare pack pool bundles device page dist pagetest example differential demo fuzz smoke delivery
 
 help:
 	@echo "make check         every check a commit needs (fmt vet build test lint vuln prose vectors second compare pack pool bundles device pagetest example differential demo)"
@@ -23,6 +23,7 @@ help:
 	@echo "make dist          build what a release publishes: the page, its SHA-256 and how to build it again"
 	@echo "make pagetest      try that page in a real browser (needs node with Playwright)"
 	@echo "make example       run examples/blood offline, on synthetic reference files"
+	@echo "make delivery      trial 1 of the delivery client on 127.0.0.1, with made-up people (needs nak; not in check)"
 	@echo "make differential  compare this build with OLD (default origin/main)"
 	@echo "make fuzz          run each fuzz target for FUZZTIME (default 2m)"
 	@echo "make smoke         run the end-to-end and adversarial suite, with timings on a large log"
@@ -76,7 +77,7 @@ DOCS = README.md CORE.md SPEC.md SECURITY.md UPGRADING.md CONTRIBUTING.md \
 	docs/PROVIDER-INGESTION.md docs/GOVERNANCE-PROPOSAL.md \
 	cmd/bean/vocabulary.md cmd/bean-import-lab/README.md \
 	cmd/bean-import-apple-health/README.md cmd/bean-import-nhanes/README.md \
-	examples/blood/README.md examples/pack-host/README.md examples/pool/README.md examples/coverage/README.md docs/EXTERNAL-PACKS.md tools/second/README.md tools/pool/README.md tools/receipts/README.md
+	examples/blood/README.md examples/pack-host/README.md examples/pool/README.md examples/delivery/README.md examples/coverage/README.md docs/EXTERNAL-PACKS.md tools/second/README.md tools/pool/README.md tools/receipts/README.md
 prose:
 	$(PY) -I tools/checkprose.py $(DOCS)
 
@@ -172,6 +173,12 @@ differential:
 
 demo:
 	./demo.sh >/dev/null
+
+# Trial 1 of the delivery client (DECISIONS 364): one sealed package and
+# one notice, through a test relay and blob host of nak on 127.0.0.1. It
+# needs nak, so it is not in check, and CI does not run it.
+delivery:
+	PY=$(PY) bash examples/delivery/run.sh
 
 fuzz:
 	go test ./core -run '^$$' -fuzz '^FuzzCanonical$$' -fuzztime $(FUZZTIME) -fuzzminimizetime 5s
