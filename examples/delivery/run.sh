@@ -29,7 +29,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../.." && pwd)
 PY=${PY:-python3}
 KIND=29945          # the notice's kind: this project's own, inside the wrap, a trial number
-EXPIRY=3600         # a notice expires one hour after it is sent: a default of this trial, no rule of a format
+EXPIRY=3600         # a notice expires one to two hours after it is sent: a default of this trial, no rule of a format
 MAX=67108864        # no package is larger than 64 MiB
 
 REAL=0 REAL_RELAY= REAL_HOST=
@@ -79,6 +79,7 @@ cleanup() {
   local h host left
   if [ "$REAL" = 1 ] && [ -s "$T/sender/client/uploads" ]; then
     echo "At the end: the script takes back what it left on the blob host."
+    [ -s "$T/sender/client/wrap.json" ] && echo "  The notice stays on $REAL_RELAY until it expires, unless the relay deletes it earlier."
     for h in $(cut -d' ' -f1 "$T/sender/client/uploads" | sort -u); do
       take_back "$T/sender/client" "$h" | sed 's/^/  /'
     done
@@ -201,8 +202,6 @@ try:
     elif layer == "rumor":
         seal, pinned = args
         event(ev, {"pubkey", "created_at", "kind", "tags", "content"}, KIND)
-        if ev["tags"] != []:
-            sys.exit(1)
         if ev["pubkey"] != seal:
             sys.exit(3)
         if seal != pinned:
@@ -312,7 +311,7 @@ take_back() {
       grep -vxF -f "$me/uploads.gone" "$me/uploads" >"$me/uploads.new"; mv "$me/uploads.new" "$me/uploads"; rm -f "$me/uploads.gone"
       echo "taken back: $host answers 404 for $h"
     else
-      echo "NOT taken back: $host answers $code for $h. The key of the upload stays in $me/uploads"
+      echo "NOT taken back: $host answers $code for $h. The key of the upload stays on record."
       bad=1
     fi
   done
@@ -332,9 +331,11 @@ undo() {
   take_back "$@" >"$1/takeback.txt" && { sed 's/^/  /' "$1/takeback.txt"; return 0; }
   sed 's/^/  /' "$1/takeback.txt"
   if [ "$(awk -v h="$2" -v o="$3" '$1 == h && $2 == o' "$1/uploads" | wc -l)" -gt 1 ]; then
-    echo "  The host may still serve it for an earlier upload of the same file. take_back $2 takes back each upload of it."
+    echo "  The host may still serve it for an earlier upload of the same file. This takes back each upload of it:"
+    echo "  $(undo_command "$1/uploads" "$2" "$3")"
   else
-    echo "  A sealed copy is left on $3, under $2, until the host deletes it. take_back $2 tries again."
+    echo "  A sealed copy is left on $3, under $2, until the host deletes it. This tries again:"
+    echo "  $(undo_command "$1/uploads" "$2" "$3")"
   fi
 }
 
@@ -352,16 +353,19 @@ send() {
   h=$(sha "$file"); n=$(size "$file")
   [ "$n" -ge 1 ] && [ "$n" -le "$MAX" ] || { echo "send: the file is empty or larger than 64 MiB. Nothing was sent"; return 2; }
   k=$(new_key) || { echo "send: nak made no key. Nothing was sent"; return 1; }
-  exp=$(( $(date +%s) + EXPIRY ))
+  # The expiration is in clear text on the wrap. It is rounded up to a
+  # whole hour, so that it does not give the time of the send.
+  exp=$(( ($(date +%s) + EXPIRY + 3599) / 3600 * 3600 ))
   # The key of the upload is on record before the upload, so that a stop
   # half way still leaves the way to take the package back.
-  echo "$h $host $k $exp" >>"$me/uploads"
+  echo "$h $host $k" >>"$me/uploads"
   if ! NOSTR_SECRET_KEY=$k nak blossom --server "$host" upload "$file" </dev/null >"$me/upload.json" 2>"$me/upload.err"; then
     code=$(status "$host/$h")
     if [ "$code" = 200 ]; then
-      echo "send: the upload did not end well, and the host serves $h. Nothing was sent to the relay. take_back deletes it"
+      echo "send: the upload did not end well, and the host serves $h, perhaps from an earlier upload. Nothing was sent to the relay. This deletes it:"
+      echo "  $(undo_command "$me/uploads" "$h" "$host")"
     else
-      grep -v "^$h $host $k " "$me/uploads" >"$me/uploads.new"; mv "$me/uploads.new" "$me/uploads"
+      grep -vxF "$h $host $k" "$me/uploads" >"$me/uploads.new"; mv "$me/uploads.new" "$me/uploads"
       echo "send: the host did not take the package ($(last "$me/upload.err")). Nothing was sent"
     fi
     return 1
@@ -385,17 +389,17 @@ send() {
   echo "  $(undo_command "$me/uploads" "$h" "$host")"
 }
 
-# unsee <my folder> <wrap id>: take a wrap off the seen list.
-unsee() { grep -vxF "$2" "$1/seen" >"$1/seen.new"; mv "$1/seen.new" "$1/seen"; }
+# done_with <my folder> <wrap id>: put a wrap on the seen list.
+done_with() { echo "$2" >>"$1/seen"; }
 
 # receive <my folder> <relay> <host> <sender's delivery key> <sender's eight identity words> <out folder>
 receive() {
   local me=$1 relay=$2 host=$3 from=$4 words=$5 out=$6 key mine now line part wpub wexp wid wcont spub scont fields sha sz share code rc f
-  local total=0 seen=0 got=0 form=0 expired=0 noopen=0 forged=0 stranger=0 notmine=0 gone=0 nohost=0 refusedhost=0 other=0 exists=0
+  local total=0 seen=0 got=0 form=0 expired=0 noopen=0 forged=0 stranger=0 notmine=0 gone=0 nohost=0 refusedhost=0 other=0 exists=0 unwritten=0
   [[ $from =~ ^[0-9a-f]{64}$ ]] || { echo "receive: the sender's delivery key is not 64 hex digits"; return 2; }
   [[ $words =~ ^[a-z]+( [a-z]+){7}$ ]] || { echo "receive: the sender's identity words are not eight words in lower case"; return 2; }
   [ -d "$out" ] || { echo "receive: $out is not a folder"; return 2; }
-  [[ $out =~ ^[A-Za-z0-9._/+@-]+$ ]] || { echo "receive: name the out folder with letters, digits and . _ / + @ - only, so that the printed command is safe to copy"; return 2; }
+  [[ $out =~ ^[A-Za-z0-9._/+@][A-Za-z0-9._/+@-]*$ ]] || { echo "receive: name the out folder with letters, digits and . _ / + @ - only, and not with - first, so that the printed command is safe to copy"; return 2; }
   allowed "$relay" && allowed "$host" || return 2
   key=$(secret "$me/delivery.key") || { echo "receive: there is no delivery key in $me"; return 2; }
   mine=$(pub "$key"); now=$(date +%s)
@@ -407,23 +411,26 @@ receive() {
     printf '%s' "$line" >"$me/l.json"
     layer wrap "$me/l.json" "$mine" "$now" >"$me/l.out"; rc=$?
     case $rc in 0|4) ;; 6) notmine=$((notmine + 1)); continue;; *) form=$((form + 1)); continue;; esac
+    # nak verify exits 0 on JSON that it cannot parse, so the strict parse
+    # of layer comes first, on the same bytes.
     nak verify <"$me/l.json" >/dev/null 2>&1 || { form=$((form + 1)); continue; }
     { read -r wpub wexp wid; read -r wcont; } <"$me/l.out"
-    # A wrap whose signature holds goes on the seen list, refused or not.
-    # A fetch that fails takes it off again: a host that was down, or that
-    # served the wrong bytes once, cannot use up a notice. The id of a wrap
-    # whose signature fails is no one's, and stays off.
+    # A wrap goes on the seen list only at an end that no later run can
+    # change: refused for what it is, there already, or written. A fetch or
+    # a write that fails, an expiry by this machine's clock, and a stop half
+    # way leave it off, so the next run tries again. The id of a wrap whose
+    # signature fails is no one's, and stays off.
     if grep -qxF "$wid" "$me/seen"; then seen=$((seen + 1)); continue; fi
-    echo "$wid" >>"$me/seen"
     [ "$rc" = 4 ] && { expired=$((expired + 1)); continue; }
     printf '%s' "$wcont" | NOSTR_SECRET_KEY=$key nak decrypt -p "$wpub" 2>/dev/null | head -c 65537 >"$me/s.json"
-    [ "${PIPESTATUS[1]}" = 0 ] || { noopen=$((noopen + 1)); continue; }
-    layer seal "$me/s.json" "$wexp" >"$me/s.out" && nak verify <"$me/s.json" >/dev/null 2>&1 || { form=$((form + 1)); continue; }
+    [ "${PIPESTATUS[1]}" = 0 ] || { noopen=$((noopen + 1)); done_with "$me" "$wid"; continue; }
+    layer seal "$me/s.json" "$wexp" >"$me/s.out" && nak verify <"$me/s.json" >/dev/null 2>&1 || { form=$((form + 1)); done_with "$me" "$wid"; continue; }
     { read -r spub; read -r scont; } <"$me/s.out"
     printf '%s' "$scont" | NOSTR_SECRET_KEY=$key nak decrypt -p "$spub" 2>/dev/null | head -c 65537 >"$me/r.json"
-    [ "${PIPESTATUS[1]}" = 0 ] || { noopen=$((noopen + 1)); continue; }
+    [ "${PIPESTATUS[1]}" = 0 ] || { noopen=$((noopen + 1)); done_with "$me" "$wid"; continue; }
     fields=$(layer rumor "$me/r.json" "$spub" "$from"); rc=$?
-    case $rc in 0) ;; 3) forged=$((forged + 1)); continue;; 5) stranger=$((stranger + 1)); continue;; *) form=$((form + 1)); continue;; esac
+    case $rc in 0) ;; 3) forged=$((forged + 1));; 5) stranger=$((stranger + 1));; *) form=$((form + 1));; esac
+    [ "$rc" = 0 ] || { done_with "$me" "$wid"; continue; }
     read -r sha sz share <<<"$fields"
     # Fetch by the hash from the one host that this reader accepted, no
     # more than the stated size.
@@ -433,32 +440,33 @@ receive() {
     code=$(sed -n '1s/^HTTP\/[0-9.]* \([0-9][0-9][0-9]\).*/\1/p' "$me/blob.head" 2>/dev/null)
     case "$code" in
       200) ;;
-      404) gone=$((gone + 1)); unsee "$me" "$wid"; continue;;
-      '') nohost=$((nohost + 1)); unsee "$me" "$wid"; continue;;
-      *) refusedhost=$((refusedhost + 1)); unsee "$me" "$wid"; continue;;
+      404) gone=$((gone + 1)); continue;;
+      '') nohost=$((nohost + 1)); continue;;
+      *) refusedhost=$((refusedhost + 1)); continue;;
     esac
-    if [ "$(size "$me/blob")" != "$sz" ] || [ "$(sha "$me/blob")" != "$sha" ]; then other=$((other + 1)); unsee "$me" "$wid"; continue; fi
+    if [ "$(sha "$me/blob")" != "$sha" ]; then other=$((other + 1)); continue; fi
     # A new file, over no file: a hard link fails when the name is taken.
     # The link is made in the out folder itself, so one file system holds both.
     f=$out/$sha.bean
-    if [ -e "$f" ] || [ -L "$f" ]; then exists=$((exists + 1)); continue; fi
-    part=$(mktemp "$out/.receive.XXXXXX") && cp "$me/blob" "$part" && ln "$part" "$f" 2>/dev/null
-    rc=$?; rm -f "${part:-}"
-    [ "$rc" = 0 ] || { exists=$((exists + 1)); continue; }
+    if [ -e "$f" ]; then exists=$((exists + 1)); done_with "$me" "$wid"; continue; fi
+    part=$(mktemp "$out/.receive.XXXXXX" 2>/dev/null) && cp "$me/blob" "$part" 2>/dev/null && ln "$part" "$f" 2>/dev/null
+    rc=$?; [ -n "${part:-}" ] && rm -f "$part"
+    [ "$rc" = 0 ] || { unwritten=$((unwritten + 1)); continue; }
+    done_with "$me" "$wid"
     got=$((got + 1))
     echo "received $f"
-    echo "  $sz bytes from $host, SHA-256 $sha, share $share"
-    echo "  The person checks it next, with their own key file. The share id is the notice's: it shows only that the sender's delivery key named it."
-    echo "  If the sender told you the id by another way, give that one to -share."
-    echo "  bean check-bundle -key <your key file> -signer \"$words\" -share $share \"$f\""
+    echo "  $sz bytes from $host, SHA-256 $sha"
+    echo "  The notice names the share $share. That shows only that the sender's delivery key named it."
+    echo "  The person checks it next, with their own key file, and the share id that the sender told them by another way:"
+    echo "  bean check-bundle -key <your key file> -signer \"$words\" -share <the share id from the sender> \"$f\""
   done <"$me/wraps"
   rm -f "$me/blob" "$me/blob.head" "$me/l.json" "$me/l.out" "$me/s.json" "$me/s.out" "$me/r.json"
   echo "receive: notices from the relay: $total. Packages received: $got. Seen before, and skipped: $seen."
   [ "$total" -lt 500 ] || echo "  The relay may hold more notices than it gave. Many relays give at most 500, and a flood of notices can hide one."
   [ $((total - got - seen)) = 0 ] && return 0
-  echo "  refused, and nothing of them is shown:"
+  echo "  refused, and nothing of them is shown. If one should have come from your sender, ask them by another way to send again:"
   [ "$form" = 0 ] || echo "  $form not well formed"
-  [ "$expired" = 0 ] || echo "  $expired expired"
+  [ "$expired" = 0 ] || echo "  $expired expired, by this machine's clock"
   [ "$notmine" = 0 ] || echo "  $notmine not for this delivery key"
   [ "$noopen" = 0 ] || echo "  $noopen do not open with this delivery key"
   [ "$forged" = 0 ] || echo "  $forged forged: the seal's signer is not the key that the notice names"
@@ -468,6 +476,7 @@ receive() {
   [ "$refusedhost" = 0 ] || echo "  $refusedhost the host did not serve the blob, and the next run tries again"
   [ "$other" = 0 ] || echo "  $other the host served other bytes than the notice names, and the next run tries again"
   [ "$exists" = 0 ] || echo "  $exists a file of that name is there already, so nothing was written"
+  [ "$unwritten" = 0 ] || echo "  $unwritten could not be written in $out, and the next run tries again"
   return 0
 }
 
@@ -475,8 +484,8 @@ receive() {
 mkdir -p "$T/bin" "$T/sender/client" "$T/reader/client" "$T/reader/in" "$T/third/client" "$T/stranger/client" "$T/fakehost"
 (cd "$ROOT" && GOPROXY=off GOTOOLCHAIN=local go build -o "$T/bin/" ./cmd/bean) >"$T/build.txt" 2>&1 \
   || stop "bean was not built without a fetch. Build it once yourself (\`make build\`: that step may fetch), and then run this script again. $(tail -1 "$T/build.txt")"
-# bean is not on the PATH: the people call it by its path, and the client
-# cannot call it by name.
+# The people call this bean by its path. The client functions never call
+# bean at all.
 BEAN=$T/bin/bean
 
 if [ "$REAL" = 1 ]; then
@@ -485,10 +494,13 @@ if [ "$REAL" = 1 ]; then
   echo "- on $REAL_HOST: one sealed package of made-up readings, about 4 KB, and one blob of 1 KiB of random bytes."
   echo "  The host keeps each until it is deleted. The script deletes both at its end, also after Ctrl-C, and says what the host answered."
   echo "  It also asks /list for the blob of a made-up key, and asks a second made-up key to delete the blob."
-  echo "- on $REAL_RELAY: one notice of kind 1059 to a made-up key, until it expires an hour after it is sent."
+  echo "- on $REAL_RELAY: one notice of kind 1059 to a made-up key, until it expires one to two hours after it is sent."
   echo "  The client of trial 1 asks for no delete of a notice. Two made-up keys do AUTH, and ask for that notice."
   echo "- in the logs of both hosts: the times, the sizes, the made-up keys and this machine's network address."
-  printf 'Press Enter to go on, or Ctrl-C to stop. '; read -r _
+  echo "- on this machine, only if the host keeps a blob that the script asked it to delete:"
+  echo "  a file in ${TMPDIR:-/tmp} with the keys of those uploads. The script then names it, says how to delete the blob, and exits 1."
+  printf 'Press Enter to go on, or Ctrl-C to stop. '
+  read -r _ || { echo; echo "Stopped before the start: nothing was sent."; exit 130; }
 else
   for p in "$BASE" "$FAKE" "$DEAD"; do
     web --max-time 5 -o /dev/null "$p/" 2>/dev/null
@@ -659,10 +671,11 @@ print(json.dumps(e, separators=(",", ":")))' "$SEAL")
 wrap_seal "$BADSIG" "$READER_PUB" "$EXP" "$RELAY" "$T/hostile.json" || stop "a hostile notice was not published"
 wrap_seal "$SEAL" "$READER_PUB" "$((EXP + 3600))" "$RELAY" "$T/hostile.json" || stop "a hostile notice was not published"
 wrap_to "$K" "$SENDER_PUB" "$READER_PUB" "$NOTICE" "$(( $(date +%s) - 60 ))" "$RELAY" "$T/expired.json" || stop "an expired notice was not published"
-as_reader "$FAKE"; refused "12 not well formed" && refused "1 expired" || failed "receive took a hostile notice"
+as_reader "$FAKE"; refused "12 not well formed" && refused "1 expired, by this machine's clock" || failed "receive took a hostile notice"
 grep -q MARK "$T/recv.txt" && failed "receive printed a part of a hostile notice"
 grep -q "$ESC" "$T/recv.txt" && failed "receive printed a control character"
 grep -q '^GET /[0-9a-f]' "$T/fake.log" && failed "receive fetched for a hostile notice"
+as_reader >/dev/null; grep -qxF "  1 expired, by this machine's clock" "$T/recv.txt" || failed "receive put an expired notice on the seen list"
 held "a bad hash, a huge size, an extra member, control characters, a member twice, a float, a bool, a changed seal signature, two expirations, one expired: each refused, nothing fetched, nothing printed."
 
 echo
@@ -712,10 +725,23 @@ held "send shows a host's error as printable text only."
 mkdir -p "$T/o;x"
 receive "$R/client" "$RELAY" "$HOST" "$SENDER_PUB" "$WORDS" "$T/o;x" >"$T/recv.txt" && failed "receive took an out folder whose name is not safe to copy"
 grep -qF 'safe to copy' "$T/recv.txt" || failed "receive did not say why it refused the out folder"
-held "receive refuses an out folder whose name would not be safe in the printed command."
+(cd "$T" && mkdir -p -- -x && receive "$R/client" "$RELAY" "$HOST" "$SENDER_PUB" "$WORDS" -x) >"$T/recv.txt" && failed "receive took an out folder whose name starts with -"
+grep -qF 'safe to copy' "$T/recv.txt" || failed "receive did not say why it refused the out folder -x"
+held "receive refuses an out folder whose name would not be safe in the printed command, or would read as a flag."
 bash "$0" -real-host -relay wss://relay.invalid -host https://host.invalid </dev/null >"$T/real.txt" 2>&1; rc=$?
 [ "$rc" = 2 ] && grep -qF 'at a terminal' "$T/real.txt" || failed "the mode for a real host ran with no terminal"
 held "the mode for a real host does not run with no terminal: it asks first."
+
+echo
+echo "case 13. The reader's out folder cannot be written."
+rm -f "$FILE1"
+as_sender "$S/one.bean" >/dev/null || failed "send did not send"
+chmod 500 "$R/in"
+as_reader; chmod 700 "$R/in"
+# The notice of case 10 is tried again too: its file is back on the host.
+grep -q "^  [0-9]* could not be written in $R/in, and the next run tries again$" "$T/recv.txt" && [ -z "$(received)" ] || failed "receive did not say that it could not write"
+as_reader; [ "$(received)" = "$FILE1" ] || failed "receive did not try again once the folder could be written"
+held "it says so, and the next receive writes the package."
 fi
 
 # The three probes of the host. They check the server, not the client, and
@@ -736,7 +762,7 @@ fi
 head -c 1024 /dev/urandom >"$T/probe.bin"; PH=$(sha "$T/probe.bin")
 K1=$(new_key) && K2=$(new_key) || stop "nak made no key"
 # The probe's key goes on record first, so that a stop takes it back too.
-echo "$PH $HOST $K1 0" >>"$S/client/uploads"
+echo "$PH $HOST $K1" >>"$S/client/uploads"
 if NOSTR_SECRET_KEY=$K1 nak blossom --server "$HOST" upload "$T/probe.bin" </dev/null >/dev/null 2>&1 && [ "$(status "$HOST/$PH")" = 200 ]; then
   if web -o - "$HOST/list/$(pub "$K1")" 2>/dev/null | head -c 65536 | grep -qF "$PH"; then
     echo "- The host's /list names a key's blob to anyone who asks."
