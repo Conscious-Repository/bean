@@ -44,7 +44,7 @@ The ports are 10548, 10549 and 10550. Set `DELIVERY_PORT` for another first port
 2. The seal: kind 13, its content the rumor encrypted to the reader by NIP-44, signed by the sender's delivery key.
 3. The wrap: kind 1059, its content the seal encrypted to the reader, signed by a key made for that one wrap. It has a `p` tag with the reader's delivery key.
 
-The seal and the wrap carry the same `expiration`, one to two hours after the send. That is a default of this trial, no rule of a format. It is in clear text on the wrap. So it is rounded up to a whole hour, and does not give the time of the send. The seal and the wrap each have their own time, up to two days in the past. NIP-59 says that a seal has no tags, but its own text and NIP-17 add an `expiration` to the seal. An expiration in the seal bounds the time in which a copied seal can be wrapped again.
+The seal and the wrap carry the same `expiration`, one to two hours after the send. That is a default of this trial, no rule of a format. It is in clear text on the wrap. So it is rounded up to a whole hour, and gives only the hour of the send. The seal and the wrap each have their own time, up to two days in the past. NIP-59 says that a seal has no tags, but its own text and NIP-17 add an `expiration` to the seal. An expiration in the seal bounds the time in which a copied seal can be wrapped again.
 
 ## send, receive and take_back
 

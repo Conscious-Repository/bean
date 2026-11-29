@@ -276,9 +276,13 @@ wrap_to() {
 }
 # seal_for <seal key> <author's public key> <reader's delivery key> <content> <expiration>: prints the seal.
 seal_for() {
-  local now rumor sealc
+  local now rumor sealc cf
   now=$(date +%s)
-  rumor=$(nak event --no-sign -a "$2" -k "$KIND" --ts "$now" -c "$4" </dev/null 2>/dev/null) || return 1
+  # The notice goes to nak in a file, so that no other user sees it on a
+  # command line.
+  cf=$(mktemp) && printf %s "$4" >"$cf" || return 1
+  rumor=$(nak event --no-sign -a "$2" -k "$KIND" --ts "$now" -c "@$cf" </dev/null 2>/dev/null); rm -f "$cf"
+  [ -n "$rumor" ] || return 1
   sealc=$(printf %s "$rumor" | NOSTR_SECRET_KEY=$1 nak encrypt -p "$3" 2>/dev/null) || return 1
   NOSTR_SECRET_KEY=$1 nak event -k 13 --ts $((now - $(jitter))) -t "expiration=$5" -c "$sealc" </dev/null 2>/dev/null
 }
@@ -372,7 +376,7 @@ send() {
       echo "  $(undo_command "$me/uploads" "$h" "$host")"
     else
       grep -vxF "$h $host $k" "$me/uploads" >"$me/uploads.new"; mv "$me/uploads.new" "$me/uploads"
-      echo "send: the host did not take the package ($(last "$me/upload.err")). Nothing was sent"
+      echo "send: the host did not take the package (it said: $(last "$me/upload.err")). Nothing was sent"
     fi
     return 1
   fi
@@ -385,7 +389,7 @@ send() {
   fi
   content=$(printf '{"v":0,"sha256":"%s","size":%s,"share":"%s"}' "$h" "$n" "$share")
   if ! wrap_to "$key" "$(pub "$key")" "$to" "$content" "$exp" "$relay" "$me/wrap.json"; then
-    echo "send: the relay did not take the notice ($(last "$me/wrap.json.err"))"
+    echo "send: the relay did not take the notice (it said: $(last "$me/wrap.json.err"))"
     undo "$me" "$h" "$host" "$k"
     return 1
   fi
@@ -412,7 +416,10 @@ receive() {
   mine=$(pub "$key"); now=$(date +%s)
   touch "$me/seen"
   NOSTR_SECRET_KEY=$key nak req --auth -k 1059 -p "$mine" -l 1000 "$relay" </dev/null 2>"$me/req.err" | head -c 16777216 >"$me/wraps"
-  case "${PIPESTATUS[0]}" in 0|141) ;; *) false;; esac || { echo "receive: the relay did not answer ($(last "$me/req.err")). Nothing was fetched"; return 1; }
+  case "${PIPESTATUS[0]}" in 0|141) ;; *) false;; esac || { echo "receive: the relay did not answer (it said: $(last "$me/req.err")). Nothing was fetched"; return 1; }
+  # nak req exits 0 also when the relay closes the request, so its words
+  # are read too. A refusal is never an empty inbox.
+  ! grep -q 'CLOSED\|auth failed' "$me/req.err" || { echo "receive: the relay refused the request (it said: $(last "$me/req.err")). Nothing was fetched"; return 1; }
   while IFS= read -r line || [ -n "$line" ]; do
     total=$((total + 1))
     printf '%s' "$line" >"$me/l.json"
@@ -477,13 +484,14 @@ receive() {
   [ "$noopen" = 0 ] || echo "  $noopen do not open with this delivery key"
   [ "$forged" = 0 ] || echo "  $forged forged: the seal's signer is not the key that the notice names"
   [ "$stranger" = 0 ] || echo "  $stranger from a key that is not the pinned sender, and the next run looks again"
-  [ "$gone" = 0 ] || echo "  $gone the blob is gone from the host, and the next run tries again"
+  [ "$gone" = 0 ] || echo "  $gone the host has no blob under that hash, and the next run tries again"
   [ "$nohost" = 0 ] || echo "  $nohost the host did not answer, and the next run tries again"
   [ "$refusedhost" = 0 ] || echo "  $refusedhost the host did not serve the blob, and the next run tries again"
   [ "$other" = 0 ] || echo "  $other the host served other bytes than the notice names, and the next run tries again"
   [ "$exists" = 0 ] || echo "  $exists a file of that name is there already, so nothing was written"
   [ "$unwritten" = 0 ] || echo "  $unwritten could not be written in $out, and the next run tries again"
   [ $((form + notmine + noopen + forged + exists + gone + other + expired)) = 0 ] || echo "  If a refused one should have come from your sender, ask them by another way to send again. For an expired one, check this machine's clock too."
+  [ "$stranger" = 0 ] || echo "  For a key that is not the pinned sender: check your sender's delivery key by another way. Never pin a key from a notice."
   return 0
 }
 
@@ -501,7 +509,7 @@ if [ "$REAL" = 1 ]; then
   echo "- on $REAL_HOST: one sealed package of made-up readings, about 4 KB, and one blob of 1 KiB of random bytes."
   echo "  The host keeps each until it is deleted. The script deletes both at its end, also after Ctrl-C, and says what the host answered."
   echo "  It also asks /list for the blob of a made-up key, and asks a second made-up key to delete the blob."
-  echo "- on $REAL_RELAY: one notice of kind 1059 to a made-up key, until it expires one to two hours after it is sent."
+  echo "- on $REAL_RELAY: one notice of kind 1059 to a made-up key, until it expires one to two hours after it is sent, if the relay keeps to the expiration."
   echo "  The client of trial 1 asks for no delete of a notice. Three made-up keys do AUTH: the reader's asks for that notice, a third key asks for it too, and the wrap's key publishes it."
   echo "- The script uses no proxy, whatever your environment says. So both hosts see this machine's own network address."
   echo "- in the logs of both hosts: the times, the sizes, the made-up keys and this machine's network address."
@@ -721,7 +729,7 @@ CMD=$(sed -n 's/^  \(awk .* delete [0-9a-f]\{64\}; done\)$/\1/p' "$T/send.txt")
 echo "   \$ $CMD"
 bash -c "$CMD" >/dev/null 2>&1
 [ "$(status "$HOST/$H1")" = 404 ] || failed "the package is still on the host"
-as_reader; refused "1 the blob is gone from the host, and the next run tries again" && [ ! -e "$FILE1" ] || failed "receive did not say that the blob is gone"
+as_reader; refused "1 the host has no blob under that hash, and the next run tries again" && [ ! -e "$FILE1" ] || failed "receive did not say that the blob is gone"
 held "the host no longer serves it, and receive says that the blob is gone."
 
 echo
@@ -772,9 +780,15 @@ grep -m1 '^{' "$T/w2.json" >>"$T/stub.jsonl"
 nak() { stub "$@"; }
 receive "$R/client" "$RELAY" "$FAKE" "$SENDER_PUB" "$WORDS" "$R/in" >"$T/recv.txt"
 unset -f nak
+# A relay that closes the request, as nak shows it: words on standard error, and exit 0.
+nak() { if [ "$1" = req ]; then echo "$RELAY CLOSED: restricted: not for you" >&2; else command nak "$@"; fi; }
+receive "$R/client" "$RELAY" "$HOST" "$SENDER_PUB" "$WORDS" "$R/in" >"$T/closed.txt"; rc=$?
+unset -f nak
+sed 's/^/   | /' "$T/closed.txt"
+[ "$rc" = 1 ] && grep -qF 'the relay refused the request' "$T/closed.txt" || failed "receive took a refusal of the relay for an empty inbox"
 sed 's/^/   | /' "$T/recv.txt" | grep -F '  1 '
 refused "1 not well formed" && refused "1 not for this delivery key" || failed "receive took a wrap with a changed signature, or a wrap for another key"
-held "a wrap with a changed signature, and a wrap for another key, that a relay hands over anyway: each refused."
+held "a wrap with a changed signature, and a wrap for another key, that a relay hands over anyway: each refused. A relay that closes the request is no empty inbox."
 # A host that serves more bytes than the notice states, whose SHA-256 the
 # notice names. Only the cap at the stated size refuses them.
 { cat "$S/one.bean"; head -c 4096 /dev/urandom; } >"$T/long.bin"; LH=$(sha "$T/long.bin"); cp "$T/long.bin" "$T/fakehost/$LH"
@@ -805,15 +819,17 @@ fi
 echo
 echo "Probes of the relay and the blob host. They are no check of the client: the run passes whatever they show."
 THIRD=$(secret "$T/third/client/delivery.key")
-NOSTR_SECRET_KEY=$THIRD nak req --auth -k 1059 -p "$READER_PUB" "$RELAY" </dev/null 2>/dev/null >"$T/third.jsonl"
-if grep -qF "\"id\":\"$WRAP_ID\"" "$T/third.jsonl"; then
+NOSTR_SECRET_KEY=$THIRD nak req --auth -k 1059 -p "$READER_PUB" "$RELAY" </dev/null 2>"$T/third.err" >"$T/third.jsonl"; rc=$?
+if [ "$rc" != 0 ] || grep -q 'CLOSED\|auth failed' "$T/third.err"; then
+  echo "- The probe of the relay is inconclusive: the relay did not answer a third key, or refused it."
+elif grep -qF "\"id\":\"$WRAP_ID\"" "$T/third.jsonl"; then
   grep -F "\"id\":\"$WRAP_ID\"" "$T/third.jsonl" | head -1 >"$T/third.json"
   layer wrap "$T/third.json" "$READER_PUB" 0 >"$T/third.out" || failed "the relay gave a third key another wrap than the one that it holds"
   { read -r wpub _; read -r wcont; } <"$T/third.out"
   printf '%s' "$wcont" | NOSTR_SECRET_KEY=$THIRD nak decrypt -p "$wpub" >/dev/null 2>&1 && failed "a third delivery key opened the reader's notice"
   echo "- The relay gave the reader's notice to a third key that asked for it. That key cannot open it."
 else
-  echo "- The relay did not give the reader's notice to a third key that asked for it."
+  echo "- The relay did not give the reader's notice to a third key that asked for it by the p tag. Other ways to ask were not tried."
 fi
 head -c 1024 /dev/urandom >"$T/probe.bin"; PH=$(sha "$T/probe.bin")
 K1=$(new_key) && K2=$(new_key) || stop "nak made no key"
@@ -826,11 +842,11 @@ if NOSTR_SECRET_KEY=$K1 nak blossom --server "$HOST" upload "$T/probe.bin" </dev
     echo "- The host's /list did not name the blob."
   fi
   NOSTR_SECRET_KEY=$K2 nak blossom --server "$HOST" delete "$PH" </dev/null >/dev/null 2>&1
-  if [ "$(status "$HOST/$PH")" = 404 ]; then
-    echo "- The host let another key than the uploader's delete a blob."
-  else
-    echo "- The host did not let another key delete a blob."
-  fi
+  case "$(status "$HOST/$PH")" in
+    404) echo "- The host let another key than the uploader's delete a blob.";;
+    200) echo "- The host did not let another key delete a blob.";;
+    *) echo "- The probe of a delete is inconclusive: the host answered neither 200 nor 404.";;
+  esac
 else
   echo "- The host did not take and serve a probe blob, so the two probes of the host did not run."
 fi
