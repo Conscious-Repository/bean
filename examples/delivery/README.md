@@ -127,7 +127,7 @@ Before it starts, it prints what it leaves, and waits for Enter at a terminal:
 
 When the host keeps a package that the script asked it to delete, the script keeps the keys of the uploads. It copies them to a file outside its scratch folder, prints that file's name and a command that deletes the package, and exits 1.
 
-Some hosts take no upload from a key that they have never seen. Some relays refuse a wrap from one. Either stops the run with a clear line, and that is a fact about the host. What a real host must do is the owner's decision ([DECISIONS 364](../../docs/DECISIONS.md)).
+Some hosts take no upload from a key that they have never seen. Some relays refuse a wrap from one. Either stops the run with a clear line, and that is a fact about the host. What a real host must do is set in [DECISIONS 365](../../docs/DECISIONS.md). The probes check two parts of it.
 
 ## What each party learns
 
