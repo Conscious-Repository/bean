@@ -52,6 +52,7 @@ Candidates for a client that talks to a network, none of them audited (DECISIONS
 - **A deletion stays only on the copy where it was made** (`local/purged-refs.jsonl`). Should a deletion travel with the log?
 - **A saved comparison can carry another time than its reading,** and no check refuses it. The made-up pool on record holds such a claim. Must a claim's time be its reading's (DECISIONS 347)?
 - **bean keeps one of two comparisons that state the same, under the lowest id.** The record around a claim is not in that test. So a copy with another source could be the one that stays. Should the test read the whole record?
+- **One key encrypts the stored files, for the life of an identity.** A rotation does not change it ([SECURITY.md](../SECURITY.md)). If `local/identity-secret` leaks, the person must make a new identity. Should that key change with a rotation? A review from outside the project asked this on 2026-11-29.
 
 **Other open decisions of the owner.**
 
@@ -123,7 +124,7 @@ A second publisher can serve the same public pack. With the first host unreachab
 - A check of a whole export in Python.
 - Whether a file that only another key's record names keeps its file at all.
 - A neutral home for the project ([GOVERNANCE-PROPOSAL.md](GOVERNANCE-PROPOSAL.md)).
-- Require the CI check on `main`. Today GitHub reports that `main` is not protected. On 2026-11-23, 17 commits reached `main` with no pull request and no review (DECISIONS 346).
+- `main` is protected since 2026-11-28, on the owner's word. The CI check is required, also for an admin. No review is required. On 2026-11-23, 17 commits had reached `main` with no pull request (DECISIONS 346).
 - `internal/coverage` repeats the match rules of `internal/pack` to show them. Its tests are those of the command, with two of its own.
 - A table of names for one quantity. It waits for a real case (DECISIONS 323).
 - On the edge of a pack's cohorts, a row can advise a month of birth where no month gives a number (DECISIONS 348).
