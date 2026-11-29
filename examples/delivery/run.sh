@@ -282,12 +282,15 @@ seal_for() {
   sealc=$(printf %s "$rumor" | NOSTR_SECRET_KEY=$1 nak encrypt -p "$3" 2>/dev/null) || return 1
   NOSTR_SECRET_KEY=$1 nak event -k 13 --ts $((now - $(jitter))) -t "expiration=$5" -c "$sealc" </dev/null 2>/dev/null
 }
-# wrap_seal <seal> <reader's delivery key> <expiration> <relay> <out>: wraps a seal with a new key, and publishes it.
+# wrap_seal <seal> <reader's delivery key> <expiration> <relay> <out> [key to encrypt to]:
+# wraps a seal with a new key, and publishes it. The last argument is for
+# a case only: a wrap tagged to the reader, and encrypted to another key.
+# With an empty relay it publishes nothing, and only writes the wrap.
 wrap_seal() {
   local ot wrapc
   ot=$(new_key) || return 1
-  wrapc=$(printf %s "$1" | NOSTR_SECRET_KEY=$ot nak encrypt -p "$2" 2>/dev/null) || return 1
-  NOSTR_SECRET_KEY=$ot nak event --auth -k 1059 --ts $(( $(date +%s) - $(jitter) )) -p "$2" -t "expiration=$3" -c "$wrapc" "$4" </dev/null >"$5" 2>"$5.err"
+  wrapc=$(printf %s "$1" | NOSTR_SECRET_KEY=$ot nak encrypt -p "${6:-$2}" 2>/dev/null) || return 1
+  NOSTR_SECRET_KEY=$ot nak event --auth -k 1059 --ts $(( $(date +%s) - $(jitter) )) -p "$2" -t "expiration=$3" -c "$wrapc" ${4:+"$4"} </dev/null >"$5" 2>"$5.err"
 }
 
 # take_back <my folder> <hash> [host [key]]: the sender deletes a package
@@ -345,9 +348,12 @@ send() {
   [[ $to =~ ^[0-9a-f]{64}$ ]] || { echo "send: the reader's delivery key is not 64 hex digits. Nothing was sent"; return 2; }
   [[ $share =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "send: a share id is sha256: and 64 hex digits, as bean prints it after share record. Nothing was sent"; return 2; }
   [ -f "$file" ] && [ ! -L "$file" ] || { echo "send: $file is not a file. Nothing was sent"; return 2; }
-  # A package of bean sealed to an address is an age file. This refuses
-  # plain text, and cannot tell one sealed package from another.
+  # A package of bean sealed to an address is an age file whose first
+  # stanza is X25519. This refuses plain text, a key file with a passphrase
+  # and a package sealed with words, which are scrypt. It cannot tell one
+  # package sealed to an address from another.
   head -c 22 "$file" | cmp -s - <(printf 'age-encryption.org/v1\n') || { echo "send: $file is not a sealed package: it does not start as an age file does. Nothing was sent"; return 2; }
+  [ "$(sed -n '2{s/^\(-> X25519 \).*/\1/p;q;}' "$file" 2>/dev/null)" = "-> X25519 " ] || { echo "send: $file is not sealed to an address: it may be a key file with a passphrase, or a package sealed with words. Nothing was sent"; return 2; }
   allowed "$relay" && allowed "$host" || { echo "send: nothing was sent"; return 2; }
   key=$(secret "$me/delivery.key") || { echo "send: there is no delivery key in $me. Nothing was sent"; return 2; }
   h=$(sha "$file"); n=$(size "$file")
@@ -387,6 +393,7 @@ send() {
   echo "  and one notice to $relay, for the delivery key ${to:0:12}…, which expires at $(date -r "$exp" '+%Y-%m-%d %H:%M %Z' 2>/dev/null || date -d "@$exp" '+%Y-%m-%d %H:%M %Z')"
   echo "  The key of this upload is kept in $me/uploads. This takes the package back:"
   echo "  $(undo_command "$me/uploads" "$h" "$host")"
+  echo "  Then check that the host answers 404: curl -s -o /dev/null -w '%{http_code}' $host/$h"
 }
 
 # done_with <my folder> <wrap id>: put a wrap on the seen list.
@@ -429,12 +436,12 @@ receive() {
     printf '%s' "$scont" | NOSTR_SECRET_KEY=$key nak decrypt -p "$spub" 2>/dev/null | head -c 65537 >"$me/r.json"
     [ "${PIPESTATUS[1]}" = 0 ] || { noopen=$((noopen + 1)); done_with "$me" "$wid"; continue; }
     fields=$(layer rumor "$me/r.json" "$spub" "$from"); rc=$?
-    case $rc in 0) ;; 3) forged=$((forged + 1));; 5) stranger=$((stranger + 1));; *) form=$((form + 1));; esac
-    [ "$rc" = 0 ] || { done_with "$me" "$wid"; continue; }
+    # A key that is not the pinned sender stays off the seen list: a pin
+    # that was typed wrong, and is then put right, still finds the notice.
+    case $rc in 0) ;; 3) forged=$((forged + 1)); done_with "$me" "$wid"; continue;; 5) stranger=$((stranger + 1)); continue;; *) form=$((form + 1)); done_with "$me" "$wid"; continue;; esac
     read -r sha sz share <<<"$fields"
     # Fetch by the hash from the one host that this reader accepted, no
     # more than the stated size.
-    allowed "$host/$sha" >/dev/null || { refusedhost=$((refusedhost + 1)); continue; }
     rm -f "$me/blob" "$me/blob.head"
     web -D "$me/blob.head" -o - "$host/$sha" 2>/dev/null | head -c $((sz + 1)) >"$me/blob"
     code=$(sed -n '1s/^HTTP\/[0-9.]* \([0-9][0-9][0-9]\).*/\1/p' "$me/blob.head" 2>/dev/null)
@@ -462,21 +469,21 @@ receive() {
   done <"$me/wraps"
   rm -f "$me/blob" "$me/blob.head" "$me/l.json" "$me/l.out" "$me/s.json" "$me/s.out" "$me/r.json"
   echo "receive: notices from the relay: $total. Packages received: $got. Seen before, and skipped: $seen."
-  [ "$total" -lt 500 ] || echo "  The relay may hold more notices than it gave. Many relays give at most 500, and a flood of notices can hide one."
   [ $((total - got - seen)) = 0 ] && return 0
-  echo "  refused, and nothing of them is shown. If one should have come from your sender, ask them by another way to send again:"
+  echo "  refused, and nothing of them is shown:"
   [ "$form" = 0 ] || echo "  $form not well formed"
   [ "$expired" = 0 ] || echo "  $expired expired, by this machine's clock"
   [ "$notmine" = 0 ] || echo "  $notmine not for this delivery key"
   [ "$noopen" = 0 ] || echo "  $noopen do not open with this delivery key"
   [ "$forged" = 0 ] || echo "  $forged forged: the seal's signer is not the key that the notice names"
-  [ "$stranger" = 0 ] || echo "  $stranger from a key that is not the pinned sender"
+  [ "$stranger" = 0 ] || echo "  $stranger from a key that is not the pinned sender, and the next run looks again"
   [ "$gone" = 0 ] || echo "  $gone the blob is gone from the host, and the next run tries again"
   [ "$nohost" = 0 ] || echo "  $nohost the host did not answer, and the next run tries again"
   [ "$refusedhost" = 0 ] || echo "  $refusedhost the host did not serve the blob, and the next run tries again"
   [ "$other" = 0 ] || echo "  $other the host served other bytes than the notice names, and the next run tries again"
   [ "$exists" = 0 ] || echo "  $exists a file of that name is there already, so nothing was written"
   [ "$unwritten" = 0 ] || echo "  $unwritten could not be written in $out, and the next run tries again"
+  [ $((form + notmine + noopen + forged + exists)) = 0 ] || echo "  If a refused one should have come from your sender, ask them by another way to send again."
   return 0
 }
 
@@ -495,12 +502,14 @@ if [ "$REAL" = 1 ]; then
   echo "  The host keeps each until it is deleted. The script deletes both at its end, also after Ctrl-C, and says what the host answered."
   echo "  It also asks /list for the blob of a made-up key, and asks a second made-up key to delete the blob."
   echo "- on $REAL_RELAY: one notice of kind 1059 to a made-up key, until it expires one to two hours after it is sent."
-  echo "  The client of trial 1 asks for no delete of a notice. Two made-up keys do AUTH, and ask for that notice."
+  echo "  The client of trial 1 asks for no delete of a notice. Three made-up keys do AUTH: the reader's asks for that notice, a third key asks for it too, and the wrap's key publishes it."
+  echo "- The script uses no proxy, whatever your environment says. So both hosts see this machine's own network address."
   echo "- in the logs of both hosts: the times, the sizes, the made-up keys and this machine's network address."
   echo "- on this machine, only if the host keeps a blob that the script asked it to delete:"
   echo "  a file in ${TMPDIR:-/tmp} with the keys of those uploads. The script then names it, says how to delete the blob, and exits 1."
   printf 'Press Enter to go on, or Ctrl-C to stop. '
-  read -r _ || { echo; echo "Stopped before the start: nothing was sent."; exit 130; }
+  answer=x; read -r answer || echo
+  [ -z "$answer" ] || { echo "Stopped before the start: nothing was sent."; exit 130; }
 else
   for p in "$BASE" "$FAKE" "$DEAD"; do
     web --max-time 5 -o /dev/null "$p/" 2>/dev/null
@@ -639,10 +648,15 @@ held "it refuses."
 
 echo
 echo "case 7. A notice from a key that is not the pinned sender."
-STRANGER=$(secret "$T/stranger/client/delivery.key")
+STRANGER=$(secret "$T/stranger/client/delivery.key"); THIRDKEY=$(secret "$T/third/client/delivery.key")
 wrap_to "$STRANGER" "$(pub "$STRANGER")" "$READER_PUB" "$NOTICE" "$EXP" "$RELAY" "$T/stranger.json" || stop "the notice was not published"
-as_reader; refused "1 from a key that is not the pinned sender" || failed "receive took a notice of a stranger"
+as_reader; refused "1 from a key that is not the pinned sender, and the next run looks again" || failed "receive took a notice of a stranger"
 held "it refuses, and shows nothing of it."
+rm -f "$R/in/$H1.bean"
+receive "$R/client" "$RELAY" "$HOST" "$(pub "$STRANGER")" "$WORDS" "$R/in" >"$T/recv.txt"
+[ -n "$(received)" ] || failed "a stranger's notice was used up, so a pin put right could not find it"
+rm -f "$R/in/$H1.bean"
+held "the notice is not used up: with the stranger's key pinned, as if a pin were put right, receive takes it."
 
 echo
 echo "case 8. Hostile notices, each signed with the sender's own delivery key."
@@ -670,13 +684,15 @@ e["sig"] = g[:-1] + ("0" if g[-1] != "0" else "1")
 print(json.dumps(e, separators=(",", ":")))' "$SEAL")
 wrap_seal "$BADSIG" "$READER_PUB" "$EXP" "$RELAY" "$T/hostile.json" || stop "a hostile notice was not published"
 wrap_seal "$SEAL" "$READER_PUB" "$((EXP + 3600))" "$RELAY" "$T/hostile.json" || stop "a hostile notice was not published"
+# A wrap tagged to the reader, and encrypted to a third key.
+wrap_seal "$SEAL" "$READER_PUB" "$EXP" "$RELAY" "$T/hostile.json" "$(pub "$(secret "$T/third/client/delivery.key")")" || stop "a hostile notice was not published"
 wrap_to "$K" "$SENDER_PUB" "$READER_PUB" "$NOTICE" "$(( $(date +%s) - 60 ))" "$RELAY" "$T/expired.json" || stop "an expired notice was not published"
-as_reader "$FAKE"; refused "12 not well formed" && refused "1 expired, by this machine's clock" || failed "receive took a hostile notice"
+as_reader "$FAKE"; refused "12 not well formed" && refused "1 expired, by this machine's clock" && refused "1 do not open with this delivery key" || failed "receive took a hostile notice"
 grep -q MARK "$T/recv.txt" && failed "receive printed a part of a hostile notice"
 grep -q "$ESC" "$T/recv.txt" && failed "receive printed a control character"
 grep -q '^GET /[0-9a-f]' "$T/fake.log" && failed "receive fetched for a hostile notice"
 as_reader >/dev/null; grep -qxF "  1 expired, by this machine's clock" "$T/recv.txt" || failed "receive put an expired notice on the seen list"
-held "a bad hash, a huge size, an extra member, control characters, a member twice, a float, a bool, a changed seal signature, two expirations, one expired: each refused, nothing fetched, nothing printed."
+held "a bad hash, a huge size, an extra member, control characters, a member twice, a float, a bool, a changed seal signature, two expirations, one expired, one that does not open: each refused, nothing fetched, nothing printed."
 
 echo
 echo "case 9. A host or a relay that is not there."
@@ -709,15 +725,22 @@ as_reader; refused "1 the blob is gone from the host, and the next run tries aga
 held "the host no longer serves it, and receive says that the blob is gone."
 
 echo
-echo "case 11. send refuses a file that is not sealed: the made-up readings, as plain text."
+echo "case 11. send refuses a file that is not sealed to an address: the made-up readings, and a file with a passphrase."
 "$BEAN" -dir "$S/log" ls >"$S/readings.txt" 2>&1
 as_sender "$S/readings.txt" && failed "send sent a file that is not sealed"
 grep -qF 'is not a sealed package' "$T/send.txt" || failed "send did not say that the file is not sealed"
-held "it says so, and uploads nothing."
+{ printf 'age-encryption.org/v1\n-> scrypt bWFkZSB1cA 18\n'; head -c 64 /dev/urandom; } >"$S/passphrase.key"
+as_sender "$S/passphrase.key" && failed "send sent an age file that is not sealed to an address"
+grep -qF 'is not sealed to an address' "$T/send.txt" || failed "send did not say that the file is not sealed to an address"
+held "it says so, and uploads nothing. So does an age file with a passphrase, such as a key file."
+ln -s "$S/one.bean" "$S/link.bean"
+as_sender "$S/link.bean" && failed "send sent a symbolic link"
+grep -qF 'is not a file' "$T/send.txt" || failed "send did not say that a link is not a file"
+held "send refuses a symbolic link: it sends the file that the person names, and no other."
 
 echo
 echo "case 12. What a host or a person gives does not reach the terminal or the shell as it is."
-{ printf 'age-encryption.org/v1\n'; echo HOSTILE; } >"$S/hostile.bean"
+{ printf 'age-encryption.org/v1\n-> X25519 x\n'; echo HOSTILE; } >"$S/hostile.bean"
 as_sender "$S/hostile.bean" "$FAKE" && failed "send said that it sent to a host that answered 500"
 grep -q "$ESC" "$T/send.txt" && failed "send printed a control character of the host"
 grep -qF 'call this number' "$T/send.txt" || failed "send did not give the host's answer"
@@ -733,7 +756,40 @@ bash "$0" -real-host -relay wss://relay.invalid -host https://host.invalid </dev
 held "the mode for a real host does not run with no terminal: it asks first."
 
 echo
-echo "case 13. The reader's out folder cannot be written."
+echo "case 13. What only a hostile relay, a hostile host or an address of no test server gives."
+# A stand-in for the relay: nak req prints the wraps of a file. Every other
+# nak command runs as it is.
+stub() { if [ "$1" = req ]; then cat "$T/stub.jsonl"; else command nak "$@"; fi; }
+# A wrap with a changed signature, and a wrap tagged to a third key. Each
+# is built with no relay, so it is on no relay.
+wrap_to "$K" "$SENDER_PUB" "$READER_PUB" "$NOTICE" "$EXP" "" "$T/w1.json" || stop "a wrap was not made"
+wrap_to "$K" "$SENDER_PUB" "$(pub "$THIRDKEY")" "$NOTICE" "$EXP" "" "$T/w2.json" || stop "a wrap was not made"
+"$PY" -I -B -c 'import json, sys
+e = json.loads(open(sys.argv[1]).read()); g = e["sig"]
+e["sig"] = g[:-1] + ("0" if g[-1] != "0" else "1")
+print(json.dumps(e, separators=(",", ":")))' "$T/w1.json" >"$T/stub.jsonl"
+grep -m1 '^{' "$T/w2.json" >>"$T/stub.jsonl"
+nak() { stub "$@"; }
+receive "$R/client" "$RELAY" "$FAKE" "$SENDER_PUB" "$WORDS" "$R/in" >"$T/recv.txt"
+unset -f nak
+sed 's/^/   | /' "$T/recv.txt" | grep -F '  1 '
+refused "1 not well formed" && refused "1 not for this delivery key" || failed "receive took a wrap with a changed signature, or a wrap for another key"
+held "a wrap with a changed signature, and a wrap for another key, that a relay hands over anyway: each refused."
+# A host that serves more bytes than the notice states, whose SHA-256 the
+# notice names. Only the cap at the stated size refuses them.
+{ cat "$S/one.bean"; head -c 4096 /dev/urandom; } >"$T/long.bin"; LH=$(sha "$T/long.bin"); cp "$T/long.bin" "$T/fakehost/$LH"
+wrap_to "$K" "$SENDER_PUB" "$READER_PUB" "{\"v\":0,\"sha256\":\"$LH\",\"size\":$SZ,\"share\":\"$SHARE1\"}" "$EXP" "$RELAY" "$T/long.json" || stop "a notice was not published"
+as_reader "$FAKE" | grep -F 'other bytes'; [ ! -e "$R/in/$LH.bean" ] && says "the host served other bytes than the notice names" || failed "receive read more bytes than the notice states"
+held "a host that serves more bytes than the notice states: receive reads no more than the size plus one byte, and refuses."
+OUTSIDE=http://127.0.0.1:$((PORT + 3))
+as_sender "$S/one.bean" "$OUTSIDE" && failed "send used an address of no test server"
+grep -qF 'not one that the client may use' "$T/send.txt" && ! grep -qF "$OUTSIDE" "$S/client/uploads" || failed "send did not refuse an address of no test server"
+receive "$R/client" "ws://127.0.0.1:$((PORT + 3))" "$HOST" "$SENDER_PUB" "$WORDS" "$R/in" >"$T/recv.txt" && failed "receive used an address of no test server"
+grep -qF 'not one that the client may use' "$T/recv.txt" || failed "receive did not refuse an address of no test server"
+held "send and receive refuse an address that is not one of the script's own three."
+
+echo
+echo "case 14. The reader's out folder cannot be written."
 rm -f "$FILE1"
 as_sender "$S/one.bean" >/dev/null || failed "send did not send"
 chmod 500 "$R/in"
