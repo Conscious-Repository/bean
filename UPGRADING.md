@@ -38,7 +38,7 @@ Do not run `purge` or `gc` on the copies. Only they erase anything.
 
 ## Changes
 
-### 0.8.9 (not released)
+### 0.8.9 (2026-12-01)
 
 No record changes, and `bean verify`, `bean ls` and `bean rotate` print the same for an existing log. A reader's key file can have a passphrase ([DECISIONS 362](docs/DECISIONS.md)). A plain key file reads as before, with the same lines and exits.
 

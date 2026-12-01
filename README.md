@@ -15,7 +15,7 @@ This repository is the reference implementation of the **bean** protocol: [CORE.
 
 > **Status: pre-release.** The record format is a draft. It locks at `v` 0 only on the maintainers' word (today, Benjamin Anderson), at 1.0 ([CORE.md](CORE.md) section 6). Until then, keep your source files (PDFs, exports), so that you can import them again if the format changes.
 >
-> **Works today:** import, a comparison with public data, and a sealed share that a peer answers. **Next:** two people run that whole loop, and each compares with a pack from a host ([docs/ROADMAP.md](docs/ROADMAP.md)). On 2026-11-25 a public host serves reference packs ([docs/EXTERNAL-PACKS.md](docs/EXTERNAL-PACKS.md)). No pool of real people exists.
+> **Works today:** local health log, PDF/Apple Health/CSV importers, offline reference-pack comparisons, and sealed peer shares with signed replies. Use [docs/EXTERNAL-PACKS.md](docs/EXTERNAL-PACKS.md) to find public pack catalogs, and [bean-courier](https://github.com/Conscious-Repository/bean-courier) (`bean-deliver`) to exchange sealed packages over a relay and blob host. **Next:** live peer trials toward 0.9 ([docs/ROADMAP.md](docs/ROADMAP.md)). No pool of real people exists.
 
 New here: [docs/ONBOARDING.md](docs/ONBOARDING.md) goes from install to an imported lab report, a comparison, a backup and a tested exit. It has rules to give an AI that helps you.
 
@@ -243,7 +243,7 @@ bean compare -pack nhanes.pack -cohort male-30-39 -type 'lab.*'      # compare
 
 With a pack on record and no `-cohort`, bean takes each reading's cohort from its date and from two records: `person.sex` and `person.birth`. Both are optional ([REFERENCE.md](docs/REFERENCE.md#the-cohort-from-two-records)).
 
-Today you build a pack, someone gives you the file, or you fetch one from a host with `curl`. Any person can run a [read-only host](examples/pack-host/README.md). Keep the pack file: your log names it by its SHA-256 and does not hold it.
+Today you can build a pack locally, receive a file from a peer, or download one from a public catalog ([docs/EXTERNAL-PACKS.md](docs/EXTERNAL-PACKS.md)). Any lab or group can run a [read-only host](examples/pack-host/README.md). Keep the pack file: your log records its SHA-256 and does not store a copy.
 
 ### What keeps a comparison private, and checkable
 
@@ -266,7 +266,7 @@ bean share -seal -out for-ana.bean -note "my lipids" -type 'comparison.*'
 bean check-bundle for-ana.bean     # what Ana runs: it asks for the six words, checks, then shows what it holds
 ```
 
-Two people who both run bean can share with no words read out. The reader makes a key file once with `bean address`, protected with a passphrase, and gives its address to the sender. `bean share -for <address>` seals a package to it, and `bean check-bundle -key <file>` opens it. A reply goes back the same way: `bean reply -for`, and `bean accept -key`. [docs/FIRST-RUN.md](docs/FIRST-RUN.md) is one page for the two people. [docs/SHARE.md](docs/SHARE.md) says what that costs: a key file and its passphrase to guard, and no call that says which share a package is.
+Two people who both run bean can share with no six words read out. The reader creates a passphrase-protected key file once with `bean address` and sends its address to the sender. `bean share -for <address>` seals a package to it, and `bean check-bundle -key <file>` opens it. A reply goes back the same way: `bean reply -for`, and `bean accept -key`. To exchange sealed packages and replies over a relay and blob host instead of manual file transfer, install `bean-deliver` from [bean-courier](https://github.com/Conscious-Repository/bean-courier). [docs/FIRST-RUN.md](docs/FIRST-RUN.md) walks two people through both manual and courier exchange. [docs/SHARE.md](docs/SHARE.md) explains the trade-offs.
 
 - It shows what will leave and asks first. Only the records you choose go, with what they are about. Files go only with `-files`, and a lab report only when you name it.
 - The reader can tell that each record is yours and unchanged, and that nothing was added or removed. They can check it without bean: `tools/second/checkbundle.py`.
@@ -434,6 +434,7 @@ bean protects who wrote what, and protects your identity against a stolen device
 | [docs/COMMANDS.md](docs/COMMANDS.md) | Every command, flag and exit code. |
 | [docs/COMPARE.md](docs/COMPARE.md) | Compare a reading with people like you: files, rules, limits, method. |
 | [docs/REFERENCE.md](docs/REFERENCE.md) | Reference packs: public data as one file, its format, who hosts what, and the checks. |
+| [docs/EXTERNAL-PACKS.md](docs/EXTERNAL-PACKS.md) | Open static pack catalog format and independent public pack catalogs. |
 | [docs/SHARE.md](docs/SHARE.md) | Share chosen records as a bundle anyone can check: what goes in, limits, format. |
 | [docs/IMPORTERS.md](docs/IMPORTERS.md) | Write an importer for your own source; community importers. |
 | Importer notes: [lab](cmd/bean-import-lab/README.md), [Apple Health](cmd/bean-import-apple-health/README.md), [NHANES](cmd/bean-import-nhanes/README.md) | What each importer reads, keeps and refuses. |

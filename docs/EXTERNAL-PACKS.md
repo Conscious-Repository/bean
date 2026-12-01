@@ -1,6 +1,36 @@
 # External reference packs
 
+`bean` never fetches packs over the network and does not privilege any single publisher. Any organization, lab, or future peer pool can serve public reference packs as plain static files.
+
 Release 0.8.4 and later read `pack/2`, `pack/3` and `pack/4`. Release 0.8.3 reads `pack/0` and `pack/1` ([UPGRADING.md](../UPGRADING.md)). `-accept-pack` needs release 0.8.7 or later.
+
+## How external pack catalogs work
+
+A static pack host publishes content-addressed files over HTTPS:
+
+- `GET /catalog.json` lists available packs, their SHA-256 digests, measures, units, review pages, and rebuild recipes.
+- `GET /<sha256>` serves the exact pack bytes under its SHA-256 digest.
+- No account, API key, or JavaScript is required. Any static web server works (see [examples/pack-host](../examples/pack-host/README.md)).
+
+Discovery gives you candidates only. Always verify downloaded bytes locally against a digest you chose, or rebuild the pack from primary source files:
+
+```sh
+curl -fsS "<origin>/<sha256>" -o pack.json
+printf '%s  pack.json\n' "<sha256>" | shasum -a 256 -c -
+bean compare -pack pack.json -accept-pack "<sha256>" -cohort <cohort> -type 'lab.*'
+```
+
+When future peer pools publish packs, they use the same static layout and SHA-256 verification model.
+
+## Public catalogs
+
+Each catalog below is run by an independent publisher. `bean` vouches for no host or pack. To add another public catalog or pool, open a pull request.
+
+| Publisher | Catalog URL | Notes |
+|---|---|---|
+| AION Biosciences (Stele) | `https://stele.aion.bio/catalog.json` | NHANES clinical packs (`pack/2` to `pack/4`), review pages, and rebuild scripts. Checksums are archived in [STELE-SHA256SUMS](STELE-SHA256SUMS). |
+
+The sections below record the pack digests and review links for Stele's published packs.
 
 ## Routine ratios, iron capacity and assay sources
 

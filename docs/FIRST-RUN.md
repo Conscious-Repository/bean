@@ -12,7 +12,7 @@ In the examples, Ben shares and Ana answers.
 
 ## Before the call
 
-1. **Both install release 0.8.8 or later.** `bean version` names the release. 0.8.9 adds a key file with a passphrase: only the one who holds the key file needs it. 0.8.8 adds `check-bundle -signer` and `-share`. 0.8.7 adds `check-bundle -pack` and `-accept-pack`. 0.8.1 is the oldest release that opens these files ([UPGRADING.md](../UPGRADING.md)).
+1. **Both install release 0.8.9 or later.** `bean version` prints the release. Release 0.8.9 protects reader key files with a passphrase, which is required before putting sealed packages on any hosted courier. Release 0.8.8 adds `check-bundle -signer` and `-share`. Release 0.8.7 adds `check-bundle -pack` and `-accept-pack` ([UPGRADING.md](../UPGRADING.md)).
 
    ```
    go install github.com/Conscious-Repository/bean/cmd/...@latest
@@ -92,9 +92,39 @@ bean ls
 
 Then change places: Ana shares, and Ben answers.
 
+## Or send through a courier (`bean-deliver`)
+
+Instead of passing `.bean` files manually, two peers can route sealed packages and replies through any [bean-courier](https://github.com/Conscious-Repository/bean-courier) host using `bean-deliver`. `bean` stays offline; `bean-deliver` handles only sealed bytes and encrypted notices.
+
+1. **Install `bean-deliver`** (requires Go 1.25 or later):
+
+   ```
+   go install github.com/Conscious-Repository/bean-courier/cmd/bean-deliver@latest
+   ```
+
+2. **One-time setup (both peers, at your own terminal):**
+   - Read the courier operator's public statement before sending real health records.
+   - Run `bean-deliver init` to create a passphrase-protected delivery key.
+   - Run `bean-deliver host` and paste the courier address from the operator at the hidden prompt.
+   - Run `bean-deliver me -address <your age1 address> -out me.contact` and exchange contact files.
+   - In the voice call, also compare the first 16 digits of each delivery key, then pin each other: `bean-deliver contact add <name> <peer.contact>`.
+
+3. **Send a share or reply:**
+   - Create `for-ana.bean` with `bean share -for` (or `reply.bean` with `bean reply -for`). Note the printed `share record` or `reply record` id.
+   - Run `bean-deliver send <name> <file> <share or reply id>`. Send that id to your peer out of band.
+
+4. **Receive and verify (at your own terminal):**
+   - Run `bean-deliver receive -out ~/inbox`.
+   - For a share, run the printed `bean check-bundle` line with your key file and the sender's share id.
+   - For a reply, run the printed `bean accept -key` line and confirm the signer's identity words and reply id.
+
+See [bean-deliver's README](https://github.com/Conscious-Repository/bean-courier/blob/main/cmd/bean-deliver/README.md) for `take-back`, `list`, and assistant safety rules.
+
 ## Each compares with a pack
 
 Each does this alone, at their own terminal: `bean compare` prints your own values. bean fetches nothing, so you download the pack yourself ([REFERENCE.md](REFERENCE.md)).
+
+For current clinical-panel packs and open `catalog.json` discovery across public pack hosts, see [EXTERNAL-PACKS.md](EXTERNAL-PACKS.md). The example below fetches the baseline 20-measure pack from one public example host and verifies it by SHA-256:
 
 ```
 digest=5cae07db64295d565ffae7c251c17fdb9f043dc0638868557275f8b0b0311efa

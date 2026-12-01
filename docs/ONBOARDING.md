@@ -36,7 +36,7 @@ echo 'export PATH="$PATH:$(go env GOPATH)/bin"' >> ~/.zshrc && source ~/.zshrc
 bean version
 ```
 
-Poppler provides `pdftotext`, which reads PDFs. `go install` puts `bean`, `bean-import-lab`, `bean-import-apple-health`, `bean-import-csv`, `bean-import-nhanes` and `bean-pack-nhanes` in `$(go env GOPATH)/bin`, or in `$GOBIN` if you set it. `bean version` should say `bean 0.8.7 (records v 0)` or later. An older version means another `bean` comes first on your `PATH`: `which -a bean` lists them. `package crypto/hkdf is not in GOROOT` means your Go is too old: `brew upgrade go`.
+Poppler provides `pdftotext`, which reads PDFs. `go install` puts `bean`, `bean-import-lab`, `bean-import-apple-health`, `bean-import-csv`, `bean-import-nhanes` and `bean-pack-nhanes` in `$(go env GOPATH)/bin`, or in `$GOBIN` if you set it. `bean version` should say `bean 0.8.9 (records v 0)` or later. An older version means another `bean` comes first on your `PATH`: `which -a bean` lists them. `package crypto/hkdf is not in GOROOT` means your Go is too old: `brew upgrade go`.
 
 ## 2. Create your log
 
@@ -123,7 +123,12 @@ A `.txt` from `pdftotext -layout report.pdf report.txt` imports the same way. Ap
 
 ## 5. Compare with public data
 
-A reference pack is one file of public data, with a table for each test and each group of people. It comes to your machine, and your reading stays there. Today you build the survey's pack from eight public files of the US CDC, about 9 MB. Use a folder of its own, not the folder of bean's code:
+A reference pack is one file of public reference data, with a table for each measure and cohort. It downloads to your machine whole, and your readings stay local.
+
+You have two ways to get a pack:
+
+- **Option A: Download from a public pack catalog.** See [EXTERNAL-PACKS.md](EXTERNAL-PACKS.md) for the open `catalog.json` format and independent public catalogs. Download a pack, verify its SHA-256 locally, and pass that digest to `bean compare -pack <file> -accept-pack <sha256>`.
+- **Option B: Build the baseline pack locally from CDC files.** This needs no third-party pack host. Use a separate folder, not the bean repository:
 
 ```
 mkdir -p ~/nhanes && cd ~/nhanes
@@ -135,10 +140,8 @@ shasum -a 256 nhanes.pack
 bean compare -pack nhanes.pack
 ```
 
-For current signed clinical-panel matches, use the [evidence-qualified core packs](EXTERNAL-PACKS.md#evidence-qualified-core-packs). The following local builder exercise reproduces the historical type-and-unit pack.
-
-1. `bean-pack-nhanes` ends with `This is the pack that bean has on record.` The SHA-256 is the second one in [REFERENCE.md](REFERENCE.md#how-a-pack-travels), which starts `5cae07db`. The builder refuses a file that is not the one on record: fetch that file again.
-2. The last command lists the groups, and the type names and units that the pack takes.
+1. `bean-pack-nhanes` ends with `This is the pack that bean has on record.` Its SHA-256 matches the second digest in [REFERENCE.md](REFERENCE.md#how-a-pack-travels), starting with `5cae07db`. The builder refuses a modified source file: fetch it again if verification fails.
+2. `bean compare -pack nhanes.pack` lists the available cohorts, record types, and units.
 
 **Yourself:** choose the group that describes you. With `-cohort`, bean uses the group that you name, and never guesses. In a practice log, put `-dir /tmp/practice` after `bean`.
 
@@ -160,8 +163,9 @@ Nothing is written until you add `-save`. Then each result is a record that you 
 
 **Yourself,** in each case: a share shows your values, and it cannot be taken back once it is opened.
 
-- **A reader with no bean,** such as a doctor. `bean share -seal -out for-ana.bean <id>` writes one file that opens with six words, in a browser or with bean. Send the file one way and say the words another.
-- **A peer who runs bean.** [FIRST-RUN.md](FIRST-RUN.md) is one page for the two of you: a sealed package, a signed reply, and the comparison of step 5. No six words are read out. Your key file has a passphrase: type it only in a window that no assistant reads.
+- **A reader with no bean,** such as a doctor. `bean share -seal -out for-ana.bean <id>` writes one encrypted file that opens with six words, in a browser or with bean. Send the file over one channel and share the six words over another.
+- **A peer who runs bean (manual exchange).** [FIRST-RUN.md](FIRST-RUN.md) walks two people through a sealed package, a signed reply, and a pack comparison with no six words read out. Protect your key file with a passphrase and type it only in a terminal that no assistant reads.
+- **A peer who runs bean (through a courier host).** Install `bean-deliver` from [bean-courier](https://github.com/Conscious-Repository/bean-courier) to send and receive sealed packages and replies over a shared relay and blob host. [FIRST-RUN.md](FIRST-RUN.md#or-send-through-a-courier-bean-deliver) covers this workflow.
 
 The reader checks that each record is yours and unchanged. They cannot check that a value is true, or that you sent everything. [SHARE.md](SHARE.md) has the limits, and [examples/blood](../examples/blood/README.md) runs an import, a comparison with the survey's files and a share on a synthetic report.
 
