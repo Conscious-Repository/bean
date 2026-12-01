@@ -134,6 +134,34 @@ A second publisher can serve the same public pack. With the first host unreachab
 - More linters beside `staticcheck`: `gosec`, `errcheck`, `govet` with all analyzers, and `nolintlint` (DECISIONS 359).
 - A small skill for an assistant, with a version, beside `bean mcp`. It would hold the rules for an assistant of ONBOARDING.md.
 
+## Bets
+
+Exploratory directions beyond the current release path. Each bet states a hypothesis, what would prove it, what would kill it, and its trust boundary. None is committed work, and any network or aggregation component stays outside offline `bean`.
+
+- **Bet 1: Signed multi-publisher pack catalogs.**
+  - *Hypothesis:* Standardizing signed static `catalog.json` feeds and a small local companion fetcher lets any lab or pool publish packs without changing `bean`.
+  - *Proves it:* A second independent publisher outside AION serves packs that peers pin by key, verify by SHA-256, and compare against offline.
+  - *Kills it:* No second publisher wants to maintain reference packs.
+  - *Trust boundary:* Discovery suggests candidates only. Trust remains local, explicit, and reproducible from primary source files.
+
+- **Bet 2: Verifiable source attestation.**
+  - *Hypothesis:* Hardware signing ([DEVICE.md](DEVICE.md)) or cryptographic proofs of lab portals (for example, TLSNotary) solve measurement provenance without a central platform.
+  - *Proves it:* One real lab result or hardware acquisition carries an independently checkable provenance proof alongside its `bean` signature.
+  - *Kills it:* Portal proofs break too often across lab updates, or hardware signing costs too much for early users.
+  - *Trust boundary:* A user's `bean` signature proves authorship, never truth. Attestation narrows the gap to a named lab or device key.
+
+- **Bet 3: Private aggregate pools (secure aggregation into `bean` packs).**
+  - *Hypothesis:* Two-server secure aggregation (Prio / IETF DAP style) with lightweight in-range validity proofs lets contributors build a public `bean` reference pack without revealing raw values.
+  - *Why not pure FHE or 2-person comparison:* A 2-person comparison leaks the other value from your own, and single-key FHE hides a trusted server.
+  - *Proves it:* At least 100 opt-in contributors produce a differentially private `bean` pack where neither aggregator sees raw inputs and researchers reproduce summary statistics offline.
+  - *Kills it:* Sybil or fake-claim resistance fails, or legal and consent requirements outweigh user value.
+  - *Trust boundary:* Privacy holds only while the two aggregators do not collude and minimum cell sizes stay enforced. Building this requires an explicit owner decision.
+
+- **Bet 4: High-pull opt-in benchmark pool.**
+  - *Hypothesis:* A personal benchmark where raw sharing is taboo, yet true percentiles are compelling, drives organic adoption of private pooling faster than generic labs.
+  - *Proves it:* Peers onboard themselves to contribute attested measurements and compare offline against the resulting pool pack, while keeping `bean`'s no-ranking, no-diagnosis rules intact.
+  - *Kills it:* Unverified inputs poison the distribution, or contributors do not trust the privacy boundary enough to opt in.
+
 ## Not planned
 
 - A view of two people side by side (DECISIONS 342), or any view that ranks or scores people.
