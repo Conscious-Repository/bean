@@ -224,7 +224,7 @@ func main() {
 	// An explicit empty -dir (e.g. an unset shell variable) must never
 	// silently fall back to $BEAN_DIR and target the person's real log.
 	rejectEmpty(fs, map[string]string{
-		"dir": "-dir names a log folder",
+		"dir": "-dir names a log folder: leave it out to use $BEAN_DIR",
 	})
 	if *dir == "" {
 		*dir = os.Getenv("BEAN_DIR")

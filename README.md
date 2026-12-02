@@ -15,7 +15,7 @@ This repository is the reference implementation of the **bean** protocol: [CORE.
 
 > **Status: pre-release.** The record format is a draft. It locks at `v` 0 only on the maintainers' word (today, Benjamin Anderson), at 1.0 ([CORE.md](CORE.md) section 6). Until then, keep your source files (PDFs, exports), so that you can import them again if the format changes.
 >
-> **Works today:** local health log, PDF/Apple Health/CSV importers, offline reference-pack comparisons, and sealed peer shares with signed replies. Use [docs/EXTERNAL-PACKS.md](docs/EXTERNAL-PACKS.md) to find public pack catalogs, and [bean-courier](https://github.com/Conscious-Repository/bean-courier) (`bean-deliver`) to exchange sealed packages over a relay and blob host. **Next:** live peer trials toward 0.9 ([docs/ROADMAP.md](docs/ROADMAP.md)). No pool of real people exists.
+> **Works today:** local health log, PDF/Apple Health/CSV importers, offline reference-pack comparisons, and sealed peer shares with signed replies. Use [docs/EXTERNAL-PACKS.md](docs/EXTERNAL-PACKS.md) to find public pack catalogs, and `bean-deliver`, the client in [bean-courier](https://github.com/Conscious-Repository/bean-courier), to exchange sealed packages over a relay and blob host. **Next:** live peer trials toward 0.9 ([docs/ROADMAP.md](docs/ROADMAP.md)). No pool of real people exists.
 
 New here: [docs/ONBOARDING.md](docs/ONBOARDING.md) goes from install to an imported lab report, a comparison, a backup and a tested exit. It has rules to give an AI that helps you.
 

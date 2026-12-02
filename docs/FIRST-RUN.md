@@ -115,7 +115,7 @@ Instead of passing `.bean` files manually, two peers can route sealed packages a
 4. **Receive and verify (at your own terminal):**
    - Run `bean-deliver receive -out ~/inbox`.
    - For a share, run the printed `bean check-bundle` line with your key file and the sender's share id.
-   - For a reply, run the printed `bean accept -key` line and confirm the signer's identity words and reply id.
+   - For a reply, run `bean accept -key ~/keys/bean.key -signer "<their eight identity words>" -reply <their whole reply id> -label=<name> <file>`. `bean-deliver` v0.1.0 prints this line without `-signer` and `-reply`.
 
 See [bean-deliver's README](https://github.com/Conscious-Repository/bean-courier/blob/main/cmd/bean-deliver/README.md) for `take-back`, `list`, and assistant safety rules.
 

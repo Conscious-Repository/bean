@@ -292,7 +292,7 @@ func (s *Store) mustLocal(t *testing.T) *Local {
 func TestCheckWords(t *testing.T) {
 	s, id, words := initWithWords(t)
 	keyBefore := s.mustLocal(t).Signer.Public()
-	got, err := s.CheckWords(words)
+	got, err := checkWords(s, words)
 	if err != nil || got != id {
 		t.Fatalf("CheckWords fresh log: id=%q err=%v", got, err)
 	}
@@ -307,20 +307,20 @@ func TestCheckWords(t *testing.T) {
 	if _, err := s.Rotate(words, Seals{All: true}, NewKey{}); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := s.CheckWords(words); err != nil || got != id {
+	if got, err := checkWords(s, words); err != nil || got != id {
 		t.Fatalf("CheckWords after 2 rotations: id=%q err=%v", got, err)
 	}
 	// Mismatches: wrong word, wrong count, another identity's words.
 	bad := append([]string{}, words...)
 	bad[0] = "notaword"
-	if _, err := s.CheckWords(bad); err != ErrSeedMismatch {
+	if _, err := checkWords(s, bad); err != ErrSeedMismatch {
 		t.Errorf("bad word: %v", err)
 	}
-	if _, err := s.CheckWords(words[:23]); err != ErrSeedMismatch {
+	if _, err := checkWords(s, words[:23]); err != ErrSeedMismatch {
 		t.Errorf("23 words: %v", err)
 	}
 	_, _, other := initWithWords(t)
-	if _, err := s.CheckWords(other); err != ErrSeedMismatch {
+	if _, err := checkWords(s, other); err != ErrSeedMismatch {
 		t.Errorf("other words: %v", err)
 	}
 	// Agent-only copy (no local/identity-secret): checks chain commitments.
@@ -331,14 +331,14 @@ func TestCheckWords(t *testing.T) {
 	if _, _, err := agentCopy.AgentInit("", "bot"); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := agentCopy.CheckWords(words); err != nil || got != id {
+	if got, err := checkWords(agentCopy, words); err != nil || got != id {
 		t.Errorf("agent-only copy right words: id=%q err=%v", got, err)
 	}
-	if _, err := agentCopy.CheckWords(other); err != ErrSeedMismatch {
+	if _, err := checkWords(agentCopy, other); err != ErrSeedMismatch {
 		t.Errorf("agent-only copy wrong words: %v", err)
 	}
 	// Uninitialized store.
-	if _, err := newStore(t).CheckWords(words); err != ErrNotInitialized {
+	if _, err := checkWords(newStore(t), words); err != ErrNotInitialized {
 		t.Errorf("empty store: %v", err)
 	}
 	// Strictly read-only: succeeds on a read-only folder and writes no cache.
@@ -357,7 +357,7 @@ func TestCheckWords(t *testing.T) {
 		os.Chmod(ro.Dir, 0o700)
 		os.Chmod(ro.path("local"), 0o700)
 	}()
-	if got, err := ro.CheckWords(words); err != nil || got != id {
+	if got, err := checkWords(ro, words); err != nil || got != id {
 		t.Errorf("read-only dir: id=%q err=%v", got, err)
 	}
 	if _, err := os.Stat(ro.path("local/obj-cache.json")); !os.IsNotExist(err) {
@@ -372,7 +372,7 @@ func TestCheckWords(t *testing.T) {
 	if err := os.Remove(noKey.path(fileSignKey)); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := noKey.CheckWords(words); err != nil || got != id {
+	if got, err := checkWords(noKey, words); err != nil || got != id {
 		t.Errorf("no signing-key copy right words: id=%q err=%v", got, err)
 	}
 	// Corrupting local/identity-secret causes LoadWordCheck to fail upfront.
@@ -386,7 +386,7 @@ func TestCheckWords(t *testing.T) {
 	if err := os.WriteFile(noKey.path(fileSecret), []byte(strings.Repeat("00", 32)+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := noKey.CheckWords(words); err != ErrSeedMismatch {
+	if _, err := checkWords(noKey, words); err != ErrSeedMismatch {
 		t.Errorf("mismatched identity-secret without signing-key: %v", err)
 	}
 	// Missing genesis fails LoadWordCheck upfront (before prompting).
@@ -462,4 +462,18 @@ func TestCheckWords(t *testing.T) {
 	if err := fwc.Match(other); err != ErrSeedMismatch {
 		t.Errorf("forked Match wrong words: %v", err)
 	}
+}
+
+// checkWords is what bean check-words does with the words that it read:
+// LoadWordCheck, then Match.
+func checkWords(s *Store, words []string) (string, error) {
+	wc, err := s.LoadWordCheck()
+	if err != nil {
+		return "", err
+	}
+	defer wc.Zero()
+	if err := wc.Match(words); err != nil {
+		return "", err
+	}
+	return wc.Identity, nil
 }

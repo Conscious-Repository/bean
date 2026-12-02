@@ -936,7 +936,7 @@ func cmdCheckBundle(args []string) {
 		badArg(errors.New("-key names a key file"))
 	}
 	if set["unpack"] && *unpack == "" {
-		badArg(errors.New("-unpack names a new folder"))
+		badArg(errors.New("-unpack names a new folder" + emptyValue))
 	}
 	if signer.n > 1 || shareID.n > 1 {
 		badArg(errors.New("-signer and -share are each given once: give the one that you expect"))

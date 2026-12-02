@@ -215,20 +215,6 @@ func (w *WordCheck) Match(words []string) error {
 	return nil
 }
 
-// CheckWords checks whether words are the 24 paper recovery words of this
-// log's identity without writing anything or changing any key.
-func (s *Store) CheckWords(words []string) (string, error) {
-	wc, err := s.LoadWordCheck()
-	if err != nil {
-		return "", err
-	}
-	defer wc.Zero()
-	if err := wc.Match(words); err != nil {
-		return "", err
-	}
-	return wc.Identity, nil
-}
-
 // rotateFrom writes the succession from the head of identity id and stores
 // the new signing key. The caller has checked the seed. The steps: judge
 // the identity (past a head-key halt, C29), choose the seal set (C26),

@@ -91,7 +91,7 @@ func TestCheckWords(t *testing.T) {
 	} else {
 		wrong[0] = "abandon"
 	}
-	if seen, code := onTerminal(t, dir, [][2]string{{checkWordsPrompt, strings.Join(wrong, " ")}}, "check-words"); code != 1 || !strings.Contains(seen, "seed does not match") || strings.Contains(seen, "words ok") {
+	if seen, code := onTerminal(t, dir, [][2]string{{checkWordsPrompt, strings.Join(wrong, " ")}}, "check-words"); code != 1 || !strings.Contains(seen, "seed does not match: these words do not match this log's identity. Check each word") || strings.Contains(seen, "words ok") {
 		t.Errorf("check-words wrong word: exit %d\n%s", code, seen)
 	}
 

@@ -386,7 +386,7 @@ func cmdAccept(s *core.Store, args []string) {
 		badArg(errors.New("-key names a key file"))
 	}
 	if given["label"] && *label == "" {
-		badArg(errors.New("-label names the person whose notes show in your log"))
+		badArg(errors.New("-label names the person whose notes show in your log" + emptyValue))
 	}
 	if signer.n > 1 || replyID.n > 1 {
 		badArg(errors.New("-signer and -reply are each given once: give the one that you expect"))
@@ -398,7 +398,7 @@ func cmdAccept(s *core.Store, args []string) {
 		badArg(errors.New("pass -signer or -words, not both"))
 	}
 	if given["words"] && strings.TrimSpace(heard.v) == "" {
-		badArg(errors.New("-words takes the eight identity words that the person read to you"))
+		badArg(errors.New("-words takes the eight identity words that the person read to you" + emptyValue))
 	}
 	want := parseExpectWith(replyExpectSpec, signer.v, replyID.v, given["signer"], given["reply"])
 	// A program that runs as the person and holds the key file opens such a

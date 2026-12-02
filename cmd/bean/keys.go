@@ -49,6 +49,11 @@ func nostrKey(spec string, stdinFree bool) (core.NewKey, error) {
 // standard input, turning echo off via kernel ioctl (never stty from PATH)
 // when standard input is a terminal.
 func readSecretLine(prompt string) (string, error) {
+	// The prompt goes to standard error: with it elsewhere, the person
+	// would type to a prompt that they do not see.
+	if isTerminal(os.Stdin) && !isTerminal(os.Stderr) {
+		return "", errors.New("the secret was not read: standard input is a terminal, and standard error is not, so bean cannot ask on it. Run the command again with standard error on the terminal, or give a file that holds the nsec to -nostr")
+	}
 	if isTerminal(os.Stdin) {
 		restore, err := echoOff(os.Stdin)
 		if err != nil {
@@ -125,7 +130,7 @@ func cmdCheckWords(s *core.Store, args []string) {
 		fail(errors.New("words were not checked: no words were typed. Run bean check-words again"))
 	}
 	if err := wc.Match(core.ParseWords(line)); err != nil {
-		fail(err)
+		fail(fmt.Errorf("%w: these words do not match this log's identity. Check each word against your paper, then run bean check-words again", err))
 	}
 	fmt.Printf("words ok: these 24 words match identity %s\n", wc.Identity)
 	fmt.Printf("identity words %s\n", core.IDWords(wc.Identity))
@@ -158,6 +163,12 @@ func cmdRotate(s *core.Store, args []string, restore bool) {
 		"export":       "-export names an export folder",
 	})
 	rejectEmptySlice(noSeal, "-no-seal names a record id")
+	// The prompt for the words goes to standard error. With a terminal on
+	// standard input and standard error elsewhere, the person types to a
+	// prompt that they do not see. bean stops before it writes anything.
+	if !*list && isTerminal(os.Stdin) && !isTerminal(os.Stderr) {
+		fail(fmt.Errorf("nothing was done, and the 24 words were not read: standard input is a terminal, and standard error is not, so bean cannot ask on it with the echo off. Run bean %s again with standard error on the terminal, or give the 24 words on standard input from a file. -list still shows what the old key signed", current))
+	}
 	if *export != "" {
 		// An empty folder and an export: the records come first, so that the
 		// restore can find the identity and show what the old key signed.
@@ -198,7 +209,7 @@ func cmdRotate(s *core.Store, args []string, restore bool) {
 		return
 	}
 	var restoreEcho func()
-	if isTerminal(os.Stdin) && isTerminal(os.Stderr) {
+	if isTerminal(os.Stdin) {
 		var err error
 		restoreEcho, err = echoOff(os.Stdin)
 		if err != nil {
