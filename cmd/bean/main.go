@@ -274,6 +274,9 @@ func main() {
 		if err := inf.Parse(rest); err != nil || inf.NArg() != 0 {
 			usage()
 		}
+		rejectEmpty(inf, map[string]string{
+			"nostr": "-nostr takes new, -, or a file holding an nsec",
+		})
 		if top := gitTree(logDir); top != "" && !*force {
 			fail(fmt.Errorf("inside a git work tree: %s; a commit or push would publish the log and its keys. Use a folder outside it, or pass -force", top))
 		}

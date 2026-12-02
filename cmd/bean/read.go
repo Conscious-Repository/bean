@@ -41,6 +41,25 @@ func badArg(err error) {
 	usage()
 }
 
+// rejectEmpty exits 2 if any flag named in msgs was explicitly given with an
+// empty value, so an unset shell variable never silently changes behavior.
+func rejectEmpty(fs *flag.FlagSet, msgs map[string]string) {
+	fs.Visit(func(f *flag.Flag) {
+		if msg, ok := msgs[f.Name]; ok && f.Value.String() == "" {
+			badArg(errors.New(msg))
+		}
+	})
+}
+
+// rejectEmptySlice exits 2 if any repeated flag value is empty.
+func rejectEmptySlice(vals []string, msg string) {
+	for _, v := range vals {
+		if v == "" {
+			badArg(errors.New(msg))
+		}
+	}
+}
+
 // parseBound reads a -since or -until value as bean add -at does.
 func parseBound(s string) (time.Time, error) {
 	if s == "" {
@@ -66,6 +85,12 @@ func cmdList(s *core.Store, args []string) {
 	if err != nil || len(pos) != 0 {
 		usage()
 	}
+	rejectEmpty(fs, map[string]string{
+		"type":   "-type names a record type, or a prefix ending in *",
+		"since":  "-since takes a start time or date",
+		"until":  "-until takes an end time or date",
+		"author": "-author takes me, agent, an identity id or an npub",
+	})
 	f := core.Filter{Type: *typ, Author: *author, All: *all}
 	if f.Since, err = parseBound(*since); err != nil {
 		badArg(err)
@@ -205,6 +230,13 @@ func cmdAdd(s *core.Store, args []string) {
 	if err != nil || len(pos) != 2 {
 		usage()
 	}
+	rejectEmpty(fs, map[string]string{
+		"unit":     "-unit names a unit, such as mg/dL or kg",
+		"at":       "-at takes a time or date",
+		"about":    "-about names the id of a record",
+		"corrects": "-corrects names the id of the record that this one replaces",
+		"photo":    "-photo names an image file",
+	})
 	o := core.AddOptions{Unit: *unit, Note: *note, Agent: *agent}
 	if *photo != "" {
 		if o.Photo, o.PhotoType, err = readImage(*photo); err != nil {
