@@ -364,7 +364,7 @@ It checks `local/identity-secret` when present and the recovery commitment of ev
 
 ### `rotate [-list] [-seal-all] [-no-seal <id>]... [-no-seal-file <file>] [-nostr new|<file>]`
 
-Changes your signing key. Reads the 24 words from stdin. Sync every copy first. On a terminal it turns the echo off by a call to the kernel, and turns it back on at the end and on Ctrl-C. With standard input on a terminal and standard error not on one, it reads nothing, exit 1.
+Changes your signing key. Reads the 24 words from stdin. Sync every copy first. On a terminal it turns the echo off by a call to the kernel, and turns it back on at the end and on Ctrl-C. With standard input on a terminal and standard error not on one, it does nothing, exit 1. `-list` still works.
 
 The sync can bring in records from a thief, and a seal cannot be undone, so `rotate` keeps nothing until you decide. Without `-seal-all` it shows what the old key signed and stops, before it asks for the words. It shows every deletion, correction and pairing, and every claim that takes the place of another record (`REPLACES`). It shows every record that they name, and a summary of the claims. A deletion or correction that names `A RECORD NOT IN THIS FOLDER` needs care: if you keep it, that record counts when it arrives. `-list` shows every claim too.
 
@@ -379,7 +379,7 @@ With nothing to decide on, for example on a new log, no flag is needed. Records 
 
 ### `restore [-list] [-seal-all] [-no-seal <id>]... [-no-seal-file <file>] [-nostr new|<file>] [-identity <id>] [-export <folder>]`
 
-Rebuilds `local/` on a new machine. Copy `objects/` and `blobs/` from your backup into the folder, then run it and give the 24 words on stdin. It finds your identity, writes the identity secret, and moves you to a new signing key. Your identity id and records do not change. The lost key can no longer add, delete or correct anything. Sync every copy you still have into the folder first. The flags work as for `rotate`. If more than one identity matches the words, it fails with `ambiguous` and writes nothing; pass `-identity <id>`.
+Rebuilds `local/` on a new machine. Copy `objects/` and `blobs/` from your backup into the folder, then run it and give the 24 words on stdin. It finds your identity, writes the identity secret, and moves you to a new signing key. Your identity id and records do not change. The lost key can no longer add, delete or correct anything. Sync every copy you still have into the folder first. The flags work as for `rotate`. So does the refusal when standard error is not a terminal: it comes before `-export` copies anything. If more than one identity matches the words, it fails with `ambiguous` and writes nothing; pass `-identity <id>`.
 
 `-export <folder>` rebuilds a log from an export, in an empty folder. It copies the export's records first, checked as in `import-export`, and takes the identity from `manifest.json`. Then it asks for your decision and the 24 words, as without the flag. After the restore it imports the export's files with the recovered key: `imported <n> files from the export`. Run it yourself, not through an assistant: it reads your 24 words.
 

@@ -41,12 +41,15 @@ func badArg(err error) {
 	usage()
 }
 
+// emptyValue ends each refusal of a flag that was given empty.
+const emptyValue = ". It was given empty, as from a shell variable that is not set"
+
 // rejectEmpty exits 2 if any flag named in msgs was explicitly given with an
 // empty value, so an unset shell variable never silently changes behavior.
 func rejectEmpty(fs *flag.FlagSet, msgs map[string]string) {
 	fs.Visit(func(f *flag.Flag) {
 		if msg, ok := msgs[f.Name]; ok && f.Value.String() == "" {
-			badArg(errors.New(msg))
+			badArg(errors.New(msg + emptyValue))
 		}
 	})
 }
@@ -55,7 +58,7 @@ func rejectEmpty(fs *flag.FlagSet, msgs map[string]string) {
 func rejectEmptySlice(vals []string, msg string) {
 	for _, v := range vals {
 		if v == "" {
-			badArg(errors.New(msg))
+			badArg(errors.New(msg + emptyValue))
 		}
 	}
 }

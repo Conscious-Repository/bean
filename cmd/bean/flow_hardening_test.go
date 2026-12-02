@@ -59,18 +59,41 @@ func TestInteractiveSecretPromptsHideEcho(t *testing.T) {
 		t.Errorf("rotate right words echoed words or left echo off:\n%s", seen)
 	}
 
-	// Standard input is a terminal, and standard error is not: the words
-	// would show as typed, and the prompt would go where no one sees it.
-	// rotate and restore read nothing, and stop.
-	for _, cmd := range []string{"rotate", "restore"} {
+	// Standard input is a terminal, and standard error is not: the prompt
+	// would go where the person does not see it. rotate and restore stop
+	// before they write anything, also restore -export into a new folder,
+	// and leave the echo on. The key does not change.
+	export := t.TempDir()
+	if _, errs, code := run(t, dir, "", "export", export); code != 0 {
+		t.Fatalf("export: %s", errs)
+	}
+	key, _ := os.ReadFile(filepath.Join(dir, "local", "signing-key"))
+	fresh := t.TempDir()
+	for _, args := range [][]string{{"rotate", "-seal-all"}, {"restore", "-seal-all"}, {"-dir", fresh, "restore", "-export", export, "-seal-all"}} {
 		errFile := filepath.Join(t.TempDir(), "stderr.txt")
 		t.Setenv("BEAN_TEST_STDERR", errFile)
-		seen, code = onTerminal(t, dir, [][2]string{{"Ctrl-D", "<RAW>" + words + "\n\x04"}}, cmd, "-seal-all")
+		seen, code = onTerminal(t, dir, nil, args...)
 		t.Setenv("BEAN_TEST_STDERR", "")
 		said, _ := os.ReadFile(errFile)
-		if code != 1 || !strings.Contains(string(said), "the 24 words were not read: standard input is a terminal, and standard error is not") || strings.Contains(seen, "rotated to ") {
-			t.Errorf("%s with standard error redirected: exit %d\n%s\n%s", cmd, code, seen, said)
+		if code != 1 || !strings.Contains(string(said), "nothing was done, and the 24 words were not read: standard input is a terminal, and standard error is not") || !strings.HasSuffix(seen, "echo on\n") {
+			t.Errorf("%v with standard error redirected: exit %d\n%s\n%s", args, code, seen, said)
 		}
+	}
+	if now, _ := os.ReadFile(filepath.Join(dir, "local", "signing-key")); len(key) == 0 || string(now) != string(key) {
+		t.Errorf("the signing key changed after a refusal")
+	}
+	if left, _ := os.ReadDir(fresh); len(left) != 0 {
+		t.Errorf("restore -export wrote into the new folder before it refused: %v", left)
+	}
+	// init -nostr - reads the nsec the same way, and makes no log.
+	errFile := filepath.Join(t.TempDir(), "stderr.txt")
+	t.Setenv("BEAN_TEST_STDERR", errFile)
+	newLog := filepath.Join(t.TempDir(), "log")
+	seen, code = onTerminal(t, newLog, nil, "init", "-nostr", "-")
+	t.Setenv("BEAN_TEST_STDERR", "")
+	said, _ := os.ReadFile(errFile)
+	if _, err := os.Stat(newLog); code != 1 || err == nil || !strings.Contains(string(said), "the secret was not read: standard input is a terminal, and standard error is not") || !strings.HasSuffix(seen, "echo on\n") {
+		t.Errorf("init -nostr - with standard error redirected: exit %d\n%s\n%s", code, seen, said)
 	}
 }
 
@@ -127,6 +150,15 @@ func TestEmptyFlagsRejected(t *testing.T) {
 		_, errs, code := run(t, d, "", args...)
 		if code != 2 {
 			t.Errorf("%s (%v): exit %d, want 2\n%s", name, args, code, errs)
+		}
+	}
+
+	// The refusal says that the value was empty, as from a variable that is
+	// not set, and -dir names the fallback that it no longer takes.
+	for _, args := range [][]string{{"add", "weight", "81.2", "-unit", ""}, {"rotate", "-seal-all", "-no-seal", ""}, {"-dir", "", "ls"}} {
+		_, errs, code := run(t, dir, "", args...)
+		if code != 2 || !strings.Contains(errs, "It was given empty, as from a shell variable that is not set") || args[0] == "-dir" && !strings.Contains(errs, "leave it out to use $BEAN_DIR") {
+			t.Errorf("%v: exit %d, the words do not say that the value was empty:\n%s", args, code, errs)
 		}
 	}
 
