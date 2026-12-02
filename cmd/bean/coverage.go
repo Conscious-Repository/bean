@@ -5,10 +5,12 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"maps"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/Conscious-Repository/bean/core"
@@ -30,14 +32,36 @@ type coverageReport struct {
 
 func cmdCoverage(s *core.Store, args []string) {
 	fs := flag.NewFlagSet("coverage", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
 	path := fs.String("sources", "", "local source selection")
 	assets := fs.String("assets", "", "folder of digest-named files")
 	cohort := fs.String("cohort", "", "cohort for this replay")
 	report := fs.String("report", "", "optional original lab report SHA-256")
 	machine := fs.Bool("json", false, "write machine-readable replay")
+	list := fs.Bool("list", false, "verify selected sources and list their packs, guides and cohorts (needs no log)")
 	pos, err := parseInterspersed(fs, args)
-	if err != nil || len(pos) > 0 || *path == "" {
+	if err != nil || len(pos) > 0 {
 		usage()
+	}
+	given := map[string]bool{}
+	fs.Visit(func(f *flag.Flag) { given[f.Name] = true })
+	if !given["sources"] {
+		usage()
+	}
+	if *path == "" {
+		badArg(errors.New("-sources names a source selection file"))
+	}
+	if given["assets"] && *assets == "" {
+		badArg(errors.New("-assets names a folder of digest-named files"))
+	}
+	if given["cohort"] && *cohort == "" {
+		badArg(errors.New("-cohort names a cohort of the selected packs"))
+	}
+	if given["report"] && *report == "" {
+		badArg(errors.New("-report takes a lowercase original report SHA-256"))
+	}
+	if *list && (given["cohort"] || given["report"] || *machine) {
+		badArg(errors.New("-list verifies the selected sources and prints their menu: do not pass -cohort, -report or -json with it"))
 	}
 	if *report != "" && !pack.IsDigest(*report) {
 		badArg(errors.New("-report takes a lowercase original report SHA-256"))
@@ -49,8 +73,15 @@ func cmdCoverage(s *core.Store, args []string) {
 	if err != nil {
 		fail(err)
 	}
+	if *list {
+		printCoverageSources(*path, sources)
+		return
+	}
 	if err := sources.CheckCohort(*cohort); err != nil {
 		badArg(err)
+	}
+	if !hasLog(s) {
+		fail(core.ErrNotInitialized)
 	}
 	records, l, err := s.List(core.Filter{Type: "lab.*"})
 	if err != nil {
@@ -110,10 +141,18 @@ func cmdCoverage(s *core.Store, args []string) {
 	quote := quoted
 	placed := false
 	for _, r := range result.Rows {
-		test, _ := r.Facts["context.test"].(string)
-		fmt.Printf("\n%s  %s  %s  (%s)\n", safe(r.ID), safe(test), safe(r.Type), r.Status)
+		parts := []string{safe(r.ID)}
+		if test, _ := r.Facts["context.test"].(string); test != "" {
+			parts = append(parts, safe(test))
+		}
+		parts = append(parts, safe(r.Type))
+		if val := formatCoverageValue(r.Value); val != "" {
+			parts = append(parts, safe(val))
+		}
+		fmt.Printf("\n%s  (%s)\n", strings.Join(parts, "  "), r.Status)
 		for _, m := range r.Matches {
-			fmt.Printf("  %s in %s: percentile %g, n=%d, by the pack %s, which names its source as %s\n", safe(m.Measure), safe(m.Cohort), m.Percentile, m.N, m.SHA256, quote(m.Survey))
+			fmt.Printf("  %s in %s: percentile %g, n=%d (median %g, 25th-75th %g-%g), by the pack %s, which names its source as %s\n",
+				safe(m.Measure), safe(m.Cohort), m.Percentile, m.N, m.P50, m.P25, m.P75, m.SHA256, quote(m.Survey))
 			var evidence []string
 			for _, k := range slices.Sorted(maps.Keys(m.Evidence.Required)) {
 				v := m.Evidence.Required[k]
@@ -184,5 +223,37 @@ func cmdCoverage(s *core.Store, args []string) {
 	fmt.Println("The lines above name these by number:")
 	for i, text := range notes {
 		fmt.Printf("  [%d] %s\n", i+1, text)
+	}
+}
+
+func formatCoverageValue(v map[string]any) string {
+	unit, _ := v["unit"].(string)
+	if n, ok := v["n"].(float64); ok {
+		s := strconv.FormatFloat(n, 'f', -1, 64)
+		if unit != "" {
+			return s + " " + unit
+		}
+		return s
+	}
+	if s, ok := v["s"].(string); ok && s != "" {
+		if unit != "" {
+			return s + " " + unit
+		}
+		return s
+	}
+	return ""
+}
+
+func printCoverageSources(path string, sources *coverage.Sources) {
+	packs, guides := sources.Summaries()
+	fmt.Printf("Verified %d packs and %d guides from %s:\n", len(packs), len(guides), safe(path))
+	for _, p := range packs {
+		fmt.Printf("  pack  %s  %s (%d measures, %d cohorts)\n", p.SHA256, quoted(p.Title), p.Measures, p.Cohorts)
+	}
+	for _, g := range guides {
+		fmt.Printf("  guide %s  publisher %s (%d entries)\n", g.SHA256, quoted(g.Publisher), g.Entries)
+	}
+	if cohorts := sources.Cohorts(); len(cohorts) > 0 {
+		fmt.Printf("Cohorts for -cohort: %s\n", strings.Join(cohorts, ", "))
 	}
 }

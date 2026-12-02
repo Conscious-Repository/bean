@@ -12,11 +12,33 @@ A static pack host publishes content-addressed files over HTTPS:
 - `GET /<sha256>` serves the exact pack bytes under its SHA-256 digest.
 - No account, API key, or JavaScript is required. Any static web server works (see [examples/pack-host](../examples/pack-host/README.md)).
 
-Discovery gives you candidates only. Always verify downloaded bytes locally against a digest you chose, or rebuild the pack from primary source files:
+Discovery gives you candidates only. Always verify downloaded bytes locally against a digest you chose, or rebuild the pack from primary source files.
+
+### Quickstart: compare a full lab report against a pack set
+
+To replay every lab reading in your log against a pinned multi-pack set at once, use `bean coverage`. Download and verify the pinned files into a local folder first, then inspect them with `-list` (needs no log):
+
+```sh
+python3 -I examples/coverage/fetch.py examples/coverage/stele.sources.json ~/bean-packs --origin https://stele.aion.bio
+bean coverage -sources examples/coverage/stele.sources.json -assets ~/bean-packs -list
+```
+
+Then run the offline replay against your log at your own terminal, naming your cohort:
+
+```sh
+bean coverage -sources examples/coverage/stele.sources.json -assets ~/bean-packs -cohort male-30-39
+```
+
+Add `-report <pdf sha256>` to replay one report, or `-json` for machine-readable output. See [examples/coverage/README.md](../examples/coverage/README.md) to copy and edit your own selection file.
+
+### Single pack: inspect, save, or share a comparison
+
+Use `bean compare -pack` to inspect one pack file, or to save signed `comparison.percentile` claims (`-save`) that a peer can verify with `bean check-bundle -pack`:
 
 ```sh
 curl -fsS "<origin>/<sha256>" -o pack.json
 printf '%s  pack.json\n' "<sha256>" | shasum -a 256 -c -
+bean compare -pack pack.json
 bean compare -pack pack.json -accept-pack "<sha256>" -cohort <cohort> -type 'lab.*'
 ```
 

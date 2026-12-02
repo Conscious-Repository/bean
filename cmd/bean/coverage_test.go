@@ -427,3 +427,82 @@ func TestCoverageRefusesSources(t *testing.T) {
 		t.Fatalf("a good selection: %d %s %s", code, out, errs)
 	}
 }
+
+// TestCoverageListAndUX: bean coverage -list verifies pinned packs and guides
+// and lists available cohorts without needing an initialized log. Plain output
+// shows each reading's value and the cohort spread; empty flags and -list
+// conflicts exit 2 cleanly without Go flag noise.
+func TestCoverageListAndUX(t *testing.T) {
+	source, digest := testPack(t)
+	cache := t.TempDir()
+	if err := os.WriteFile(filepath.Join(cache, digest), mustRead(t, source), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	guide := []byte(`{"format":"stele-assay-sources/1","publisher":"Pub\"Name","entries":[{"provider":"quest","test_labels":["CHOL"],"panels":[],"title":"T","url":"https://example.org/a","interpretation_limit":"L."}]}`)
+	gsum := sha256.Sum256(guide)
+	gdig := hex.EncodeToString(gsum[:])
+	if err := os.WriteFile(filepath.Join(cache, gdig), guide, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	selPath := filepath.Join(cache, "sources.json")
+	if err := os.WriteFile(selPath, []byte(fmt.Sprintf(`{"format":"bean-coverage-sources/1","packs":[{"sha256":%q}],"guides":[{"sha256":%q}]}`, digest, gdig)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	// -list works in a completely empty folder (no log) and writes nothing there.
+	empty := t.TempDir()
+	out, errs, code := run(t, empty, "", "coverage", "-sources", selPath, "-assets", cache, "-list")
+	if code != 0 || !strings.Contains(out, "Verified 1 packs and 1 guides") || !strings.Contains(out, digest) || !strings.Contains(out, gdig) || !strings.Contains(out, `publisher "Pub\"Name"`) || !strings.Contains(out, "Cohorts for -cohort:") || !strings.Contains(out, "male-30-39") {
+		t.Fatalf("coverage -list in empty dir: %d\n%s\n%s", code, out, errs)
+	}
+	if entries, err := os.ReadDir(empty); err != nil || len(entries) != 0 {
+		t.Errorf("coverage -list wrote into empty dir: %v %v", entries, err)
+	}
+
+	// Replay without a log still fails cleanly with ErrNotInitialized.
+	if _, errs, code := run(t, empty, "", "coverage", "-sources", selPath, "-assets", cache, "-cohort", "male-30-39"); code != 1 || !strings.Contains(errs, "no log in") {
+		t.Errorf("coverage replay without log: %d\n%s", code, errs)
+	}
+
+	// Missing cohort and unknown cohort errors list available cohorts.
+	if _, errs, code := run(t, empty, "", "coverage", "-sources", selPath, "-assets", cache); code != 2 || !strings.Contains(errs, "choose a cohort with -cohort (available:") || !strings.Contains(errs, "male-30-39") {
+		t.Errorf("missing cohort error: %d\n%s", code, errs)
+	}
+	if _, errs, code := run(t, empty, "", "coverage", "-sources", selPath, "-assets", cache, "-cohort", "bogus"); code != 2 || !strings.Contains(errs, `no selected pack defines cohort "bogus" (available:`) {
+		t.Errorf("unknown cohort error: %d\n%s", code, errs)
+	}
+
+	// Missing asset error names the pack digest and folder.
+	missingDir := t.TempDir()
+	if _, errs, code := run(t, empty, "", "coverage", "-sources", selPath, "-assets", missingDir, "-list"); code != 1 || !strings.Contains(errs, "missing pack "+digest+" in "+missingDir) || !strings.Contains(errs, "no such file") {
+		t.Errorf("missing asset error: %d\n%s", code, errs)
+	}
+
+	// Empty flags, -list conflicts, and unknown flags exit 2 cleanly (no Go flag spam).
+	for name, args := range map[string][]string{
+		"empty -sources": {"coverage", "-sources", ""},
+		"empty -assets":  {"coverage", "-sources", selPath, "-assets", ""},
+		"empty -cohort":  {"coverage", "-sources", selPath, "-cohort", ""},
+		"empty -report":  {"coverage", "-sources", selPath, "-report", ""},
+		"-list -cohort":  {"coverage", "-sources", selPath, "-list", "-cohort", "male-30-39"},
+		"-list -json":    {"coverage", "-sources", selPath, "-list", "-json"},
+		"-list -report":  {"coverage", "-sources", selPath, "-list", "-report", strings.Repeat("a", 64)},
+		"unknown flag":   {"coverage", "-bogus"},
+	} {
+		_, errs, code := run(t, empty, "", args...)
+		if code != 2 || strings.Contains(errs, "flag provided but not defined") {
+			t.Errorf("%s: exit %d\n%s", name, code, errs)
+		}
+	}
+
+	// Plain replay prints reading value + unit and cohort median/25th-75th; -json includes p25/p50/p75.
+	dir, _, _ := compareLog(t, "TCHOL_J", "HDL_J", "DEMO_J")
+	out, errs, code = run(t, dir, "", "coverage", "-sources", selPath, "-assets", cache, "-cohort", "male-30-39")
+	if code != 0 || !strings.Contains(out, "193 mg/dL  (placed)") || !strings.Contains(out, "(median ") || !strings.Contains(out, "25th-75th ") {
+		t.Errorf("plain coverage value and spread: %d\n%s\n%s", code, out, errs)
+	}
+	jout, errs, code := run(t, dir, "", "coverage", "-sources", selPath, "-assets", cache, "-cohort", "male-30-39", "-json")
+	if code != 0 || !strings.Contains(jout, `"p50":`) || !strings.Contains(jout, `"p25":`) || !strings.Contains(jout, `"p75":`) {
+		t.Errorf("json coverage spread: %d\n%s\n%s", code, jout, errs)
+	}
+}
