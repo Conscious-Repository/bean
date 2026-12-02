@@ -658,3 +658,34 @@ func TestSavedComparisonsReadTheSame(t *testing.T) {
 		}
 	}
 }
+
+// TestComparePackWithoutLog: bean compare -pack <file> shows what a pack
+// holds even in an empty folder with no initialized log, and writes nothing
+// there. Actual comparisons still require a log.
+func TestComparePackWithoutLog(t *testing.T) {
+	path, digest := testPack(t)
+	empty := t.TempDir()
+	out, errs, code := run(t, empty, "", "compare", "-pack", path)
+	if code != 0 || !strings.Contains(out, "sha256 "+digest) || !strings.Contains(out, "Its cohorts, for -cohort:") {
+		t.Fatalf("compare -pack in empty dir: %d\n%s\n%s", code, out, errs)
+	}
+	if entries, err := os.ReadDir(empty); err != nil || len(entries) != 0 {
+		t.Errorf("compare -pack wrote into empty dir: %v %v", entries, err)
+	}
+	// -accept-pack with matching SHA-256 also works without a log; a wrong
+	// SHA-256 fails cleanly.
+	if out, errs, code := run(t, empty, "", "compare", "-pack", path, "-accept-pack", digest); code != 0 || !strings.Contains(out, "sha256 "+digest) {
+		t.Errorf("compare -pack -accept-pack match in empty dir: %d\n%s\n%s", code, out, errs)
+	}
+	wrong := strings.Repeat("0", 64)
+	if _, errs, code := run(t, empty, "", "compare", "-pack", path, "-accept-pack", wrong); code != 1 || !strings.Contains(errs, "this is not the pack that -accept-pack names") {
+		t.Errorf("compare -pack -accept-pack mismatch in empty dir: %d\n%s", code, errs)
+	}
+	// Comparing readings still requires an initialized log.
+	if _, errs, code := run(t, empty, "", "compare", "-pack", path, "-accept-pack", digest, "-cohort", "male-30-39", "-type", "lab.*"); code != 1 || !strings.Contains(errs, "no log in") {
+		t.Errorf("compare -pack with readings in empty dir: %d\n%s", code, errs)
+	}
+	if _, errs, code := run(t, empty, "", "compare", "-sex", "male", "-age", "30-39", "-type", "lab.*"); code != 1 || !strings.Contains(errs, "no log in") {
+		t.Errorf("compare -sex in empty dir: %d\n%s", code, errs)
+	}
+}

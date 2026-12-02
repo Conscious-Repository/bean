@@ -75,19 +75,18 @@ bean reply -to for-ana.bean -key ~/keys/bean.key -for <Ben's address> -out reply
 - The check lists each record with its id. A note is about one record: give its id, or the first 6 digits or more.
 - A comparison is shown as Ben claims it. With the pack it names, `bean check-bundle -pack <file> -key ~/keys/bean.key for-ana.bean` computes it again. That shows the arithmetic, not that the value is true. A pack that bean has no record of also needs `-accept-pack` with its publisher's SHA-256. Without `-pack`, the check names `tools/compare/reproduce.py` for this step. `-pack` does it with bean.
 - `bean reply` asks for Ben's eight address words, says that you cannot open the reply again, and asks. Answer `y`.
-- bean prints the start of the reply's id. Tell Ben.
+- bean prints the start of the reply's id, and the whole id after `reply record`. Tell Ben both, by another way than the file.
 - Send `reply-to-ben.bean` to Ben.
 
 ## Ben takes the notes
 
 ```
-bean accept -key ~/keys/bean.key -label Ana reply-to-ben.bean
+bean accept -key ~/keys/bean.key -signer "<Ana's eight identity words>" -reply <Ana's whole reply id> -label Ana reply-to-ben.bean
 bean ls
 ```
 
-- bean shows the identity words of whoever signed the reply. They must be the words that Ana read in the call.
-- bean shows the start of the reply's id. It must be the one that Ana told you. If either is not the same, answer `n`.
 - bean asks for your passphrase first (passphrase).
+- `-signer` and `-reply` check Ana's identity words and reply id before showing any note. If either differs, bean refuses the reply and takes nothing.
 - `-label` is the name under which Ana's notes show. `bean ls` then shows each note with `[peer Ana]`.
 
 Then change places: Ana shares, and Ben answers.

@@ -1,6 +1,7 @@
 package core
 
 import (
+	"crypto/subtle"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -74,6 +75,70 @@ func (s *Store) Rotate(words []string, c Seals, key NewKey) (RotateResult, error
 		return res, ErrSeedMismatch
 	}
 	return s.rotateFrom(l, l.Local.Identity, seed, c, key)
+}
+
+// CheckWords checks whether words are the 24 paper recovery words of this
+// log's identity without writing anything or changing any key. It checks
+// both local/identity-secret (when present) and the recovery commitment of
+// every node on the identity's chain, so a pass proves the words can rotate
+// or restore this log.
+func (s *Store) CheckWords(words []string) (string, error) {
+	l, err := s.Load()
+	if err != nil {
+		return "", err
+	}
+	if l.ID == "" {
+		return "", ErrNotInitialized
+	}
+	seed, err := WordsToSeed(words)
+	if err != nil {
+		return "", ErrSeedMismatch
+	}
+	defer func() {
+		for i := range seed {
+			seed[i] = 0
+		}
+	}()
+	if l.Local != nil {
+		secret := IdentitySecret(seed)
+		defer func() {
+			for i := range secret {
+				secret[i] = 0
+			}
+		}()
+		if subtle.ConstantTimeCompare(secret, l.Local.Secret) != 1 {
+			return "", ErrSeedMismatch
+		}
+	}
+	check := l
+	if contains(l.Report.TooNew, l.ID) {
+		if len(l.Report.HeadHalt[l.ID]) == 0 {
+			return "", errors.New("too new: " + l.ID + ": update bean before you check the words")
+		}
+		check = l.past(l.ID)
+	}
+	chain := check.Report.Chains[l.ID]
+	if len(chain) == 0 {
+		g := check.Report.Records[l.ID]
+		if g == nil {
+			g = check.Report.Dropped[l.ID]
+		}
+		if g == nil {
+			return "", errors.New("input missing: " + l.ID)
+		}
+		c0 := Commitment(RecoverySigner(seed, 0).Public())
+		if subtle.ConstantTimeCompare([]byte(c0), []byte(g.Recovery())) != 1 {
+			return "", ErrSeedMismatch
+		}
+		return l.ID, nil
+	}
+	for gen, node := range chain {
+		c := Commitment(RecoverySigner(seed, gen).Public())
+		if subtle.ConstantTimeCompare([]byte(c), []byte(node.Recovery())) != 1 {
+			return "", ErrSeedMismatch
+		}
+	}
+	return l.ID, nil
 }
 
 // rotateFrom writes the succession from the head of identity id and stores

@@ -140,6 +140,9 @@ func cmdCompare(s *core.Store, args []string) {
 	if err != nil {
 		badArg(err)
 	}
+	if !hasLog(s) {
+		fail(core.ErrNotInitialized)
+	}
 	readings, l := compareReadings(s, *typ, pos)
 	files := map[string]*refFile{}
 	labels := l.PairedLabels()

@@ -19,7 +19,7 @@ Give the assistant these rules first:
 
 > Help me set up bean by following docs/ONBOARDING.md. Rules:
 >
-> 1. Never ask for my 24 words. Never run `bean init`, `bean rotate` or `bean restore`: I run them myself, in a terminal you cannot read. If I start to type or paste the words to you, stop me. I also run `bean import` myself: it shows my values for me to check. Never pass `-yes` for me.
+> 1. Never ask for my 24 words. Never run `bean init`, `bean check-words`, `bean rotate` or `bean restore`: I run them myself, in a terminal you cannot read. If I start to type or paste the words to you, stop me. I also run `bean import` myself: it shows my values for me to check. Never pass `-yes` for me.
 > 2. Do not look at my health data. Do not open my lab reports or log files, and do not run `bean ls`, `bean show`, `bean compare`, `bean coverage`, `bean check-bundle`, `bean export` or `bean blob get` unless I ask. Never run `bean share`, `bean reply` or `bean accept`: I decide what leaves and what comes in, at my own terminal. Use exit codes and counts: the `added` line of an import, the `summary` line of `bean verify`. Never ask for my sex or my birth, and never add a `person.sex` or `person.birth` record for me. If a compare stops for a cohort, tell me, and do not choose one for me.
 > 3. If no reading was read, ask for the counts of `bean-import-lab -count`, as the guide shows, not the report or its values.
 > 4. Keep my data on my machine. Do not upload files or paste my records anywhere. Connecting you to my log through MCP is where my records start to reach your provider. Do it only when I say so, read-only first (`bean mcp`, no `-write` or `-blobs`). Ask before `-write` or `-blobs`.
@@ -55,6 +55,7 @@ It prints your identity (`identity sha256:...`), your npub, and 24 numbered word
 1. **Write the 24 words on paper.** bean shows them only once. They are the only way to recover your identity. Never type them into a chat, an AI, a crypto wallet or a cloud note.
 2. Write the identity id (the `sha256:...` on the first line) on the same paper. It is not secret. `restore -identity` needs it if a folder holds more than one identity.
 3. Clear the terminal and its scrollback: Cmd-K in Terminal.app. `clear` alone keeps the scrollback.
+4. To verify that you wrote the 24 words down right, run `bean check-words` at your own terminal. It reads them with echo off and rotates nothing.
 
 `-nostr new` gives the log its own Nostr key. Do not reuse your social key.
 

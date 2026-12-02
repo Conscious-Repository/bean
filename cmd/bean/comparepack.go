@@ -64,6 +64,9 @@ func comparePack(s *core.Store, path, cohort, typ string, pos []string, save, un
 	if (len(pos) == 0) == (typ == "") {
 		badArg(errors.New("say which readings to compare: record ids, or -type, and not both"))
 	}
+	if !hasLog(s) {
+		fail(core.ErrNotInitialized)
+	}
 	// A pack that bean has no record of is used only when told to, as a
 	// file that is not the one on record is. Whoever built it chose its
 	// tables, its caveats and what each reading is set against.
