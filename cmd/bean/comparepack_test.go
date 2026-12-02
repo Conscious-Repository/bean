@@ -688,4 +688,15 @@ func TestComparePackWithoutLog(t *testing.T) {
 	if _, errs, code := run(t, empty, "", "compare", "-sex", "male", "-age", "30-39", "-type", "lab.*"); code != 1 || !strings.Contains(errs, "no log in") {
 		t.Errorf("compare -sex in empty dir: %d\n%s", code, errs)
 	}
+	// Empty -pack or -cohort (e.g. unset shell variable) must be an error of
+	// use (exit 2), never silently changing mode.
+	if _, errs, code := run(t, empty, "", "compare", "-pack", ""); code != 2 || !strings.Contains(errs, "-pack names a pack file") {
+		t.Errorf("compare -pack \"\": %d\n%s", code, errs)
+	}
+	if _, errs, code := run(t, empty, "", "compare", "-pack", path, "-cohort", ""); code != 2 || !strings.Contains(errs, "-cohort names a cohort") {
+		t.Errorf("compare -pack -cohort \"\": %d\n%s", code, errs)
+	}
+	if _, errs, code := run(t, empty, "", "compare", "-pack", path, "-cohort", "", "-type", "lab.*"); code != 2 || !strings.Contains(errs, "-cohort names a cohort") {
+		t.Errorf("compare -pack -cohort \"\" -type: %d\n%s", code, errs)
+	}
 }

@@ -400,4 +400,66 @@ func TestCheckWords(t *testing.T) {
 	if _, err := missing.LoadWordCheck(); err == nil || !strings.Contains(err.Error(), "input missing") {
 		t.Errorf("missing genesis: %v", err)
 	}
+	// Fail-closed: nil, zero-value, and zeroed WordCheck must never match.
+	var nilWC *WordCheck
+	if err := nilWC.Match(words); err != ErrSeedMismatch {
+		t.Errorf("nil WordCheck.Match: %v", err)
+	}
+	if err := (&WordCheck{}).Match(words); err != ErrSeedMismatch {
+		t.Errorf("zero WordCheck.Match: %v", err)
+	}
+	wc, err := s.LoadWordCheck()
+	if err != nil {
+		t.Fatal(err)
+	}
+	wc.Zero()
+	if err := wc.Match(words); err != ErrSeedMismatch {
+		t.Errorf("zeroed WordCheck.Match: %v", err)
+	}
+	// Tampered genesis fails LoadWordCheck (never trusts an unverified record).
+	tampered := newStore(t)
+	if err := os.CopyFS(tampered.Dir, os.DirFS(s.Dir)); err != nil {
+		t.Fatal(err)
+	}
+	gPath := tampered.path(PathOf(id))
+	gBytes, err := os.ReadFile(gPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(gPath, append(gBytes, ' '), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tampered.LoadWordCheck(); err == nil || !strings.Contains(err.Error(), "input missing") {
+		t.Errorf("tampered genesis: %v", err)
+	}
+	// Forked (frozen/compromised) identity: LoadWordCheck sets Frozen=true
+	// and still verifies both identity-secret and genesis-to-fork chain.
+	fa, fid, fwords := initWithWords(t)
+	fb := newStore(t)
+	if err := os.CopyFS(fb.Dir, os.DirFS(fa.Dir)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fa.Rotate(fwords, Seals{All: true}, NewKey{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fb.Rotate(fwords, Seals{All: true}, NewKey{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fa.Sync(fb); err != nil {
+		t.Fatal(err)
+	}
+	fwc, err := fa.LoadWordCheck()
+	if err != nil {
+		t.Fatalf("forked LoadWordCheck: %v", err)
+	}
+	defer fwc.Zero()
+	if fwc.Identity != fid || !fwc.Frozen {
+		t.Errorf("forked WordCheck: id=%q frozen=%v", fwc.Identity, fwc.Frozen)
+	}
+	if err := fwc.Match(fwords); err != nil {
+		t.Errorf("forked Match right words: %v", err)
+	}
+	if err := fwc.Match(other); err != ErrSeedMismatch {
+		t.Errorf("forked Match wrong words: %v", err)
+	}
 }

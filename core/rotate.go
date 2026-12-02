@@ -94,7 +94,8 @@ type WordCheck struct {
 	commitments []string
 }
 
-// Zero overwrites the cached identity secret in memory.
+// Zero overwrites the cached identity secret and clears commitments so a
+// zeroed WordCheck cannot be reused.
 func (w *WordCheck) Zero() {
 	if w == nil {
 		return
@@ -102,6 +103,8 @@ func (w *WordCheck) Zero() {
 	for i := range w.secret {
 		w.secret[i] = 0
 	}
+	w.secret = nil
+	w.commitments = nil
 }
 
 // LoadWordCheck verifies the log read-only from disk (no lock, no cache
@@ -114,11 +117,23 @@ func (s *Store) LoadWordCheck() (*WordCheck, error) {
 	if err != nil {
 		return nil, err
 	}
+	if l.Local != nil {
+		defer func() {
+			for i := range l.Local.Secret {
+				l.Local.Secret[i] = 0
+			}
+		}()
+	}
 	if l.ID == "" {
 		return nil, ErrNotInitialized
 	}
 	var secret []byte
 	if sb, err := os.ReadFile(s.path(fileSecret)); err == nil {
+		defer func() {
+			for i := range sb {
+				sb[i] = 0
+			}
+		}()
 		secret, err = hex.DecodeString(strings.TrimSpace(string(sb)))
 		if err != nil || len(secret) != 32 {
 			return nil, errors.New("bad field: local/identity-secret")
@@ -141,18 +156,13 @@ func (s *Store) LoadWordCheck() (*WordCheck, error) {
 		Frozen:   contains(l.Report.Compromised, l.ID),
 		secret:   secret,
 	}
+	// Every valid identity, including a forked/compromised one, has at least
+	// its verified genesis in Report.Chains[l.ID]. An empty chain means the
+	// genesis is missing or failed cryptographic verification: fail closed.
 	chain := check.Report.Chains[l.ID]
 	if len(chain) == 0 {
-		g := check.Report.Records[l.ID]
-		if g == nil {
-			g = check.Report.Dropped[l.ID]
-		}
-		if g == nil || g.Type != "bean.genesis" || g.Recovery() == "" {
-			wc.Zero()
-			return nil, errors.New("input missing: " + l.ID)
-		}
-		wc.commitments = []string{g.Recovery()}
-		return wc, nil
+		wc.Zero()
+		return nil, errors.New("input missing: " + l.ID)
 	}
 	wc.commitments = make([]string, len(chain))
 	for i, node := range chain {
@@ -167,8 +177,12 @@ func (s *Store) LoadWordCheck() (*WordCheck, error) {
 }
 
 // Match reports whether words are the 24 paper recovery words for w. It
-// writes nothing and zeroes all derived secret material before returning.
+// writes nothing, fails closed on a nil or empty WordCheck, and zeroes all
+// derived secret material before returning.
 func (w *WordCheck) Match(words []string) error {
+	if w == nil || len(w.commitments) == 0 {
+		return ErrSeedMismatch
+	}
 	seed, err := WordsToSeed(words)
 	if err != nil {
 		return ErrSeedMismatch
@@ -190,6 +204,9 @@ func (w *WordCheck) Match(words []string) error {
 		}
 	}
 	for gen, want := range w.commitments {
+		if want == "" {
+			return ErrSeedMismatch
+		}
 		c := Commitment(RecoverySigner(seed, gen).Public())
 		if subtle.ConstantTimeCompare([]byte(c), []byte(want)) != 1 {
 			return ErrSeedMismatch
