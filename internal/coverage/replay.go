@@ -28,6 +28,9 @@ type Match struct {
 	Percentile float64  `json:"percentile"`
 	Below      float64  `json:"percent_below"`
 	Equal      float64  `json:"percent_equal"`
+	P25        float64  `json:"p25"`
+	P50        float64  `json:"p50"`
+	P75        float64  `json:"p75"`
 	Method     string   `json:"method"`
 	Evidence   Rule     `json:"evidence"`
 	Caveats    []string `json:"caveats"`
@@ -184,7 +187,7 @@ func (s *Sources) Replay(r *core.Record, cohort string) (Row, error) {
 			return row, fmt.Errorf("could not reproduce signed matching evidence for %s", mid)
 		}
 		row.Matches = append(row.Matches, Match{Pin: source.Pin, Measure: mid, Builder: p.BuilderName, Survey: p.Source, Source: p.Home,
-			Cohort: cohort, N: c.N, Percentile: res.Percentile, Below: res.Below, Equal: res.Equal, Method: pack.MethodID + "/" + c.MethodVersion(), Evidence: rules[i],
+			Cohort: cohort, N: c.N, Percentile: res.Percentile, Below: res.Below, Equal: res.Equal, P25: res.P25, P50: res.P50, P75: res.P75, Method: pack.MethodID + "/" + c.MethodVersion(), Evidence: rules[i],
 			Caveats: p.PlacementCaveats(mid, cohort, c.N, r.Author != r.Subject), FromPack: len(p.StatedCaveats(mid, cohort))})
 		row.Status = "placed"
 	}

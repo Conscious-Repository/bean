@@ -175,6 +175,19 @@ Compares with a reference pack: one file of public reference data, with a table 
 
 `bean-pack-nhanes -out <new file> <DEMO_J.xpt> <a test's .xpt>...` builds the NHANES pack from files that you downloaded. The same files give the same pack, byte for byte.
 
+### `coverage -sources <file> [-assets <folder>] [-cohort <id> [-report <sha256>] [-json] | -list]`
+
+Replays current lab readings against local, digest-pinned reference packs and assay guides. `-assets` defaults to the folder of `-sources`, with each file stored under its lowercase SHA-256 name.
+
+- With `-list`, bean verifies every selected pack and guide, prints their summaries and cohorts, and writes nothing. That needs no log.
+- With `-cohort <id>`, bean replays current lab readings against all selected packs and guides. Each match shows the value, percentile, median, 25th to 75th range, and caveats.
+- Add `-report <sha256>` to replay readings from one original lab report PDF only.
+- Add `-json` for machine-readable output. `caveats_from_pack` counts the caveats from the pack, `p25`, `p50` and `p75` give the cohort spread, and `percentile_means` says what a percentile is.
+- Each percentile names its caveats by number, and the list follows the rows. A caveat of a pack and the words of an assay guide each show as a quote, with the SHA-256 of the file.
+- The output holds your values and record ids. An assistant runs this command only when you ask.
+- A key of the selection or of a guide has exactly the letters of its name. A key in another case, or with a letter that folds to one of the name, is refused anywhere in the file.
+- The [reader trial](../examples/coverage/README.md) includes a source selection and five synthetic readings.
+
 ## Share
 
 ### `share -out <folder or file> [-seal | -for <address> [-address-words "<eight words>"]] [-files] [-note <text>] [-yes] <id>... | -type <type> [-since <time>] [-until <time>]`
@@ -458,13 +471,3 @@ Without `-blob` it keeps its older behaviour for those two: an unread time goes 
 | `local/hidden/`, `local/holds.json` | Deletion state of this copy. A lost `holds.json` starts each wait again. | No. |
 | `local/purged-refs.jsonl` | The import refs of purged records. Without it, a new import of the same data brings them back. | Back it up; do not sync it. |
 | `local/cache/` | Caches. Safe to delete. | No. |
-
-## Replay selected lab sources
-
-`bean coverage -sources FILE -assets DIR -cohort ID` checks current lab readings against local, digest-pinned sources.
-Add `-json` for per-reading evidence, or `-report SHA256` to select one original report.
-Each percentile names its caveats by number, and the list follows the rows. A caveat of a pack and the words of an assay guide each show as a quote, with the SHA-256 of the file.
-The output holds your values and record ids. An assistant runs this command only when you ask.
-With `-json`, `caveats_from_pack` counts the caveats, from the first, that the pack states. bean wrote the others. `percentile_means` says what a percentile is.
-A key of the selection or of a guide has exactly the letters of its name. A key in another case, or with a letter that folds to one of the name, is refused anywhere in the file.
-The [reader trial](../examples/coverage/README.md) includes a source selection and five synthetic readings.

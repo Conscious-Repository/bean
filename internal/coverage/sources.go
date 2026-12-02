@@ -6,11 +6,14 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/Conscious-Repository/bean/core"
@@ -138,7 +141,7 @@ func Load(path, assets string) (*Sources, error) {
 		return nil, fmt.Errorf("source selection requires packs and guides arrays")
 	}
 	seen := map[string]bool{}
-	load := func(pin Pin, max int64) ([]byte, error) {
+	load := func(kind string, pin Pin, max int64) ([]byte, error) {
 		if !pack.IsDigest(pin.SHA256) || seen[pin.SHA256] {
 			return nil, fmt.Errorf("invalid or duplicate source digest %q", pin.SHA256)
 		}
@@ -148,6 +151,9 @@ func Load(path, assets string) (*Sources, error) {
 		seen[pin.SHA256] = true
 		data, err := readLimited(filepath.Join(assets, pin.SHA256), max)
 		if err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				return nil, fmt.Errorf("missing %s %s in %s (%w): download and verify the file under its SHA-256 name first", kind, pin.SHA256, assets, err)
+			}
 			return nil, err
 		}
 		sum := sha256.Sum256(data)
@@ -157,7 +163,7 @@ func Load(path, assets string) (*Sources, error) {
 		return data, nil
 	}
 	for _, pin := range sel.Packs {
-		data, err := load(pin, pack.MaxBytes)
+		data, err := load("pack", pin, pack.MaxBytes)
 		if err != nil {
 			return nil, err
 		}
@@ -168,7 +174,7 @@ func Load(path, assets string) (*Sources, error) {
 		s.packs = append(s.packs, survey{pin, p})
 	}
 	for _, pin := range sel.Guides {
-		data, err := load(pin, 8<<20)
+		data, err := load("guide", pin, 8<<20)
 		if err != nil {
 			return nil, err
 		}
@@ -195,17 +201,66 @@ func Load(path, assets string) (*Sources, error) {
 	return s, nil
 }
 
+// PackSummary describes one verified pack in a loaded selection.
+type PackSummary struct {
+	SHA256   string
+	Title    string
+	Measures int
+	Cohorts  int
+}
+
+// GuideSummary describes one verified assay guide in a loaded selection.
+type GuideSummary struct {
+	SHA256    string
+	Publisher string
+	Entries   int
+}
+
+// Summaries returns verified metadata for the loaded packs and guides.
+func (s *Sources) Summaries() ([]PackSummary, []GuideSummary) {
+	packs := make([]PackSummary, len(s.packs))
+	for i, src := range s.packs {
+		packs[i] = PackSummary{
+			SHA256:   src.SHA256,
+			Title:    src.pack.Title,
+			Measures: len(src.pack.Measures),
+			Cohorts:  len(src.pack.Cohorts),
+		}
+	}
+	guides := make([]GuideSummary, len(s.guides))
+	for i, g := range s.guides {
+		guides[i] = GuideSummary{
+			SHA256:    g.SHA256,
+			Publisher: g.Publisher,
+			Entries:   len(g.Entries),
+		}
+	}
+	return packs, guides
+}
+
+// Cohorts returns the sorted union of cohort ids across all selected packs.
+func (s *Sources) Cohorts() []string {
+	set := map[string]bool{}
+	for _, src := range s.packs {
+		for id := range src.pack.Cohorts {
+			set[id] = true
+		}
+	}
+	return slices.Sorted(maps.Keys(set))
+}
+
 func (s *Sources) CheckCohort(name string) error {
 	if len(s.packs) == 0 {
 		return nil
 	}
+	avail := strings.Join(s.Cohorts(), ", ")
 	if name == "" {
-		return fmt.Errorf("choose a cohort with -cohort")
+		return fmt.Errorf("choose a cohort with -cohort (available: %s)", avail)
 	}
 	for _, source := range s.packs {
 		if _, ok := source.pack.Cohorts[name]; ok {
 			return nil
 		}
 	}
-	return fmt.Errorf("no selected pack defines cohort %q", name)
+	return fmt.Errorf("no selected pack defines cohort %q (available: %s)", name, avail)
 }

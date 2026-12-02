@@ -41,8 +41,10 @@ Read
   verify                        Check every file and signature.
 
 Compare
-  coverage -sources <file> -cohort <id> [-assets <folder>] [-report <sha256>] [-json]
-                                Replay current lab readings against chosen local files.
+  coverage -sources <file> [-assets <folder>] [-cohort <id> [-report <sha256>] [-json] | -list]
+                                Replay current lab readings against chosen local
+                                files. With -list, verify the selected files and
+                                show their cohorts (needs no log).
   compare -sex <s> -age <from>-<to> [-where <rule>]... [-unknown-files] [-save] <id>... | -type <type>
                                 Show where a reading lies among people like the
                                 ones you describe, in public survey data (NHANES).
@@ -145,7 +147,7 @@ var syntax = map[string]string{
 	"reply":         "reply -to <what you received> [-key <key file>] [-for <address> [-address-words \"<eight words>\"] [-yes]] -out <new file> <id> <note> [<id> <note>]...",
 	"accept":        "accept [-label <name>] [-signer \"<eight identity words>\"|<identity id>] [-reply <reply id>] [-words \"<eight words>\"] [-yes | -key <key file>] <reply>",
 	"unpair":        "unpair <name>",
-	"coverage":      "coverage -sources <file> -cohort <id> [-assets <folder>] [-report <sha256>] [-json]",
+	"coverage":      "coverage -sources <file> [-assets <folder>] [-cohort <id> [-report <sha256>] [-json] | -list]",
 	"compare":       "compare -sex male|female -age <from>-<to> [-where <DATASET>.<VARIABLE>=<value>|<from>-<to>]... [-unknown-files] [-save] <id>... | -type <type>\n       bean [-dir <folder>] compare -pack <file> [[-cohort <cohort> [-save]] [-accept-pack <sha256> | -unknown-pack] <id>... | -type <type>]",
 	"mcp":           "mcp [-write] [-blobs] [-label <name>]",
 	"agent":         "agent init [-label <name>] [-identity <id>] | agent pair <npub> [-label <name>]",

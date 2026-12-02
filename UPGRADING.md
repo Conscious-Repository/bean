@@ -57,6 +57,7 @@ No record changes, and `bean verify`, `bean ls` and `bean rotate` print the same
 - **`bean accept` takes `-signer` and `-reply`,** matching `check-bundle -signer -share`. They name the signer and reply id that you expect. On a mismatch, bean shows no note, takes nothing, and exits 1 with `reply REFUSED`. Without the two flags `accept` prints what it printed before. `bean reply` prints one more line telling the sender to share the whole reply id out of band.
 - **`bean compare -pack <file>` shows a pack's menu without a log.** Running it in an empty folder prints the pack's digest, measures and cohorts, and writes nothing. Comparing readings still requires an initialized log.
 - **`bean check-words` checks your 24 paper words without rotating.** It reads them on one line from a terminal only, with echo off, and checks your identity secret and chain commitments. With no terminal it refuses and checks nothing.
+- **`bean coverage` adds `-list`, shows reading values and cohort spreads, and improves errors.** `-list` verifies all pinned packs and guides and prints available cohorts without needing a log. Plain output now prints each reading's value and the cohort's median and 25th to 75th range (`p25`, `p50`, `p75` in `-json`). Missing asset and cohort errors name what is missing and list available cohorts. Empty flag values exit 2.
 
 ### 0.8.8 (2026-11-28)
 
