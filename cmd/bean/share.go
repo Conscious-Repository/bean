@@ -129,6 +129,11 @@ func cmdShare(s *core.Store, args []string) {
 	// sealed file.
 	given := map[string]bool{}
 	fs.Visit(func(f *flag.Flag) { given[f.Name] = true })
+	rejectEmpty(fs, map[string]string{
+		"type":  "-type names a record type, or a prefix ending in *",
+		"since": "-since takes a start time or date",
+		"until": "-until takes an end time or date",
+	})
 	if given["address-words"] && !given["for"] {
 		badArg(errors.New("-address-words goes with -for <address>"))
 	}
@@ -929,6 +934,9 @@ func cmdCheckBundle(args []string) {
 	fs.Visit(func(f *flag.Flag) { set[f.Name] = true })
 	if set["key"] && *keyFile == "" {
 		badArg(errors.New("-key names a key file"))
+	}
+	if set["unpack"] && *unpack == "" {
+		badArg(errors.New("-unpack names a new folder"))
 	}
 	if signer.n > 1 || shareID.n > 1 {
 		badArg(errors.New("-signer and -share are each given once: give the one that you expect"))

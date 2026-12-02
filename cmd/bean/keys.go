@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -47,21 +46,24 @@ func nostrKey(spec string, stdinFree bool) (core.NewKey, error) {
 }
 
 // readSecretLine prompts on standard error and reads one line from
-// standard input, with echo off when standard input is a terminal.
+// standard input, turning echo off via kernel ioctl (never stty from PATH)
+// when standard input is a terminal.
 func readSecretLine(prompt string) (string, error) {
-	fmt.Fprint(os.Stderr, prompt)
-	if fi, err := os.Stdin.Stat(); err == nil && fi.Mode()&os.ModeCharDevice != 0 {
-		off := exec.Command("stty", "-echo")
-		off.Stdin = os.Stdin
-		if off.Run() == nil {
-			defer func() {
-				on := exec.Command("stty", "echo")
-				on.Stdin = os.Stdin
-				_ = on.Run()
-				fmt.Fprintln(os.Stderr)
-			}()
+	if isTerminal(os.Stdin) {
+		restore, err := echoOff(os.Stdin)
+		if err != nil {
+			return "", errors.New("bean could not hide what you type on this terminal, so it did not read the secret. Run the command at another terminal")
 		}
+		if flushInput(os.Stdin.Fd()) != nil {
+			restore()
+			return "", errors.New("bean could not hide what you type on this terminal, so it did not read the secret. Run the command at another terminal")
+		}
+		defer func() {
+			restore()
+			fmt.Fprintln(os.Stderr)
+		}()
 	}
+	fmt.Fprint(os.Stderr, prompt)
 	line, err := bufio.NewReader(os.Stdin).ReadString('\n')
 	if err != nil && line == "" {
 		return "", err
@@ -149,6 +151,13 @@ func cmdRotate(s *core.Store, args []string, restore bool) {
 	if err := fs.Parse(args); err != nil || fs.NArg() != 0 || (*ident != "" || *export != "") && !restore {
 		usage()
 	}
+	rejectEmpty(fs, map[string]string{
+		"no-seal-file": "-no-seal-file names a file of record ids",
+		"nostr":        "-nostr takes new, or a file holding an nsec",
+		"identity":     "-identity names the identity id to restore",
+		"export":       "-export names an export folder",
+	})
+	rejectEmptySlice(noSeal, "-no-seal names a record id")
 	if *export != "" {
 		// An empty folder and an export: the records come first, so that the
 		// restore can find the identity and show what the old key signed.
@@ -188,12 +197,35 @@ func cmdRotate(s *core.Store, args []string, restore bool) {
 		fmt.Fprintln(os.Stderr, "bean: nothing to decide on")
 		return
 	}
-	if restore {
-		fmt.Fprintln(os.Stderr, "sync every copy of the log you still have into this folder first. Type the 24 words, then press Ctrl-D. Afterwards clear the terminal and its scrollback (Cmd-K in Terminal.app):")
+	var restoreEcho func()
+	if isTerminal(os.Stdin) && isTerminal(os.Stderr) {
+		var err error
+		restoreEcho, err = echoOff(os.Stdin)
+		if err != nil {
+			fail(errors.New("bean could not hide what you type on this terminal, so it did not ask for the 24 words. Run it at another terminal"))
+		}
+		if flushInput(os.Stdin.Fd()) != nil {
+			restoreEcho()
+			fail(errors.New("bean could not hide what you type on this terminal, so it did not ask for the 24 words. Run it at another terminal"))
+		}
+		if restore {
+			fmt.Fprintln(os.Stderr, "sync every copy of the log you still have into this folder first. Type the 24 words, then press Ctrl-D. Nothing shows as you type:")
+		} else {
+			fmt.Fprintln(os.Stderr, "sync all devices before you rotate. Type the 24 words, then press Ctrl-D. Nothing shows as you type:")
+		}
 	} else {
-		fmt.Fprintln(os.Stderr, "sync all devices before you rotate. Type the 24 words, then press Ctrl-D. Afterwards clear the terminal and its scrollback (Cmd-K in Terminal.app):")
+		if restore {
+			fmt.Fprintln(os.Stderr, "sync every copy of the log you still have into this folder first. Type the 24 words, then press Ctrl-D. Afterwards clear the terminal and its scrollback (Cmd-K in Terminal.app):")
+		} else {
+			fmt.Fprintln(os.Stderr, "sync all devices before you rotate. Type the 24 words, then press Ctrl-D. Afterwards clear the terminal and its scrollback (Cmd-K in Terminal.app):")
+		}
 	}
 	text, err := io.ReadAll(os.Stdin)
+	// Restore echo before any fail()/os.Exit call, since os.Exit skips defer.
+	if restoreEcho != nil {
+		restoreEcho()
+		fmt.Fprintln(os.Stderr)
+	}
 	if err != nil {
 		fail(err)
 	}
@@ -327,6 +359,11 @@ func cmdMigrate(s *core.Store, args []string) {
 	if err != nil || (*list && len(pos) != 0) || (!*list && len(pos) != 1) {
 		usage()
 	}
+	rejectEmpty(fs, map[string]string{
+		"nostr":     "-nostr takes new, or a file holding an nsec",
+		"also-file": "-also-file names a file of record ids",
+	})
+	rejectEmptySlice(also, "-also names a record id")
 	if *list {
 		recs, l, err := s.MigrateList()
 		if err != nil {
