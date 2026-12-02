@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -22,6 +23,12 @@ func cmdAgent(s *core.Store, args []string) {
 	if err != nil {
 		usage()
 	}
+	given := map[string]bool{}
+	fs.Visit(func(f *flag.Flag) { given[f.Name] = true })
+	rejectEmpty(fs, map[string]string{
+		"label":    "-label names the agent",
+		"identity": "-identity names the identity id",
+	})
 	switch args[0] {
 	case "init":
 		if len(pos) != 0 {
@@ -35,10 +42,15 @@ func cmdAgent(s *core.Store, args []string) {
 		fmt.Println("npub", core.Npub(pub))
 		if pairID != "" {
 			fmt.Println("paired", pairID)
-		} else {
+		} else if *label != "" {
 			fmt.Fprintf(os.Stderr, "Not paired: this copy has no personal key. On your own machine, run:\n  bean agent pair %s -label %q\n", core.Npub(pub), *label)
+		} else {
+			fmt.Fprintf(os.Stderr, "Not paired: this copy has no personal key. On your own machine, run:\n  bean agent pair %s\n", core.Npub(pub))
 		}
 	case "pair":
+		if given["identity"] {
+			badArg(errors.New("-identity goes with agent init, not agent pair"))
+		}
 		if len(pos) != 1 {
 			usage()
 		}

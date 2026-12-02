@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -95,6 +96,14 @@ func TestEmptyFlagsRejected(t *testing.T) {
 		"migrate -nostr":       {"migrate", "-nostr", "", filepath.Join(t.TempDir(), "m")},
 		"migrate -also":        {"migrate", "-also", "", filepath.Join(t.TempDir(), "m")},
 		"migrate -also-file":   {"migrate", "-also-file", "", filepath.Join(t.TempDir(), "m")},
+		"global -dir":          {"-dir", "", "ls"},
+		"purge -reason":        {"purge", "-reason", "", rec},
+		"agent init -label":    {"agent", "init", "-label", ""},
+		"agent init -identity": {"agent", "init", "-identity", ""},
+		"agent pair -label":    {"agent", "pair", "npub1x", "-label", ""},
+		"agent pair -identity": {"agent", "pair", "npub1x", "-identity", "sha256:00"},
+		"mcp -label no -write": {"mcp", "-label", "claude"},
+		"mcp -write -label":    {"mcp", "-write", "-label", ""},
 	} {
 		// Use an empty dir for init/restore so needsLog/already-init don't mask exit 2.
 		d := dir
@@ -104,6 +113,35 @@ func TestEmptyFlagsRejected(t *testing.T) {
 		_, errs, code := run(t, d, "", args...)
 		if code != 2 {
 			t.Errorf("%s (%v): exit %d, want 2\n%s", name, args, code, errs)
+		}
+	}
+
+	// bean purge accepts -reason after the record id (interspersed flags).
+	if out, errs, code := run(t, dir, "", "purge", rec, "-reason", "typo"); code != 0 || !strings.Contains(out, "purged, tombstone") {
+		t.Errorf("purge with trailing -reason: exit %d\n%s\n%s", code, out, errs)
+	}
+
+	// agent init on an agent-only copy without -label prints a valid command
+	// (no broken -label "").
+	replica := t.TempDir()
+	if _, errs, code := run(t, replica, "", "sync", dir); code != 0 {
+		t.Fatalf("sync replica: %s", errs)
+	}
+	if _, errs, code := run(t, replica, "", "agent", "init"); code != 0 || !strings.Contains(errs, "bean agent pair npub1") || strings.Contains(errs, `-label ""`) {
+		t.Errorf("agent init without label on replica: exit %d\n%s", code, errs)
+	}
+
+	// Even if a local vocabulary.md names person.sex, person.birth, reply, or
+	// comparison, MCP log_entry refuses to write them.
+	vocab := "| Type | Value | Useful details |\n|---|---|---|\n| `person.sex` | text | |\n| `person.birth` | text | |\n| `reply` | number | |\n| `comparison` | number | |\n"
+	if err := os.WriteFile(filepath.Join(dir, "vocabulary.md"), []byte(vocab), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, typ := range []string{"person.sex", "person.birth", "reply", "comparison"} {
+		req := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"log_entry","arguments":{"type":"` + typ + `","value":"x"}}}` + "\n"
+		out, errs, code := run(t, dir, req, "mcp", "-write", "-label", "assistant")
+		if code != 0 || !strings.Contains(out, `"isError":true`) || !strings.Contains(out, "an assistant cannot write them") {
+			t.Errorf("mcp log_entry %s with custom vocabulary: exit %d\n%s\n%s", typ, code, out, errs)
 		}
 	}
 }
