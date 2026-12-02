@@ -20,6 +20,7 @@ import (
 
 	"github.com/Conscious-Repository/bean/core"
 	"github.com/Conscious-Repository/bean/internal/bundle"
+	"github.com/Conscious-Repository/bean/internal/reply"
 )
 
 const writeInstructions = `
@@ -240,12 +241,14 @@ func importerOnly(typ string) bool {
 }
 
 // computedOnly reports the types that the MCP tool does not write: a
-// comparison, which bean compare computes from kept files, and the record
-// of a share, which is the person's word on what they disclosed. This
-// guards the tool, not the log: a program with the person's shell can
-// write any type with bean add.
+// comparison, which bean compare computes; a share or reply record, which
+// is the person's word on what they disclosed; and person.sex/person.birth,
+// which only the person states. This holds even when a local vocabulary.md
+// names one of them.
 func computedOnly(typ string) bool {
-	return strings.HasPrefix(typ, "comparison.") || typ == bundle.ShareType
+	return typ == "comparison" || strings.HasPrefix(typ, "comparison.") ||
+		typ == bundle.ShareType || typ == reply.Type ||
+		typ == "person.sex" || typ == "person.birth"
 }
 
 // mcpOpts are the tools the server offers: log_entry with write, read_blob
@@ -262,6 +265,14 @@ func cmdMCP(s *core.Store, args []string) {
 	if err := fs.Parse(args); err != nil || fs.NArg() != 0 {
 		usage()
 	}
+	given := map[string]bool{}
+	fs.Visit(func(f *flag.Flag) { given[f.Name] = true })
+	if given["label"] && !*write {
+		badArg(errors.New("-label goes with -write: without -write the server is read-only and uses no agent key"))
+	}
+	rejectEmpty(fs, map[string]string{
+		"label": "-label names the agent key",
+	})
 	if _, err := s.Identity(); err != nil {
 		fail(err)
 	}

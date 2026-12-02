@@ -221,6 +221,11 @@ func main() {
 	} else if err != nil {
 		usage()
 	}
+	// An explicit empty -dir (e.g. an unset shell variable) must never
+	// silently fall back to $BEAN_DIR and target the person's real log.
+	rejectEmpty(fs, map[string]string{
+		"dir": "-dir names a log folder",
+	})
 	if *dir == "" {
 		*dir = os.Getenv("BEAN_DIR")
 	}
@@ -404,10 +409,14 @@ func main() {
 		pf := flag.NewFlagSet("purge", flag.ContinueOnError)
 		pf.SetOutput(io.Discard)
 		reason := pf.String("reason", "", "reason")
-		if err := pf.Parse(rest); err != nil || pf.NArg() != 1 {
+		pos, err := parseInterspersed(pf, rest)
+		if err != nil || len(pos) != 1 {
 			usage()
 		}
-		res, err := s.PurgeAll(pf.Arg(0), *reason)
+		rejectEmpty(pf, map[string]string{
+			"reason": "-reason takes a reason for the deletion",
+		})
+		res, err := s.PurgeAll(pos[0], *reason)
 		if err != nil {
 			fail(err)
 		}
