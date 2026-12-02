@@ -101,9 +101,11 @@ func cmdCheckWords(s *core.Store, args []string) {
 	if len(args) != 0 {
 		usage()
 	}
-	if _, err := s.Identity(); err != nil {
+	wc, err := s.LoadWordCheck()
+	if err != nil {
 		fail(err)
 	}
+	defer wc.Zero()
 	line, err := askPassphrase(bufio.NewReader(os.Stdin), "Type your 24 recovery words on one line, separated by spaces, then Enter. Type them only at a terminal that no assistant reads, never in a chat:\n")
 	if err != nil {
 		switch err {
@@ -117,12 +119,17 @@ func cmdCheckWords(s *core.Store, args []string) {
 			fail(fmt.Errorf("words were not checked: the line is longer than %d bytes, and a terminal can cut such a line. Type the 24 words separated by single spaces", maxPassphrase))
 		}
 	}
-	id, err := s.CheckWords(core.ParseWords(line))
-	if err != nil {
+	if strings.TrimSpace(line) == "" {
+		fail(errors.New("words were not checked: no words were typed. Run bean check-words again"))
+	}
+	if err := wc.Match(core.ParseWords(line)); err != nil {
 		fail(err)
 	}
-	fmt.Printf("words ok: these 24 words match identity %s\n", id)
-	fmt.Printf("identity words %s\n", core.IDWords(id))
+	fmt.Printf("words ok: these 24 words match identity %s\n", wc.Identity)
+	fmt.Printf("identity words %s\n", core.IDWords(wc.Identity))
+	if wc.Frozen {
+		fmt.Fprintln(os.Stderr, "note: this identity is frozen (compromised): these 24 words can restore it for bean migrate, not rotate it")
+	}
 }
 
 // cmdRotate is bean rotate and bean restore. Nothing is sealed without the

@@ -71,51 +71,75 @@ func (s *Store) Rotate(words []string, c Seals, key NewKey) (RotateResult, error
 			seed[i] = 0
 		}
 	}()
-	if hex.EncodeToString(IdentitySecret(seed)) != hex.EncodeToString(l.Local.Secret) {
+	secret := IdentitySecret(seed)
+	defer func() {
+		for i := range secret {
+			secret[i] = 0
+		}
+	}()
+	if subtle.ConstantTimeCompare(secret, l.Local.Secret) != 1 {
 		return res, ErrSeedMismatch
 	}
 	return s.rotateFrom(l, l.Local.Identity, seed, c, key)
 }
 
-// CheckWords checks whether words are the 24 paper recovery words of this
-// log's identity without writing anything or changing any key. It checks
-// both local/identity-secret (when present) and the recovery commitment of
-// every node on the identity's chain, so a pass proves the words can rotate
-// or restore this log.
-func (s *Store) CheckWords(words []string) (string, error) {
-	l, err := s.Load()
+// WordCheck holds the expected identity secret (when present) and
+// per-generation recovery commitments loaded read-only from disk, so a
+// caller can verify that a log is checkable before asking for the 24 paper
+// words and then match candidate words purely in memory.
+type WordCheck struct {
+	Identity    string
+	Frozen      bool
+	secret      []byte
+	commitments []string
+}
+
+// Zero overwrites the cached identity secret in memory.
+func (w *WordCheck) Zero() {
+	if w == nil {
+		return
+	}
+	for i := range w.secret {
+		w.secret[i] = 0
+	}
+}
+
+// LoadWordCheck verifies the log read-only from disk (no lock, no cache
+// writes, no hides or restores) and returns the expected commitments for
+// this log's identity. It reads local/identity-secret independently of
+// local/signing-key so restored frozen logs are checked in full while
+// agent-only copies without local/identity-secret still check their chain.
+func (s *Store) LoadWordCheck() (*WordCheck, error) {
+	l, err := s.loadWith(true, true)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	if l.ID == "" {
-		return "", ErrNotInitialized
+		return nil, ErrNotInitialized
 	}
-	seed, err := WordsToSeed(words)
-	if err != nil {
-		return "", ErrSeedMismatch
-	}
-	defer func() {
-		for i := range seed {
-			seed[i] = 0
+	var secret []byte
+	if sb, err := os.ReadFile(s.path(fileSecret)); err == nil {
+		secret, err = hex.DecodeString(strings.TrimSpace(string(sb)))
+		if err != nil || len(secret) != 32 {
+			return nil, errors.New("bad field: local/identity-secret")
 		}
-	}()
-	if l.Local != nil {
-		secret := IdentitySecret(seed)
-		defer func() {
-			for i := range secret {
-				secret[i] = 0
-			}
-		}()
-		if subtle.ConstantTimeCompare(secret, l.Local.Secret) != 1 {
-			return "", ErrSeedMismatch
-		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return nil, err
 	}
 	check := l
 	if contains(l.Report.TooNew, l.ID) {
 		if len(l.Report.HeadHalt[l.ID]) == 0 {
-			return "", errors.New("too new: " + l.ID + ": update bean before you check the words")
+			for i := range secret {
+				secret[i] = 0
+			}
+			return nil, errors.New("too new: " + l.ID + ": update bean before you check the words")
 		}
 		check = l.past(l.ID)
+	}
+	wc := &WordCheck{
+		Identity: l.ID,
+		Frozen:   contains(l.Report.Compromised, l.ID),
+		secret:   secret,
 	}
 	chain := check.Report.Chains[l.ID]
 	if len(chain) == 0 {
@@ -123,22 +147,69 @@ func (s *Store) CheckWords(words []string) (string, error) {
 		if g == nil {
 			g = check.Report.Dropped[l.ID]
 		}
-		if g == nil {
-			return "", errors.New("input missing: " + l.ID)
+		if g == nil || g.Type != "bean.genesis" || g.Recovery() == "" {
+			wc.Zero()
+			return nil, errors.New("input missing: " + l.ID)
 		}
-		c0 := Commitment(RecoverySigner(seed, 0).Public())
-		if subtle.ConstantTimeCompare([]byte(c0), []byte(g.Recovery())) != 1 {
-			return "", ErrSeedMismatch
-		}
-		return l.ID, nil
+		wc.commitments = []string{g.Recovery()}
+		return wc, nil
 	}
-	for gen, node := range chain {
+	wc.commitments = make([]string, len(chain))
+	for i, node := range chain {
+		rec := node.Recovery()
+		if rec == "" {
+			wc.Zero()
+			return nil, errors.New("input missing: recovery commitment on " + node.ID)
+		}
+		wc.commitments[i] = rec
+	}
+	return wc, nil
+}
+
+// Match reports whether words are the 24 paper recovery words for w. It
+// writes nothing and zeroes all derived secret material before returning.
+func (w *WordCheck) Match(words []string) error {
+	seed, err := WordsToSeed(words)
+	if err != nil {
+		return ErrSeedMismatch
+	}
+	defer func() {
+		for i := range seed {
+			seed[i] = 0
+		}
+	}()
+	if len(w.secret) > 0 {
+		secret := IdentitySecret(seed)
+		defer func() {
+			for i := range secret {
+				secret[i] = 0
+			}
+		}()
+		if subtle.ConstantTimeCompare(secret, w.secret) != 1 {
+			return ErrSeedMismatch
+		}
+	}
+	for gen, want := range w.commitments {
 		c := Commitment(RecoverySigner(seed, gen).Public())
-		if subtle.ConstantTimeCompare([]byte(c), []byte(node.Recovery())) != 1 {
-			return "", ErrSeedMismatch
+		if subtle.ConstantTimeCompare([]byte(c), []byte(want)) != 1 {
+			return ErrSeedMismatch
 		}
 	}
-	return l.ID, nil
+	return nil
+}
+
+// CheckWords checks whether words are the 24 paper recovery words of this
+// log's identity without writing anything or changing any key.
+func (s *Store) CheckWords(words []string) (string, error) {
+	wc, err := s.LoadWordCheck()
+	if err != nil {
+		return "", err
+	}
+	defer wc.Zero()
+	if err := wc.Match(words); err != nil {
+		return "", err
+	}
+	return wc.Identity, nil
 }
 
 // rotateFrom writes the succession from the head of identity id and stores

@@ -341,4 +341,63 @@ func TestCheckWords(t *testing.T) {
 	if _, err := newStore(t).CheckWords(words); err != ErrNotInitialized {
 		t.Errorf("empty store: %v", err)
 	}
+	// Strictly read-only: succeeds on a read-only folder and writes no cache.
+	ro := newStore(t)
+	if err := os.CopyFS(ro.Dir, os.DirFS(s.Dir)); err != nil {
+		t.Fatal(err)
+	}
+	os.Remove(ro.path("local/obj-cache.json"))
+	if err := os.Chmod(ro.path("local"), 0o500); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(ro.Dir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		os.Chmod(ro.Dir, 0o700)
+		os.Chmod(ro.path("local"), 0o700)
+	}()
+	if got, err := ro.CheckWords(words); err != nil || got != id {
+		t.Errorf("read-only dir: id=%q err=%v", got, err)
+	}
+	if _, err := os.Stat(ro.path("local/obj-cache.json")); !os.IsNotExist(err) {
+		t.Errorf("CheckWords wrote obj-cache in read-only dir: %v", err)
+	}
+	// Restored frozen-style copy (local/identity + local/identity-secret, NO
+	// local/signing-key): LoadWordCheck still verifies local/identity-secret.
+	noKey := newStore(t)
+	if err := os.CopyFS(noKey.Dir, os.DirFS(s.Dir)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(noKey.path(fileSignKey)); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := noKey.CheckWords(words); err != nil || got != id {
+		t.Errorf("no signing-key copy right words: id=%q err=%v", got, err)
+	}
+	// Corrupting local/identity-secret causes LoadWordCheck to fail upfront.
+	if err := os.WriteFile(noKey.path(fileSecret), []byte("not-hex\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := noKey.LoadWordCheck(); err == nil || !strings.Contains(err.Error(), "bad field: local/identity-secret") {
+		t.Errorf("corrupt identity-secret: %v", err)
+	}
+	// Different 32-byte secret with intact chain still fails Match.
+	if err := os.WriteFile(noKey.path(fileSecret), []byte(strings.Repeat("00", 32)+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := noKey.CheckWords(words); err != ErrSeedMismatch {
+		t.Errorf("mismatched identity-secret without signing-key: %v", err)
+	}
+	// Missing genesis fails LoadWordCheck upfront (before prompting).
+	missing := newStore(t)
+	if err := os.CopyFS(missing.Dir, os.DirFS(s.Dir)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(missing.path("objects")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := missing.LoadWordCheck(); err == nil || !strings.Contains(err.Error(), "input missing") {
+		t.Errorf("missing genesis: %v", err)
+	}
 }
