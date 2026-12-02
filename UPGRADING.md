@@ -55,10 +55,22 @@ No record changes, and `bean verify`, `bean ls` and `bean rotate` print the same
 - **The usage line of `bean address` does not name `-plain`.** `bean help` and the documents do.
 - **`go.mod` names `golang.org/x/sys` as a direct need.** It was already needed, at the same version. bean calls it for one call to the Linux kernel.
 - **`bean accept` takes `-signer` and `-reply`,** matching `check-bundle -signer -share`. They name the signer and reply id that you expect. On a mismatch, bean shows no note, takes nothing, and exits 1 with `reply REFUSED`. Without the two flags `accept` prints what it printed before. `bean reply` prints one more line telling the sender to share the whole reply id out of band.
+- **`bean accept` parses `-words` and `-label` more strictly.** `-words` given twice exits 2, where the last one counted before. An empty `-words` or `-label` exits 2.
 - **`bean compare -pack <file>` shows a pack's menu without a log.** Running it in an empty folder prints the pack's digest, measures and cohorts, and writes nothing. Comparing readings still requires an initialized log.
 - **`bean check-words` checks your 24 paper words without rotating.** It reads them on one line from a terminal only, with echo off, and checks your identity secret and chain commitments. With no terminal it refuses and checks nothing.
 - **`bean coverage` adds `-list`, shows reading values and cohort spreads, and improves errors.** `-list` verifies all pinned packs and guides and prints available cohorts without needing a log. Plain output now prints each reading's value and the cohort's median and 25th to 75th range (`p25`, `p50`, `p75` in `-json`). Missing asset and cohort errors name what is missing and list available cohorts. Empty flag values exit 2.
-- **Interactive `bean rotate`, `bean restore` and `bean init -nostr -` hide typed secrets via kernel ioctl.** `bean` no longer calls `stty` from `PATH`, flushes typeahead, and restores echo on Ctrl-C. Empty filter or target flags (`-dir`, `-since`, `-until`, `-corrects`, `-about`, `-photo`, `-unpack`, `-label`, `-nostr`, `-reason`) now exit 2 instead of silently changing behavior. `bean purge` accepts `-reason` after the id, `bean mcp -label` requires `-write`, and `bean agent pair` refuses `-identity`. MCP `log_entry` also refuses `comparison`, `reply`, `person.sex` and `person.birth` even with a custom `vocabulary.md`.
+- **A row of `bean coverage` has a new shape.** It was `<id>  <test>  <type>  (<status>)`. It is now `<id>  [<test>]  <type>  <value>  (<status>)`, and the test is left out when there is none. Each match line has `(median <p50>, 25th-75th <p25>-<p75>)` before `, by the pack`. A script that reads these lines must change. `-json` only adds `p25`, `p50` and `p75`.
+- **`examples/coverage/stele.sources.json` no longer pins the 13- and 20-measure core packs** (`a646d6ec…` and `7460c20c…`). It keeps the 23-measure one. A selection of your own is not changed. A claim that names a dropped pack still names its digest: fetch that digest to replay it.
+- **Interactive `bean rotate`, `bean restore` and `bean init -nostr -` hide typed secrets via kernel ioctl.** `bean` no longer calls `stty` from `PATH`, flushes typeahead, and restores echo on Ctrl-C.
+- **`bean rotate` and `bean restore` refuse a terminal on standard input when standard error is not one.** In 0.8.8 they read the 24 words with the echo on, and the prompt went elsewhere. Now they read nothing, and exit 1. Words from a file or a pipe read as before.
+- **A flag given with an empty value exits 2,** as from a shell variable that is not set. Before, most such flags counted as not given. These are the flags:
+  - before the command: `-dir`. It no longer falls back to `$BEAN_DIR`.
+  - `add`: `-unit`, `-at`, `-about`, `-corrects`, `-photo`. `-note ""` is still taken.
+  - `ls`: `-type`, `-since`, `-until`, `-author`. `share`: `-type`, `-since`, `-until`.
+  - `init`: `-nostr`. `rotate` and `restore`: `-no-seal`, `-no-seal-file`, `-nostr`, `-identity`, `-export`. `migrate`: `-also`, `-also-file`, `-nostr`.
+  - `purge`: `-reason`. `agent`: `-label`, `-identity`. `mcp`: `-label`. `accept`: `-label`, `-words`.
+  - `compare`: `-pack`, `-cohort`. `coverage`: `-assets`, `-cohort`, `-report`. `check-bundle`: `-unpack`.
+- **Three commands take their flags in another way.** `bean purge` accepts `-reason` after the id, `bean mcp -label` requires `-write`, and `bean agent pair` refuses `-identity`. MCP `log_entry` also refuses `comparison`, `reply`, `person.sex` and `person.birth` even with a custom `vocabulary.md`. For `person.sex` and `person.birth` the refusal says that the person adds them with `bean add`.
 
 ### 0.8.8 (2026-11-28)
 

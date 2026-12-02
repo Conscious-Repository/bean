@@ -125,7 +125,7 @@ func cmdCheckWords(s *core.Store, args []string) {
 		fail(errors.New("words were not checked: no words were typed. Run bean check-words again"))
 	}
 	if err := wc.Match(core.ParseWords(line)); err != nil {
-		fail(err)
+		fail(fmt.Errorf("%w: these are not the 24 words of this identity, or a word is mistyped. Check each word against your paper, then run bean check-words again", err))
 	}
 	fmt.Printf("words ok: these 24 words match identity %s\n", wc.Identity)
 	fmt.Printf("identity words %s\n", core.IDWords(wc.Identity))
@@ -197,8 +197,13 @@ func cmdRotate(s *core.Store, args []string, restore bool) {
 		fmt.Fprintln(os.Stderr, "bean: nothing to decide on")
 		return
 	}
+	// Words typed at a terminal whose prompt goes elsewhere would show on
+	// the screen, with no word to hide them or to clear the scrollback.
+	if isTerminal(os.Stdin) && !isTerminal(os.Stderr) {
+		fail(fmt.Errorf("the 24 words were not read: standard input is a terminal, and standard error is not, so bean cannot ask on it with the echo off. Run bean %s again, and redirect neither", current))
+	}
 	var restoreEcho func()
-	if isTerminal(os.Stdin) && isTerminal(os.Stderr) {
+	if isTerminal(os.Stdin) {
 		var err error
 		restoreEcho, err = echoOff(os.Stdin)
 		if err != nil {

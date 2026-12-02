@@ -304,9 +304,9 @@ Runs a [Model Context Protocol](https://modelcontextprotocol.io) server on stdin
 | `stats` | Count, minimum, maximum, mean, median and spread of one type, by day, week or month if asked. Readings by different authors or in different units are in separate `groups`. |
 | `get_record` | One non-deleted, valid record, including superseded history, its status and replies. Blob IDs are metadata. |
 | `read_blob` | With `-blobs` only. Takes the blob id in full or as its first 6 or more hex digits. Only blobs of current records of yours or of a paired agent; superseded-only history and a stranger's record do not grant content access. Text is returned; for binary files only size. |
-| `log_entry` | With `-write` only. Adds a record signed by the agent key, of a type from the vocabulary only. The vocabulary is the built-in one plus `vocabulary.md` in the bean folder, if it exists (cmd/bean/vocabulary.md, "Your own types"). It can also comment on a record (`about`) or replace one of the agent's own records (`corrects`). It refuses `lab.*`, `apple-health.*` and `csv.file`: only an importer that keeps the source file writes those. It also refuses `reference.*`, `comparison.*` and `share`: only `bean import`, `bean compare` and `bean share` write those. |
+| `log_entry` | With `-write` only. Adds a record signed by the agent key, of a type from the vocabulary only. The vocabulary is the built-in one plus `vocabulary.md` in the bean folder, if it exists (cmd/bean/vocabulary.md, "Your own types"). It can also comment on a record (`about`) or replace one of the agent's own records (`corrects`). It refuses `lab.*`, `apple-health.*` and `csv.file`: only an importer that keeps the source file writes those. It also refuses `reference.*`, `comparison`, `comparison.*`, `share` and `reply`: only `bean import`, `bean compare`, `bean share` and `bean reply` write those. It refuses `person.sex` and `person.birth`: the person adds them with `bean add`. A type that `vocabulary.md` names is refused all the same. |
 
-With `-write`, the first start makes the agent key of this machine and, on your own machine, trusts it. `-label` names that agent (default: `agent@<computer name>`). Without `-label`, a key that already exists keeps its name. A label that differs from the key's pairing is refused with exit 1, as in `agent init`.
+With `-write`, the first start makes the agent key of this machine and, on your own machine, trusts it. `-label` goes with `-write` only, and names that agent (default: `agent@<computer name>`). Without `-label`, a key that already exists keeps its name. A label that differs from the key's pairing is refused with exit 1, as in `agent init`.
 
 ### `agent init [-label <name>] [-identity <id>]`
 
@@ -320,7 +320,7 @@ Makes the agent key of this machine. Prints the agent key and its npub.
 
 ### `agent pair <npub> [-label <name>]`
 
-Run on your own machine. Records that you trust this agent key to write about you. `bean ls` then shows its records with the label. It prints `paired <id>`, the id of the pairing record.
+Run on your own machine. Records that you trust this agent key to write about you. `-identity` goes with `agent init` only, and `agent pair` refuses it. `bean ls` then shows its records with the label. It prints `paired <id>`, the id of the pairing record.
 
 If the key is already paired, the same label or no `-label` prints that pairing. A different label is refused with exit 1 and changes nothing. bean does not rename an agent, because every record it wrote would then show the new name. A key you unpaired gets a new pairing.
 
@@ -360,11 +360,11 @@ Reads an export into a log of the same identity. Prints `added <r> records, <b> 
 
 Checks your 24 paper recovery words against this log's identity without writing anything or rotating your signing key. It reads the 24 words from the terminal only, on one line with the echo off. No flag, variable, file or pipe takes the words. With no terminal it refuses and checks nothing.
 
-It checks `local/identity-secret` when present and the recovery commitment of every link on your identity chain. It works on an agent-only copy too. On a match it prints `words ok` with your identity id and eight identity words, exit 0. Otherwise it prints `seed does not match`, exit 1.
+It checks `local/identity-secret` when present and the recovery commitment of every link on your identity chain. It works on an agent-only copy too. On a match it prints `words ok` with your identity id and eight identity words, exit 0. Otherwise it prints `seed does not match`, and asks you to check each word against your paper, exit 1.
 
 ### `rotate [-list] [-seal-all] [-no-seal <id>]... [-no-seal-file <file>] [-nostr new|<file>]`
 
-Changes your signing key. Reads the 24 words from stdin. Sync every copy first.
+Changes your signing key. Reads the 24 words from stdin. Sync every copy first. On a terminal it turns the echo off by a call to the kernel, and turns it back on at the end and on Ctrl-C. With standard input on a terminal and standard error not on one, it reads nothing, exit 1.
 
 The sync can bring in records from a thief, and a seal cannot be undone, so `rotate` keeps nothing until you decide. Without `-seal-all` it shows what the old key signed and stops, before it asks for the words. It shows every deletion, correction and pairing, and every claim that takes the place of another record (`REPLACES`). It shows every record that they name, and a summary of the claims. A deletion or correction that names `A RECORD NOT IN THIS FOLDER` needs care: if you keep it, that record counts when it arrives. `-list` shows every claim too.
 

@@ -190,8 +190,11 @@ func toolLogEntry(s *core.Store, a toolArgs) (any, error) {
 	if importerOnly(a.Type) {
 		return nil, fmt.Errorf("%s records come only from an importer that keeps the source file; an assistant cannot write them. Log the person's words as a note instead", a.Type)
 	}
+	if a.Type == "person.sex" || a.Type == "person.birth" {
+		return nil, fmt.Errorf("%s records are the person's own statement, which they add with bean add at their own terminal; an assistant cannot write them. Do not ask for the value", a.Type)
+	}
 	if computedOnly(a.Type) {
-		return nil, fmt.Errorf("%s records come only from bean compare and bean share, run by the person; an assistant cannot write them. Log what you have to say as a note instead", a.Type)
+		return nil, fmt.Errorf("%s records come only from bean compare, bean share and bean reply, run by the person; an assistant cannot write them. Log what you have to say as a note instead", a.Type)
 	}
 	var value string
 	switch v := a.Value.(type) {

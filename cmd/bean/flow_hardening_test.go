@@ -58,6 +58,20 @@ func TestInteractiveSecretPromptsHideEcho(t *testing.T) {
 	if strings.Contains(seen, words) || !strings.HasSuffix(seen, "echo on\n") {
 		t.Errorf("rotate right words echoed words or left echo off:\n%s", seen)
 	}
+
+	// Standard input is a terminal, and standard error is not: the words
+	// would show as typed, and the prompt would go where no one sees it.
+	// rotate and restore read nothing, and stop.
+	for _, cmd := range []string{"rotate", "restore"} {
+		errFile := filepath.Join(t.TempDir(), "stderr.txt")
+		t.Setenv("BEAN_TEST_STDERR", errFile)
+		seen, code = onTerminal(t, dir, [][2]string{{"Ctrl-D", "<RAW>" + words + "\n\x04"}}, cmd, "-seal-all")
+		t.Setenv("BEAN_TEST_STDERR", "")
+		said, _ := os.ReadFile(errFile)
+		if code != 1 || !strings.Contains(string(said), "the 24 words were not read: standard input is a terminal, and standard error is not") || strings.Contains(seen, "rotated to ") {
+			t.Errorf("%s with standard error redirected: exit %d\n%s\n%s", cmd, code, seen, said)
+		}
+	}
 }
 
 // TestEmptyFlagsRejected: explicitly passing an empty value to filter or
@@ -142,6 +156,11 @@ func TestEmptyFlagsRejected(t *testing.T) {
 		out, errs, code := run(t, dir, req, "mcp", "-write", "-label", "assistant")
 		if code != 0 || !strings.Contains(out, `"isError":true`) || !strings.Contains(out, "an assistant cannot write them") {
 			t.Errorf("mcp log_entry %s with custom vocabulary: exit %d\n%s\n%s", typ, code, out, errs)
+		}
+		// The person states sex and birth; no command computes them.
+		person := strings.HasPrefix(typ, "person.")
+		if strings.Contains(out, "the person's own statement") != person || strings.Contains(out, "come only from bean compare") == person {
+			t.Errorf("mcp log_entry %s gives the words of another type:\n%s", typ, out)
 		}
 	}
 }
