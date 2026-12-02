@@ -54,6 +54,9 @@ No record changes, and `bean verify`, `bean ls` and `bean rotate` print the same
 - **Two errors of use come earlier.** `check-bundle -unpack` into a folder that is there now stops before the check, with exit 1, and asks for no words. `reply -to` refuses an id that is no id, or an empty note, before it asks for anything.
 - **The usage line of `bean address` does not name `-plain`.** `bean help` and the documents do.
 - **`go.mod` names `golang.org/x/sys` as a direct need.** It was already needed, at the same version. bean calls it for one call to the Linux kernel.
+- **`bean accept` takes `-signer` and `-reply`,** matching `check-bundle -signer -share`. They name the signer and reply id that you expect. On a mismatch, bean shows no note, takes nothing, and exits 1 with `reply REFUSED`. Without the two flags `accept` prints what it printed before. `bean reply` prints one more line telling the sender to share the whole reply id out of band.
+- **`bean compare -pack <file>` shows a pack's menu without a log.** Running it in an empty folder prints the pack's digest, measures and cohorts, and writes nothing. Comparing readings still requires an initialized log.
+- **`bean check-words` checks your 24 paper words without rotating.** It reads them on one line from a terminal only, with echo off, and checks your identity secret and chain commitments. With no terminal it refuses and checks nothing.
 
 ### 0.8.8 (2026-11-28)
 

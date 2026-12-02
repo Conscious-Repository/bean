@@ -1102,38 +1102,51 @@ func (e expect) given() bool { return e.words != "" || e.identity != "" || e.sha
 func parseExpect(signer, share string, signerGiven, shareGiven bool) expect {
 	var e expect
 	if signerGiven {
-		// Spaces and a line end around a value come with a copy from a
-		// chat: they are cut.
-		signer = strings.TrimSpace(signer)
-		switch words := bundle.CleanAddressWords(signer); {
-		case !printable(signer):
-			badArg(errors.New("-signer holds a character that is not printable, such as a tab or a no-break space: type the eight identity words with plain spaces, or give the identity id in full"))
-		case strings.HasPrefix(strings.ToLower(signer), "sha256:"):
-			if !core.IsID(signer) {
-				badArg(errors.New("-signer takes the signer's identity id in full: sha256: and 64 hex digits in lower case, as bean whoami prints it. Or it takes their eight identity words"))
-			}
-			e.identity = signer
-		case len(strings.Fields(words)) != 8 || !all(strings.Fields(words), core.IsWord):
-			badArg(errors.New("-signer takes the signer's eight identity words, each a word of the list that bean whoami uses. Check the spelling of each word. Or it takes their identity id in full"))
-		default:
-			e.words = words
-		}
+		e.words, e.identity = parseSignerExpect(signer)
 	}
 	if shareGiven {
-		share = strings.TrimSpace(share)
-		switch {
-		case !printable(share):
-			badArg(errors.New("-share holds a character that is not printable, such as a tab or a no-break space: type or paste the whole id of the share record again"))
-		case core.IsID("sha256:" + share):
-			badArg(errors.New("-share takes the whole id of the share record with sha256: before its 64 hex digits, as bean share prints it after share record"))
-		case strings.HasPrefix(share, "sha256:") && len(share) < 71:
-			badArg(errors.New("-share takes the whole id of the share record, as bean share prints it after share record. The start of an id is not enough"))
-		case !core.IsID(share):
-			badArg(errors.New("-share takes the whole id of the share record: sha256: and 64 hex digits in lower case, as bean share prints it after share record"))
-		}
-		e.share = share
+		e.share = parseIDExpect("-share", "the share record", "bean share prints it after share record", share)
 	}
 	return e
+}
+
+// parseSignerExpect reads -signer: either eight identity words or a full
+// identity id. A bad value is an error of use and is never printed back.
+func parseSignerExpect(signer string) (words, identity string) {
+	// Spaces and a line end around a value come with a copy from a chat:
+	// they are cut.
+	signer = strings.TrimSpace(signer)
+	switch clean := bundle.CleanAddressWords(signer); {
+	case !printable(signer):
+		badArg(errors.New("-signer holds a character that is not printable, such as a tab or a no-break space: type the eight identity words with plain spaces, or give the identity id in full"))
+	case strings.HasPrefix(strings.ToLower(signer), "sha256:"):
+		if !core.IsID(signer) {
+			badArg(errors.New("-signer takes the signer's identity id in full: sha256: and 64 hex digits in lower case, as bean whoami prints it. Or it takes their eight identity words"))
+		}
+		return "", signer
+	case len(strings.Fields(clean)) != 8 || !all(strings.Fields(clean), core.IsWord):
+		badArg(errors.New("-signer takes the signer's eight identity words, each a word of the list that bean whoami uses. Check the spelling of each word. Or it takes their identity id in full"))
+	default:
+		return clean, ""
+	}
+	return "", ""
+}
+
+// parseIDExpect reads a flag that takes a whole record id (sha256: and 64
+// lower-case hex digits), such as -share or -reply.
+func parseIDExpect(flagName, what, printedBy, val string) string {
+	val = strings.TrimSpace(val)
+	switch {
+	case !printable(val):
+		badArg(fmt.Errorf("%s holds a character that is not printable, such as a tab or a no-break space: type or paste the whole id of %s again", flagName, what))
+	case core.IsID("sha256:" + val):
+		badArg(fmt.Errorf("%s takes the whole id of %s with sha256: before its 64 hex digits, as %s", flagName, what, printedBy))
+	case strings.HasPrefix(val, "sha256:") && len(val) < 71:
+		badArg(fmt.Errorf("%s takes the whole id of %s, as %s. The start of an id is not enough", flagName, what, printedBy))
+	case !core.IsID(val):
+		badArg(fmt.Errorf("%s takes the whole id of %s: sha256: and 64 hex digits in lower case, as %s", flagName, what, printedBy))
+	}
+	return val
 }
 
 // printable reports a value with no control character and no character

@@ -288,3 +288,57 @@ func (s *Store) mustLocal(t *testing.T) *Local {
 	}
 	return l
 }
+
+func TestCheckWords(t *testing.T) {
+	s, id, words := initWithWords(t)
+	keyBefore := s.mustLocal(t).Signer.Public()
+	got, err := s.CheckWords(words)
+	if err != nil || got != id {
+		t.Fatalf("CheckWords fresh log: id=%q err=%v", got, err)
+	}
+	// CheckWords writes nothing and does not rotate the key.
+	if s.mustLocal(t).Signer.Public() != keyBefore {
+		t.Fatal("CheckWords changed the signing key")
+	}
+	// Still matches after two rotations (generation 2).
+	if _, err := s.Rotate(words, Seals{All: true}, NewKey{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Rotate(words, Seals{All: true}, NewKey{}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.CheckWords(words); err != nil || got != id {
+		t.Fatalf("CheckWords after 2 rotations: id=%q err=%v", got, err)
+	}
+	// Mismatches: wrong word, wrong count, another identity's words.
+	bad := append([]string{}, words...)
+	bad[0] = "notaword"
+	if _, err := s.CheckWords(bad); err != ErrSeedMismatch {
+		t.Errorf("bad word: %v", err)
+	}
+	if _, err := s.CheckWords(words[:23]); err != ErrSeedMismatch {
+		t.Errorf("23 words: %v", err)
+	}
+	_, _, other := initWithWords(t)
+	if _, err := s.CheckWords(other); err != ErrSeedMismatch {
+		t.Errorf("other words: %v", err)
+	}
+	// Agent-only copy (no local/identity-secret): checks chain commitments.
+	agentCopy := newStore(t)
+	if _, err := agentCopy.Sync(s); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := agentCopy.AgentInit("", "bot"); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := agentCopy.CheckWords(words); err != nil || got != id {
+		t.Errorf("agent-only copy right words: id=%q err=%v", got, err)
+	}
+	if _, err := agentCopy.CheckWords(other); err != ErrSeedMismatch {
+		t.Errorf("agent-only copy wrong words: %v", err)
+	}
+	// Uninitialized store.
+	if _, err := newStore(t).CheckWords(words); err != ErrNotInitialized {
+		t.Errorf("empty store: %v", err)
+	}
+}

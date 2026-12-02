@@ -49,10 +49,11 @@ Compare
   compare -pack <file> [[-cohort <cohort> [-save]] [-accept-pack <sha256> | -unknown-pack] <id>... | -type <type>]
                                 The same with a reference pack: one file of
                                 public reference data. With only -pack, show
-                                what the pack holds. With readings and no
-                                -cohort, show each reading with the cohort of
-                                its own date, from your records person.sex
-                                and person.birth, for a pack on record.
+                                what the pack holds (needs no log). With
+                                readings and no -cohort, show each reading
+                                with the cohort of its own date, from your
+                                records person.sex and person.birth, for a
+                                pack on record.
 
 Share
   share -out <folder or file> [-seal | -for <address> [-address-words "<eight words>"]] [-files] [-note <text>] [-yes] <id>... | -type <type> [-since <time>] [-until <time>]
@@ -81,9 +82,11 @@ Share
                                 with you, and seal them for that person:
                                 with six words, or with -for to an address
                                 that the person gave you.
-  accept [-label <name>] [-words "<eight words>"] [-yes | -key <file>] <reply>
+  accept [-label <name>] [-signer "<eight words>"|<id>] [-reply <id>] [-words "<eight words>"] [-yes | -key <file>] <reply>
                                 Check a reply to a share of yours, see who
                                 signed it, and take its notes into your log.
+                                -signer and -reply refuse one that is not from
+                                the signer or not the reply that you expect.
                                 -key opens a reply that is sealed to your
                                 address, and asks on a terminal.
   unpair <name>                 Take your word back from the keys that you
@@ -102,6 +105,8 @@ Copies and keys
   sync <folder>                 Copy the records and files that another copy has.
   export <folder>               Write a plaintext copy of the log.
   import-export <folder>        Read an export into a log of the same identity.
+  check-words                   Verify your 24 recovery words against this log
+                                without rotating. Reads from the terminal only.
   rotate [-seal-all] [-no-seal <id>]... [-no-seal-file <file>] [-list] [-nostr new|<file>]
                                 Change your signing key. Reads the 24 words.
                                 Shows what the old key signed: you choose.
@@ -138,7 +143,7 @@ var syntax = map[string]string{
 	"address":       "address -out <new key file> | address -key <key file>",
 	"check-bundle":  "check-bundle [-key <key file>] [-signer \"<eight identity words>\"|<identity id>] [-share <share id>] [-unpack <new folder>] [-pack <file>]... [-accept-pack <sha256>]... <folder, zip file or sealed package>",
 	"reply":         "reply -to <what you received> [-key <key file>] [-for <address> [-address-words \"<eight words>\"] [-yes]] -out <new file> <id> <note> [<id> <note>]...",
-	"accept":        "accept [-label <name>] [-words \"<eight words>\"] [-yes | -key <key file>] <reply>",
+	"accept":        "accept [-label <name>] [-signer \"<eight identity words>\"|<identity id>] [-reply <reply id>] [-words \"<eight words>\"] [-yes | -key <key file>] <reply>",
 	"unpair":        "unpair <name>",
 	"coverage":      "coverage -sources <file> -cohort <id> [-assets <folder>] [-report <sha256>] [-json]",
 	"compare":       "compare -sex male|female -age <from>-<to> [-where <DATASET>.<VARIABLE>=<value>|<from>-<to>]... [-unknown-files] [-save] <id>... | -type <type>\n       bean [-dir <folder>] compare -pack <file> [[-cohort <cohort> [-save]] [-accept-pack <sha256> | -unknown-pack] <id>... | -type <type>]",
@@ -147,6 +152,7 @@ var syntax = map[string]string{
 	"sync":          "sync <source folder>",
 	"export":        "export <empty folder>",
 	"import-export": "import-export <export folder>",
+	"check-words":   "check-words",
 	"rotate":        "rotate [-list] [-seal-all] [-no-seal <id>]... [-no-seal-file <file>] [-nostr new|<nsec file>] < words.txt",
 	"restore":       "restore [-list] [-seal-all] [-no-seal <id>]... [-no-seal-file <file>] [-nostr new|<nsec file>] [-identity <id>] [-export <folder>] < words.txt",
 	"migrate":       "migrate [-also <id>]... [-also-file <file>] [-nostr new|<nsec file>] <empty folder> | migrate -list",
@@ -429,6 +435,8 @@ func main() {
 			fail(err)
 		}
 		fmt.Printf("erased %d records, %d blobs\n", r, b)
+	case "check-words":
+		cmdCheckWords(s, rest)
 	case "rotate":
 		cmdRotate(s, rest, false)
 	case "restore":
@@ -575,8 +583,8 @@ func reportChanged(changed []core.Changed, fix string) error {
 // a log; in an empty folder they say so instead of printing nothing.
 var needsLog = map[string]bool{
 	"whoami": true, "add": true, "append": true, "blob": true, "ls": true, "show": true,
-	"verify": true, "mcp": true, "import": true, "export": true, "rotate": true,
-	"purge": true, "gc": true, "migrate": true, "compare": true, "share": true,
+	"verify": true, "mcp": true, "import": true, "export": true, "check-words": true,
+	"rotate": true, "purge": true, "gc": true, "migrate": true, "share": true,
 	"reply": true, "accept": true, "unpair": true,
 }
 

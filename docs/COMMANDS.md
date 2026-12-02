@@ -157,7 +157,7 @@ A comparison says where a value lies in a sample. It does not say whether the va
 
 Compares with a reference pack: one file of public reference data, with a table for each measure and each cohort on its menu. [REFERENCE.md](REFERENCE.md) has the format, the method and how a pack is built.
 
-- With only `-pack`, it shows what the pack holds: its SHA-256, its source and the files it was built from. Then come the types and units it takes, and its cohorts. It says whether this is the pack that bean has on record. For any other pack, its last line names `-accept-pack`.
+- With only `-pack`, it shows what the pack holds: its SHA-256, its source and the files it was built from. That needs no log. Then come the types and units it takes, and its cohorts. It says whether this is the pack that bean has on record. For any other pack, its last line names `-accept-pack`.
 - `-cohort` names one cohort of the pack's menu, such as `male-30-39`. The output and `-save` are as above. A saved claim names the pack by its SHA-256.
 - With readings and no `-cohort`, each row gets the cohort of the age on the reading's own date. bean takes it from two records, `person.sex` and `person.birth`, which you state with `bean add`. Both are optional. A COHORT column shows each row's cohort. [REFERENCE.md](REFERENCE.md#the-cohort-from-two-records) has the rules, and says who can read the two records.
 - That way shows, and saves no comparison: `-save` needs `-cohort`. As with `-cohort`, bean first deletes the saved comparisons of a reading that is gone. It works only with a pack on record. `-accept-pack` and `-unknown-pack` do not change that. With `-cohort`, bean reads neither record.
@@ -257,13 +257,16 @@ Signs notes about records that someone shared with you, and seals them for that 
 - With `-for` it prints no six words. It makes the file new and empty, then adds the `reply` record, which says `"seal": "recipient"`, then writes the bytes.
 - `-key` with a protected key file asks for its passphrase. `-yes` never gives or skips it: with no terminal, bean opens nothing.
 
-### `accept [-label <name>] [-words "<eight words>"] [-yes | -key <file>] <reply>`
+### `accept [-label <name>] [-signer "<eight words>"|<id>] [-reply <id>] [-words "<eight words>"] [-yes | -key <file>] <reply>`
 
 Checks a reply to a share of yours and takes its notes into your log. It asks for the six words. A reply that is sealed to your address opens with `-key <file>`, your key file. A protected key file asks for its passphrase. Then bean first says that anyone who has your address can seal to it. Without `-key`, bean says that the file is sealed to a key. Then it shows the share, the eight identity words of whoever signed, and each note with the record that it is about. Then it asks.
 
 - `-label` is the name under which this person's notes show. The first reply of an identity needs it. An identity keeps its name, and a name belongs to one identity. A name has 1 to 64 characters: the letters a to z, digits, single spaces, and `. ' _ - @`. It does not start with the word `peer`. The label of an agent follows the same rule, and is not the name of a peer.
+- `-signer` takes the signer's eight identity words, or their identity id in full, as in `check-bundle`. Pass `-signer` or `-words`, not both.
+- `-reply` takes the whole id of the reply record, as `bean reply` prints it: `sha256:` and 64 hex digits. The start of an id is not enough.
+- When `-signer` or `-reply` does not match, bean shows who signed and which reply it is, then stops with `reply REFUSED`, exit 1. No note is shown, and nothing is taken.
 - `-words` are the identity words that the person read to you. When they are not the signer's, nothing is taken.
-- `-yes` skips the question, for scripts, and needs `-words`. Without a terminal and without `-yes` nothing is taken.
+- `-yes` skips the question, for scripts, and needs `-words` or `-signer`. Without a terminal and without `-yes` nothing is taken.
 - `-yes` does not go with `-key`: exit 2. A program that holds your key file could make the identity words from the reply itself. So `accept -key` asks on a terminal, and takes nothing without one.
 - It takes notes about records of that share and nothing else. A reply that holds anything more is refused whole. So is a reply for another person, or of a key that you unpaired.
 - It refuses a reply that shows its identity's chain of keys shorter than you have seen it, or with another history. That is how a retired key shows itself.
@@ -339,6 +342,12 @@ Reads an export into a log of the same identity. Prints `added <r> records, <b> 
 - It follows the rule of `sync`: a record that a valid deletion names is refused. So an older export does not bring back what you purged since. Nor does it bring back a file that a deleted record names. The exception is a file that a live record of yours or of a paired agent names too. A stranger's record does not count.
 - It does not read `invalid/`.
 - It needs a log of the same identity. In a folder with no log it fails and names `restore -export`: `bean init` would make a new identity, which cannot read the export.
+
+### `check-words`
+
+Checks your 24 paper recovery words against this log's identity without writing anything or rotating your signing key. It reads the 24 words from the terminal only, on one line with the echo off. No flag, variable, file or pipe takes the words. With no terminal it refuses and checks nothing.
+
+It checks `local/identity-secret` when present and the recovery commitment of every link on your identity chain. It works on an agent-only copy too. On a match it prints `words ok` with your identity id and eight identity words, exit 0. Otherwise it prints `seed does not match`, exit 1.
 
 ### `rotate [-list] [-seal-all] [-no-seal <id>]... [-no-seal-file <file>] [-nostr new|<file>]`
 

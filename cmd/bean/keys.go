@@ -93,6 +93,38 @@ func cmdWhoami(s *core.Store, args []string) {
 	}
 }
 
+// cmdCheckWords is bean check-words: it checks the 24 paper words against
+// this log's identity without rotating or writing anything. The words come
+// from the terminal only, with the echo off, never from a flag, variable,
+// file or pipe.
+func cmdCheckWords(s *core.Store, args []string) {
+	if len(args) != 0 {
+		usage()
+	}
+	if _, err := s.Identity(); err != nil {
+		fail(err)
+	}
+	line, err := askPassphrase(bufio.NewReader(os.Stdin), "Type your 24 recovery words on one line, separated by spaces, then Enter. Type them only at a terminal that no assistant reads, never in a chat:\n")
+	if err != nil {
+		switch err {
+		case errNoTerminal:
+			fail(errors.New("words were not checked: there is no terminal to ask on: bean reads the 24 words only when standard input and standard error are both a terminal. Run bean check-words yourself, at a terminal, and redirect neither"))
+		case errNoEcho:
+			fail(errors.New("words were not checked: bean could not hide what you type on this terminal, so it did not ask for the 24 words. Run it at another terminal"))
+		case errNoLine:
+			fail(errors.New("words were not checked: the line ended before Enter, so bean checked nothing. Run bean check-words again"))
+		default:
+			fail(fmt.Errorf("words were not checked: the line is longer than %d bytes, and a terminal can cut such a line. Type the 24 words separated by single spaces", maxPassphrase))
+		}
+	}
+	id, err := s.CheckWords(core.ParseWords(line))
+	if err != nil {
+		fail(err)
+	}
+	fmt.Printf("words ok: these 24 words match identity %s\n", id)
+	fmt.Printf("identity words %s\n", core.IDWords(id))
+}
+
 // cmdRotate is bean rotate and bean restore. Nothing is sealed without the
 // person's decision, because a seal cannot be undone: it shows what the old
 // key signed before it asks for the 24 words.
