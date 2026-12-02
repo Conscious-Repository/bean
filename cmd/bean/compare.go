@@ -109,10 +109,10 @@ func cmdCompare(s *core.Store, args []string) {
 	// Empty -pack or -cohort, as from an unset shell variable, must not
 	// silently change mode (e.g., to NHANES files or person.sex/person.birth).
 	if given["pack"] && *packPath == "" {
-		badArg(errors.New("-pack names a pack file"))
+		badArg(errors.New("-pack names a pack file" + emptyValue))
 	}
 	if given["cohort"] && *packCohort == "" {
-		badArg(errors.New("-cohort names a cohort of the pack's menu"))
+		badArg(errors.New("-cohort names a cohort of the pack's menu" + emptyValue))
 	}
 	// An empty -accept-pack, as from a variable that is not set, must not
 	// read as no flag.

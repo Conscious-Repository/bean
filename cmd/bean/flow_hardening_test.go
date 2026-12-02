@@ -85,6 +85,13 @@ func TestInteractiveSecretPromptsHideEcho(t *testing.T) {
 	if left, _ := os.ReadDir(fresh); len(left) != 0 {
 		t.Errorf("restore -export wrote into the new folder before it refused: %v", left)
 	}
+	// -list writes nothing and reads no words, so it still works there.
+	t.Setenv("BEAN_TEST_STDERR", filepath.Join(t.TempDir(), "stderr.txt"))
+	seen, code = onTerminal(t, dir, nil, "rotate", "-list")
+	t.Setenv("BEAN_TEST_STDERR", "")
+	if code != 0 || strings.Contains(seen, "nothing was done") {
+		t.Errorf("rotate -list with standard error redirected: exit %d\n%s", code, seen)
+	}
 	// init -nostr - reads the nsec the same way, and makes no log.
 	errFile := filepath.Join(t.TempDir(), "stderr.txt")
 	t.Setenv("BEAN_TEST_STDERR", errFile)
@@ -141,6 +148,12 @@ func TestEmptyFlagsRejected(t *testing.T) {
 		"agent pair -identity": {"agent", "pair", "npub1x", "-identity", "sha256:00"},
 		"mcp -label no -write": {"mcp", "-label", "claude"},
 		"mcp -write -label":    {"mcp", "-write", "-label", ""},
+		"accept -words":        {"accept", "-words", "", outPkg},
+		"compare -pack":        {"compare", "-pack", "", "-type", "weight"},
+		"compare -cohort":      {"compare", "-pack", outPkg, "-cohort", "", "-type", "weight"},
+		"coverage -assets":     {"coverage", "-sources", outPkg, "-assets", "", "-cohort", "x"},
+		"coverage -cohort":     {"coverage", "-sources", outPkg, "-cohort", ""},
+		"coverage -report":     {"coverage", "-sources", outPkg, "-cohort", "x", "-report", ""},
 	} {
 		// Use an empty dir for init/restore so needsLog/already-init don't mask exit 2.
 		d := dir
@@ -150,6 +163,11 @@ func TestEmptyFlagsRejected(t *testing.T) {
 		_, errs, code := run(t, d, "", args...)
 		if code != 2 {
 			t.Errorf("%s (%v): exit %d, want 2\n%s", name, args, code, errs)
+		}
+		// Each refusal of an empty value says so. The two others refuse a
+		// flag that does not go with the command.
+		if name != "mcp -label no -write" && name != "agent pair -identity" && !strings.Contains(errs, "It was given empty, as from a shell variable that is not set") {
+			t.Errorf("%s (%v): the refusal does not say that the value was empty\n%s", name, args, errs)
 		}
 	}
 

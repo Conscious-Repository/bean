@@ -8,7 +8,8 @@ Every command and flag of `bean` and the importers. For a first run, follow [ONB
 bean [-dir <folder>] <command> [arguments]
 ```
 
-- `-dir` is the log folder. If you do not give it, `bean` uses `$BEAN_DIR`, then the current folder.
+- `-dir` is the log folder. If you do not give it, `bean` uses `$BEAN_DIR`, then the current folder. An empty `-dir` is an error of use, and `$BEAN_DIR` does not count then.
+- Most flags that take a value refuse an empty one, as from a shell variable that is not set: exit 2. `-note` takes an empty value. [UPGRADING.md](../UPGRADING.md) lists the flags.
 - Flags can come before or after the arguments of `add`, `ls`, `compare`, `share`, `agent` and `migrate`. `import` takes `-yes` and `-corrections` anywhere. For other commands, put flags first.
 - An **id** is `sha256:` and 64 hex digits. Commands that take an id also take its first 6 or more hex digits, if no other record starts with them.
 - A **time** is RFC 3339 (`2026-10-28T13:00:00-05:00`), `YYYY-MM-DD HH:MM`, or `YYYY-MM-DD`. The last two use your local time zone.
@@ -37,7 +38,7 @@ Creates your identity and an empty log in the folder. It refuses inside a git wo
 - No flag: the signing key is a new random Ed25519 key.
 - `-nostr new`: the signing key is a new Nostr (secp256k1) key, so the log has its own npub.
 - `-nostr <file>`: use the Nostr secret key in the file (`nsec1...` or 64 hex digits).
-- `-nostr -`: type or paste the secret key. The terminal does not show it.
+- `-nostr -`: type or paste the secret key. The terminal does not show it. With standard input on a terminal and standard error not on one, `init` makes no log, exit 1.
 
 Write the 24 words on paper. `bean` shows them only once. They are the only way to recover your identity on a new machine. Do not type them into a crypto wallet, a chat or an AI. Run `init` yourself, not through an assistant: an assistant that runs commands sees their output.
 

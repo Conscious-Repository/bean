@@ -63,11 +63,11 @@ No record changes, and `bean verify`, `bean ls` and `bean rotate` print the same
 - **`examples/coverage/stele.sources.json` no longer pins the 13- and 20-measure core packs** (`a646d6ec…` and `7460c20c…`). It keeps the 23-measure one. A selection of your own is not changed. A claim that names a dropped pack still names its digest: fetch that digest to replay it.
 - **Interactive `bean rotate`, `bean restore` and `bean init -nostr -` hide typed secrets via kernel ioctl.** `bean` no longer calls `stty` from `PATH`, flushes typeahead, and restores echo on Ctrl-C.
 - **`bean rotate` and `bean restore` refuse a terminal on standard input when standard error is not one.** In 0.8.8 they read the 24 words with the echo on, and the prompt went elsewhere. Now they do nothing, and exit 1. `-list` works as before. Words from a file or a pipe read as before. `bean init -nostr -` refuses in the same case, and makes no log.
-- **A flag given with an empty value exits 2,** as from a shell variable that is not set. Before, some of them counted as not given, and others failed with exit 1. The refusal says that the value was empty. These are the flags:
+- **A flag given with an empty value exits 2,** as from a shell variable that is not set. Before, most of them counted as not given, and some failed later. `compare -pack ""` was already an error of use. The refusal says that the value was empty. These are the flags:
   - before the command: `-dir`. It no longer falls back to `$BEAN_DIR`.
   - `add`: `-unit`, `-at`, `-about`, `-corrects`, `-photo`. `-note ""` is still taken.
   - `ls`: `-type`, `-since`, `-until`, `-author`. `share`: `-type`, `-since`, `-until`.
-  - `init`: `-nostr`. `rotate` and `restore`: `-no-seal`, `-no-seal-file`, `-nostr`. `restore`: `-identity`, `-export`. `migrate`: `-also`, `-also-file`, `-nostr`.
+  - `init`: `-nostr`. `rotate` and `restore`: `-no-seal`, `-no-seal-file`, `-nostr`, `-identity`, `-export`. `rotate` refuses the last two with any value. `migrate`: `-also`, `-also-file`, `-nostr`.
   - `purge`: `-reason`. `agent`: `-label`, `-identity`. `mcp`: `-label`. `accept`: `-label`, `-words`.
   - `compare`: `-pack`, `-cohort`. `coverage`: `-assets`, `-cohort`, `-report`. `check-bundle`: `-unpack`.
 - **Three commands take their flags in another way.** `bean purge` accepts `-reason` after the id, `bean mcp -label` requires `-write`, and `bean agent pair` refuses `-identity`. MCP `log_entry` also refuses `comparison`, `reply`, `person.sex` and `person.birth` even with a custom `vocabulary.md`. For `person.sex` and `person.birth` the refusal says that the person adds them with `bean add`.
