@@ -129,6 +129,28 @@ func TestAcceptExpect(t *testing.T) {
 	if code != 0 || !strings.Contains(seen, wordsMatch) || !strings.Contains(seen, replyMatch) || !strings.Contains(seen, `took 1 notes of "Ana"`) || strings.Contains(seen, pass) {
 		t.Errorf("accept -key -signer -reply on terminal: exit %d\n%s", code, seen)
 	}
+
+	// A damaged reply (tampered record inside a valid seal) fails its check
+	// and reports that -signer/-reply were not compared.
+	tamperedFiles := unpacked(t, rep, rwords)
+	for name, b := range tamperedFiles {
+		tamperedFiles[name] = append(b, ' ')
+		break
+	}
+	tamperedZip, err := bundle.PackFiles(tamperedFiles)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tamperedSeal, _, err := bundle.SealTo("tampered.bean", tamperedZip, to)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tamperedPath := filepath.Join(t.TempDir(), "tampered.bean")
+	os.WriteFile(tamperedPath, tamperedSeal, 0o600)
+	seen, code = onTerminal(t, ben, [][2]string{{typeKey, pass}}, "accept", "-key", key, "-signer", anaWords, "-reply", rid, tamperedPath)
+	if code != 1 || !strings.Contains(seen, "-signer, -reply: nothing was compared, since the reply did not pass its check") || strings.Contains(seen, wordsMatch) {
+		t.Errorf("damaged reply with -signer -reply: exit %d\n%s", code, seen)
+	}
 }
 
 // TestAcceptExpectUsage: bad values of -signer and -reply are errors of
@@ -144,6 +166,8 @@ func TestAcceptExpectUsage(t *testing.T) {
 	for name, args := range map[string][]string{
 		"duplicate -signer":       {"-signer", anaWords, "-signer", anaWords},
 		"duplicate -reply":        {"-reply", rid, "-reply", rid},
+		"duplicate -words":        {"-words", anaWords, "-words", anaWords},
+		"empty -words":            {"-words", ""},
 		"both -signer and -words": {"-signer", anaWords, "-words", anaWords},
 		"short -signer words":     {"-signer", strings.Join(w[:7], " ")},
 		"bad -signer word":        {"-signer", strings.Join(append(w[:7], "notaword"), " ")},

@@ -369,10 +369,10 @@ func cmdAccept(s *core.Store, args []string) {
 	fs := flag.NewFlagSet("accept", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	label := fs.String("label", "", "the name under which this person's notes show in your log")
-	heard := fs.String("words", "", "the identity words that the person read to you")
+	var heard, signer, replyID onceFlag
+	fs.Var(&heard, "words", "the identity words that the person read to you")
 	yes := fs.Bool("yes", false, "do not ask: for scripts, with -words or -signer")
 	keyFile := fs.String("key", "", "when the reply is sealed to your address: your key file")
-	var signer, replyID onceFlag
 	fs.Var(&signer, "signer", "the signer that you expect: their eight identity words, or their identity id in full")
 	fs.Var(&replyID, "reply", "the reply that you expect: the whole id of its reply record")
 	pos, err := parseInterspersed(fs, args)
@@ -388,10 +388,16 @@ func cmdAccept(s *core.Store, args []string) {
 	if signer.n > 1 || replyID.n > 1 {
 		badArg(errors.New("-signer and -reply are each given once: give the one that you expect"))
 	}
+	if heard.n > 1 {
+		badArg(errors.New("-words is given once: give the eight identity words that the person read to you"))
+	}
 	if given["signer"] && given["words"] {
 		badArg(errors.New("pass -signer or -words, not both"))
 	}
-	want := parseReplyExpect(signer.v, replyID.v, given["signer"], given["reply"])
+	if given["words"] && strings.TrimSpace(heard.v) == "" {
+		badArg(errors.New("-words takes the eight identity words that the person read to you"))
+	}
+	want := parseExpectWith(replyExpectSpec, signer.v, replyID.v, given["signer"], given["reply"])
 	// A program that runs as the person and holds the key file opens such a
 	// reply with no word typed. It can make the eight identity words from
 	// the reply itself. So -yes and -words would take a peer's notes into
@@ -401,7 +407,7 @@ func cmdAccept(s *core.Store, args []string) {
 	}
 	// A script cannot compare words by eye, so it states the signer that
 	// the person expects.
-	if *yes && *heard == "" && want.words == "" && want.identity == "" {
+	if *yes && !given["words"] && want.words == "" && want.identity == "" {
 		badArg(errors.New("-yes takes notes without a question, so it needs -words or -signer: the eight identity words that the person read to you"))
 	}
 	// A reply is one sealed file, and a small one: its notes, and the
@@ -443,14 +449,9 @@ func cmdAccept(s *core.Store, args []string) {
 	var told []string
 	if want.given() {
 		var match bool
-		told, match = want.against(res)
+		told, match = want.againstWith(replyExpectSpec, res.Words, res.Identity, res.ReplyID)
 		if !match {
-			if in.Opened && in.Asks == bundle.AsksKey {
-				fmt.Println("The reply was sealed to your address. Anyone who has your address can seal to it, also an older reply of the signer. bean cannot tell who sealed it.")
-				if res.Seal != bundle.SealRecipient {
-					fmt.Println("The signer's record does NOT say that this reply was sealed to a key. Someone sealed it again, or another tool sealed it.")
-				}
-			}
+			printReplySealNotice(in, res)
 			fmt.Printf("reply %s\n", res.ReplyID)
 			fmt.Printf("signed by identity %s\n", res.Identity)
 			fmt.Printf("identity words: %s\n", res.Words)
@@ -476,18 +477,10 @@ func cmdAccept(s *core.Store, args []string) {
 		fail(fmt.Errorf("%w: nothing was taken", err))
 	}
 	share, name := a.share, a.name
-	if *heard != "" && strings.Join(strings.Fields(strings.ToLower(*heard)), " ") != res.Words {
+	if given["words"] && strings.Join(strings.Fields(strings.ToLower(heard.v)), " ") != res.Words {
 		fail(errors.New("the identity words of whoever signed this reply are not the words that you gave: nothing was taken"))
 	}
-	// A reply that a key opened shows only that someone knew the address:
-	// an address is public, and the format does not show who sealed.
-	if in.Opened && in.Asks == bundle.AsksKey {
-		fmt.Println("The reply was sealed to your address. Anyone who has your address can seal to it, also an older reply of the signer. bean cannot tell who sealed it.")
-		// It looks one way only, as the check of a share does.
-		if res.Seal != bundle.SealRecipient {
-			fmt.Println("The signer's record does NOT say that this reply was sealed to a key. Someone sealed it again, or another tool sealed it.")
-		}
-	}
+	printReplySealNotice(in, res)
 	fmt.Printf("A reply to your share %s, of %s.\n", share.ID[7:19], safe(bundle.When(share)))
 	if n, _ := share.Context["note"].(string); n != "" {
 		fmt.Printf("  Your note on that share: %q\n", safe(n))
@@ -575,55 +568,18 @@ func cmdAccept(s *core.Store, args []string) {
 	fmt.Printf("The notes show in bean ls as [peer %s], and bean show <id> lists the notes about a record. bean unpair %s takes the name back.\n", safe(name), safe(name))
 }
 
-// replyExpect is what the reader of a reply says that they expect, with
-// -signer and -reply. Each part is "" when not given.
-type replyExpect struct {
-	words, identity, reply string
-}
-
-func (e replyExpect) given() bool { return e.words != "" || e.identity != "" || e.reply != "" }
-
-func parseReplyExpect(signer, replyID string, signerGiven, replyGiven bool) replyExpect {
-	var e replyExpect
-	if signerGiven {
-		e.words, e.identity = parseSignerExpect(signer)
+// printReplySealNotice prints what a key-sealed reply does and does not
+// prove: anyone who has the address can seal to it, including an older
+// reply of the same signer.
+func printReplySealNotice(in bundle.Input, res reply.Result) {
+	if !in.Opened || in.Asks != bundle.AsksKey {
+		return
 	}
-	if replyGiven {
-		e.reply = parseIDExpect("-reply", "the reply record", "bean reply prints it after reply record", replyID)
+	fmt.Println("The reply was sealed to your address. Anyone who has your address can seal to it, also an older reply of the signer. bean cannot tell who sealed it.")
+	// It looks one way only, as the check of a share does.
+	if res.Seal != bundle.SealRecipient {
+		fmt.Println("The signer's record does NOT say that this reply was sealed to a key. Someone sealed it again, or another tool sealed it.")
 	}
-	return e
-}
-
-// against compares a reply that passed its check with what the person
-// expects. Eight words are 88 bits of the id, so the line says that the
-// words match, and not that the id does.
-func (e replyExpect) against(res reply.Result) ([]string, bool) {
-	var lines []string
-	ok := true
-	switch {
-	case e.words != "" && e.words == res.Words:
-		lines = append(lines, "-signer: the signer's identity words are the eight words that you gave.")
-	case e.words != "":
-		ok = false
-		lines = append(lines, "-signer: NOT the signer that you gave. The identity words above are not the words that you gave. If you mistyped a word, run the check again. If not, do not accept this reply. Ask the person whom you expect for their identity words again, by another way than the reply came.")
-	case e.identity != "" && e.identity == res.Identity:
-		lines = append(lines, "-signer: the signer's identity id is the id that you gave.")
-	case e.identity != "":
-		ok = false
-		lines = append(lines, "-signer: NOT the signer that you gave. The identity above is not the id that you gave. Do not accept this reply. Ask the person whom you expect for their identity words again, by another way than the reply came.")
-	}
-	switch {
-	case e.reply == "":
-	case e.reply == res.ReplyID:
-		lines = append(lines, "-reply: this is the reply whose whole id you gave.")
-	default:
-		ok = false
-		lines = append(lines, "-reply: NOT the reply that you gave. The reply id above is not the id that you gave, and it can be an older reply of the same signer. Check the id that you gave. If it is right, do not accept this reply. Ask the signer which reply they sent, by another way than the reply came.")
-	}
-	if ok {
-		lines = append(lines, "That is all that these lines show. They do not show that a note is true. What you gave is only as good as the way it came to you.")
-	}
-	return lines, ok
 }
 
 // accepted is what a reply is to a log, once the log's own rules pass.

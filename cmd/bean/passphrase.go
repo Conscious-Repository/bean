@@ -39,12 +39,13 @@ func askPassphrase(in *bufio.Reader, prompt string) (string, error) {
 		return "", errNoEcho
 	}
 	// What was typed before the echo went off was shown, and is no answer
-	// to this prompt: the terminal drops it. in holds none of it, since a
-	// terminal hands over one line for each read.
+	// to this prompt: the terminal drops it, and in drops any bytes buffered
+	// before this prompt too.
 	if flushInput(os.Stdin.Fd()) != nil {
 		restore()
 		return "", errNoEcho
 	}
+	in.Reset(os.Stdin)
 	fmt.Fprint(os.Stderr, prompt)
 	line, _ := in.ReadString('\n')
 	restore()

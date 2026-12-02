@@ -1086,26 +1086,57 @@ func checkPackage(path, keyFile string) (bundle.Result, bundle.Input) {
 	return bundle.Check(in), in
 }
 
-// expect is what the reader of a bundle says that they expect, with
-// -signer and -share (DECISIONS 358). Each part is "" when not given.
-// words are the signer's eight identity words, identity the signer's id
-// in full, and share the whole id of the share record.
+// expect is what the reader of a bundle or reply says that they expect,
+// with -signer and -share or -reply (DECISIONS 358). Each part is "" when
+// not given. words are the signer's eight identity words, identity the
+// signer's id in full, and id the whole id of the share or reply record.
 type expect struct {
-	words, identity, share string
+	words, identity, id string
 }
 
-func (e expect) given() bool { return e.words != "" || e.identity != "" || e.share != "" }
+// expectSpec holds the wording for one expectation target (a share bundle
+// or a reply), so check-bundle and accept share one parsing and comparison
+// path.
+type expectSpec struct {
+	idFlag    string
+	kind      string
+	record    string
+	printedBy string
+	thing     string
+	useAction string
+	claimNoun string
+}
 
-// parseExpect reads -signer and -share. A value that is not eight words of
-// the list, or not an id in full, is an error of use. The error does not
-// show the value: it may hold anything.
+var (
+	shareExpectSpec = expectSpec{
+		idFlag: "-share", kind: "share", record: "the share record",
+		printedBy: "bean share prints it after share record",
+		thing:     "package", useAction: "use this package", claimNoun: "a value",
+	}
+	replyExpectSpec = expectSpec{
+		idFlag: "-reply", kind: "reply", record: "the reply record",
+		printedBy: "bean reply prints it after reply record",
+		thing:     "reply", useAction: "accept this reply", claimNoun: "a note",
+	}
+)
+
+func (e expect) given() bool { return e.words != "" || e.identity != "" || e.id != "" }
+
+// parseExpect reads -signer and -share for check-bundle.
 func parseExpect(signer, share string, signerGiven, shareGiven bool) expect {
+	return parseExpectWith(shareExpectSpec, signer, share, signerGiven, shareGiven)
+}
+
+// parseExpectWith reads -signer and spec.idFlag. A value that is not eight
+// words of the list, or not an id in full, is an error of use. The error
+// does not show the value: it may hold anything.
+func parseExpectWith(spec expectSpec, signer, id string, signerGiven, idGiven bool) expect {
 	var e expect
 	if signerGiven {
 		e.words, e.identity = parseSignerExpect(signer)
 	}
-	if shareGiven {
-		e.share = parseIDExpect("-share", "the share record", "bean share prints it after share record", share)
+	if idGiven {
+		e.id = parseIDExpect(spec.idFlag, spec.record, spec.printedBy, id)
 	}
 	return e
 }
@@ -1170,34 +1201,40 @@ func all(words []string, ok func(string) bool) bool {
 }
 
 // against compares a bundle that passed its check with what the reader
-// expects. It gives a line for each part that the reader gave, and reports
-// whether each such part is so. Eight words are 88 bits of the id, so the
-// line says that the words match, and not that the id does.
+// expects.
 func (e expect) against(res bundle.Result) ([]string, bool) {
+	return e.againstWith(shareExpectSpec, res.Words, res.Identity, res.Share)
+}
+
+// againstWith compares a bundle or reply that passed its check with what
+// the reader expects. It gives a line for each part that the reader gave,
+// and reports whether each such part is so. Eight words are 88 bits of the
+// id, so the line says that the words match, and not that the id does.
+func (e expect) againstWith(spec expectSpec, gotWords, gotIdentity, gotID string) ([]string, bool) {
 	var lines []string
 	ok := true
 	switch {
-	case e.words != "" && e.words == res.Words:
+	case e.words != "" && e.words == gotWords:
 		lines = append(lines, "-signer: the signer's identity words are the eight words that you gave.")
 	case e.words != "":
 		ok = false
-		lines = append(lines, "-signer: NOT the signer that you gave. The identity words above are not the words that you gave. If you mistyped a word, run the check again. If not, do not use this package. Ask the person whom you expect for their identity words again, by another way than the package came.")
-	case e.identity != "" && e.identity == res.Identity:
+		lines = append(lines, fmt.Sprintf("-signer: NOT the signer that you gave. The identity words above are not the words that you gave. If you mistyped a word, run the check again. If not, do not %s. Ask the person whom you expect for their identity words again, by another way than the %s came.", spec.useAction, spec.thing))
+	case e.identity != "" && e.identity == gotIdentity:
 		lines = append(lines, "-signer: the signer's identity id is the id that you gave.")
 	case e.identity != "":
 		ok = false
-		lines = append(lines, "-signer: NOT the signer that you gave. The identity above is not the id that you gave. Do not use this package. Ask the person whom you expect for their identity words again, by another way than the package came.")
+		lines = append(lines, fmt.Sprintf("-signer: NOT the signer that you gave. The identity above is not the id that you gave. Do not %s. Ask the person whom you expect for their identity words again, by another way than the %s came.", spec.useAction, spec.thing))
 	}
 	switch {
-	case e.share == "":
-	case e.share == res.Share:
-		lines = append(lines, "-share: this is the share whose whole id you gave.")
+	case e.id == "":
+	case e.id == gotID:
+		lines = append(lines, fmt.Sprintf("%s: this is the %s whose whole id you gave.", spec.idFlag, spec.kind))
 	default:
 		ok = false
-		lines = append(lines, "-share: NOT the share that you gave. The share id above is not the id that you gave, and it can be an older share of the same signer. Check the id that you gave. If it is right, do not use this package. Ask the signer which share they sent, by another way than the package came.")
+		lines = append(lines, fmt.Sprintf("%s: NOT the %s that you gave. The %s id above is not the id that you gave, and it can be an older %s of the same signer. Check the id that you gave. If it is right, do not %s. Ask the signer which %s they sent, by another way than the %s came.", spec.idFlag, spec.kind, spec.kind, spec.kind, spec.useAction, spec.kind, spec.thing))
 	}
 	if ok {
-		lines = append(lines, "That is all that these lines show. They do not show that a value is true. What you gave is only as good as the way it came to you.")
+		lines = append(lines, fmt.Sprintf("That is all that these lines show. They do not show that %s is true. What you gave is only as good as the way it came to you.", spec.claimNoun))
 	}
 	return lines, ok
 }

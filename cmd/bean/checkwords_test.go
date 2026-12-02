@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -91,5 +93,35 @@ func TestCheckWords(t *testing.T) {
 	}
 	if seen, code := onTerminal(t, dir, [][2]string{{checkWordsPrompt, strings.Join(wrong, " ")}}, "check-words"); code != 1 || !strings.Contains(seen, "seed does not match") || strings.Contains(seen, "words ok") {
 		t.Errorf("check-words wrong word: exit %d\n%s", code, seen)
+	}
+
+	// Empty line (accidental Enter) reports no words were typed.
+	if seen, code := onTerminal(t, dir, [][2]string{{checkWordsPrompt, ""}}, "check-words"); code != 1 || !strings.Contains(seen, "no words were typed") {
+		t.Errorf("check-words empty line: exit %d\n%s", code, seen)
+	}
+
+	// Ctrl-D before Enter fails cleanly.
+	if seen, code := onTerminal(t, dir, [][2]string{{checkWordsPrompt, "<RAW>abandon\x04\x04"}}, "check-words"); code != 1 || !strings.Contains(seen, "the line ended before Enter") {
+		t.Errorf("check-words EOF without Enter: exit %d\n%s", code, seen)
+	}
+
+	// Typeahead before the prompt is flushed and ignored.
+	t.Setenv("BEAN_TEST_TYPEAHEAD", "typed too early\n")
+	seen, code = onTerminal(t, dir, [][2]string{{checkWordsPrompt, words}}, "check-words")
+	t.Setenv("BEAN_TEST_TYPEAHEAD", "")
+	if code != 0 || !strings.Contains(seen, "words ok:") {
+		t.Errorf("check-words with typeahead: exit %d\n%s", code, seen)
+	}
+
+	// Missing genesis fails BEFORE prompting for the 24 words.
+	broken := t.TempDir()
+	if out, errs, code := run(t, broken, "", "init"); code != 0 {
+		t.Fatalf("init broken: %d\n%s\n%s", code, out, errs)
+	}
+	if err := os.RemoveAll(filepath.Join(broken, "objects")); err != nil {
+		t.Fatal(err)
+	}
+	if seen, code := onTerminal(t, broken, nil, "check-words"); code != 1 || !strings.Contains(seen, "input missing") || strings.Contains(seen, checkWordsPrompt) {
+		t.Errorf("check-words missing genesis prompted or wrong error: exit %d\n%s", code, seen)
 	}
 }
