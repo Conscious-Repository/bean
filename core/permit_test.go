@@ -239,6 +239,12 @@ func TestFinishPermitShare(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(terms.Out, "c.bean")); err != nil {
 		t.Error("stop moved another file")
 	}
+	// A folder or a link of a package's name is no package: it stays.
+	os.Mkdir(filepath.Join(terms.Out, "h.bean"), 0o700)
+	os.Symlink(filepath.Join(terms.Out, "c.bean"), filepath.Join(terms.Out, "i.bean"))
+	if res, err := s.StopPermit(series, func(*Loaded) []string { return []string{"sha256:h", "sha256:i"} }); err != nil || res.Moved != 0 {
+		t.Errorf("a folder or a link was moved: %+v %v", res, err)
+	}
 	// A file of the same name in stopped does not stop the move.
 	os.MkdirAll(filepath.Join(terms.Out, "stopped"), 0o700)
 	os.WriteFile(filepath.Join(terms.Out, "stopped", "e.bean"), []byte("y"), 0o600)
@@ -273,7 +279,7 @@ func TestFinishPermitShare(t *testing.T) {
 }
 
 func TestIsTypePattern(t *testing.T) {
-	for p, want := range map[string]bool{"lab.*": true, "lab.ldl": true, "lab*": true, "*": false, "": false, "Lab.*": false, "lab.**": false, "lab..*": false, "*.x": false} {
+	for p, want := range map[string]bool{strings.Repeat("a", 128) + "*": false, strings.Repeat("a", 127) + "*": true, "lab.*": true, "lab.ldl": true, "lab*": true, "*": false, "": false, "Lab.*": false, "lab.**": false, "lab..*": false, "*.x": false} {
 		if IsTypePattern(p) != want {
 			t.Errorf("%q: %v", p, !want)
 		}

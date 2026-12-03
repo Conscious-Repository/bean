@@ -411,6 +411,8 @@ func permitMake(s *core.Store, args []string) {
 	switch found := findPermit(permits, *label); {
 	case len(found) > 1:
 		fail(fmt.Errorf("nothing was written: two permissions have the label %s. Stop them, or move one out of local/permits", *label))
+	case len(found) == 1 && found[0].Terms.Address != terms.Address && (found[0].Problem != "" || found[0].Unverified):
+		fail(fmt.Errorf("nothing was written: the file of your permission for %s, local/permits/%s, does not pass its tag, and names another address. Stop it with bean permit stop %s, and move it out of local/permits", found[0].Terms.Label, found[0].Series, found[0].Series))
 	case len(found) == 1 && found[0].Terms.Address != terms.Address:
 		fail(fmt.Errorf("nothing was written: %s is your label for another address. Choose another label for this one", found[0].Terms.Label))
 	case len(found) == 1:
@@ -532,7 +534,7 @@ var permitMeaning = []string{
 	"  A reader who opened a package holds a copy for good. A stop ends the next share, not the last one.",
 	"  Records that an agent you paired signed are covered too. The review names each agent.",
 	"  It holds while your key stays. After a change of key, make it again.",
-	"  A stop is a line in a file of this machine. An editor, or an older backup of the file, can take it back.",
+	"  A stop is a line in a file of this machine. An editor, or an older backup of the file, can take it back, and bring back terms that you replaced.",
 	"  It has no end date. It holds until you stop it.",
 	"  A terminal is no wall: a program that runs as you can answer here, and at each share. The rules for an assistant are words.",
 }
@@ -570,6 +572,7 @@ type permitView struct {
 	Label     string       `json:"label,omitempty"`
 	Series    string       `json:"series,omitempty"`
 	Problem   string       `json:"problem,omitempty"`
+	Warning   string       `json:"warning,omitempty"`
 	Address   string       `json:"address,omitempty"`
 	Types     []string     `json:"types,omitempty"`
 	Since     string       `json:"since,omitempty"`
@@ -670,21 +673,15 @@ func viewPermit(l *core.Loaded, deleted map[string]bool, p *core.Permit) permitV
 		return v
 	}
 	v.Label = p.Terms.Label
-	if v.State == "unreadable" {
-		return v
-	}
 	if p.Unverified {
 		v.Problem = "it is stopped, and its last terms do not pass their tag under your key of today, so they are not shown"
-		return v
 	}
-	t := p.Terms
-	v.Address, v.Types, v.Since, v.Out = t.Address, t.Types, t.Since, t.Out
-	pk := pickForPermit(l, deleted, t, p.Series)
+	// The packages are named for each permission whose file reads, also one
+	// that is not in force: a package that still waits must be seen.
 	ids := map[string]bool{}
-	for _, sh := range pk.shares {
+	for _, sh := range seriesShares(l, p.Series) {
 		state, path := fileState(p.Outs, sh.ID)
-		n := len(listedBy(sh))
-		v.Shares = append(v.Shares, shareView{ID: sh.ID, Made: observedText(sh), Records: n, File: state, Path: path})
+		v.Shares = append(v.Shares, shareView{ID: sh.ID, Made: observedText(sh), Records: len(listedBy(sh)), File: state, Path: path})
 		ids[strings.TrimPrefix(sh.ID, "sha256:")] = true
 	}
 	// A part whose name is no share of the series: a kill after bean made
@@ -702,14 +699,20 @@ func viewPermit(l *core.Loaded, deleted map[string]bool, p *core.Permit) permitV
 	}
 	if v.State != "in-force" {
 		// A package of a permission that is not in force must not wait:
-		// a kill, or a hand, can leave one after a stop.
+		// a kill, a hand, or a change of key can leave one.
 		for _, sh := range v.Shares {
-			if sh.File == "waiting" && v.Problem == "" {
-				v.Problem = "a package of this permission still waits in its folder, and it is not in force. Run bean permit stop again, and send nothing"
+			if sh.File == "waiting" && v.Warning == "" {
+				v.Warning = "a package of this permission still waits in its folder, and the permission is not in force. Send nothing, and run bean permit stop again"
 			}
 		}
 		return v
 	}
+	t := p.Terms
+	v.Address, v.Types, v.Since, v.Out = t.Address, t.Types, t.Since, t.Out
+	if err := permitFolder(t.Out); err != nil {
+		v.Warning = "its folder is not there, or is no folder: bean share -permit refuses until it is"
+	}
+	pk := pickForPermit(l, deleted, t, p.Series)
 	going := map[string]*core.Record{}
 	for _, r := range pk.waiting {
 		v.Waiting = append(v.Waiting, recordView{ID: r.ID, Type: r.Type, Signer: signerText(l, r)})
@@ -735,13 +738,15 @@ func printView(v permitView) {
 	if v.Problem != "" {
 		fmt.Println("why " + v.Problem)
 	}
-	if v.Address == "" {
-		return
+	if v.Warning != "" {
+		fmt.Println("warning " + v.Warning)
 	}
-	fmt.Println("address " + v.Address)
-	fmt.Println("types " + strings.Join(v.Types, " "))
-	fmt.Println("since " + v.Since)
-	fmt.Println("out " + safe(v.Out))
+	if v.Address != "" {
+		fmt.Println("address " + v.Address)
+		fmt.Println("types " + strings.Join(v.Types, " "))
+		fmt.Println("since " + v.Since)
+		fmt.Println("out " + safe(v.Out))
+	}
 	for _, sh := range v.Shares {
 		fmt.Printf("share %s made %s records %d file %s %s\n", sh.ID, sh.Made, sh.Records, sh.File, safe(sh.Path))
 	}
@@ -861,7 +866,12 @@ func permitStop(s *core.Store, args []string) {
 			for _, r := range seriesShares(l, p.Series) {
 				ids = append(ids, r.ID)
 			}
-			return append(ids, orphanPackages(l, p.Outs)...)
+			// A package with no share record moves only from the folders
+			// of a file that passes its tag: an edited line names no folder.
+			if p.Problem == "" && !p.Unverified {
+				ids = append(ids, orphanPackages(l, p.Outs)...)
+			}
+			return ids
 		})
 		if err != nil {
 			fail(err)
@@ -1022,6 +1032,9 @@ func cmdSharePermit(s *core.Store, label, again, note string, pos []string, give
 		if cs, _ := r.Context["series"].(string); r.Type != bundle.ShareType || r.Author != l.ID || cs != p.Series {
 			fail(fmt.Errorf("nothing was shared: -again takes a share of your permission for %s, and %s is not one", t.Label, r.ID[7:19]))
 		}
+		if state, path := fileState(p.Outs, r.ID); state == "waiting" || state == "sent" {
+			fail(fmt.Errorf("nothing was shared: the package of %s is there, %s: send that file again, and make no new one", r.ID[7:19], path))
+		}
 		for _, id := range listedBy(r) {
 			rec := l.Report.Records[id]
 			switch {
@@ -1111,7 +1124,7 @@ func cmdSharePermit(s *core.Store, label, again, note string, pos []string, give
 	}
 	c := shareChoice{deleted: deleted, chosen: going, broughtBy: map[string]string{}, leftOut: leftOut, shared: shared, distinct: map[string]bool{}, proof: proof, pairings: pairings, marks: marks,
 		keyLines: permitKeyLines(p.Made),
-		hint:     "To leave a record out, answer n. Nothing is remembered: what you leave out waits for the next run. To change what the permission covers, make it again, or stop it."}
+		hint:     "To leave a record out, answer n: nothing goes, and it all waits for the next run. To keep a record from waiting: make the permission again with narrower types or a later start, delete the record, or unpair the agent that signed it. Or stop the permission."}
 	before := map[string]bool{}
 	for _, sh := range pk.shares {
 		before[sh.ID] = true
@@ -1235,6 +1248,7 @@ func cmdSharePermit(s *core.Store, label, again, note string, pos []string, give
 	}
 	fmt.Println("The package waits in the folder of the permission. Its name is the id of its share record: your delivery tool sends it.")
 	fmt.Println("\nYour identity words, which are not a secret:\n  " + core.IDWords(l.ID))
+	fmt.Println("Your identity id in full, which -signer also takes, and which no other identity shares:\n  " + l.ID)
 	fmt.Println("The reader checks the package with bean check-bundle -key <their key file> -signer \"<your identity words>\" <the file>, with no share id.")
 	fmt.Println("To pin one share, send the reader its whole id by another way: then -share <id> refuses any other.")
 	fmt.Println("That check shows that your identity signed, and not which share it is. It passes any share that you ever signed: an older one, and one for another reader. It also passes one that someone who holds a key that you retired makes today, with values that you never wrote.")

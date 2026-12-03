@@ -266,9 +266,6 @@ func parsePermit(p *Permit, data []byte, key string) {
 	}
 	p.Last = lines[len(lines)-1]
 	p.Stopped = strings.HasPrefix(p.Last, "stop\t")
-	if p.Stopped && key == "" {
-		return // a stop needs no key: StopPermit reads with none
-	}
 	// The last terms are checked under a stop too: terms that do not pass
 	// their tag are never shown as the person's. The stop still counts: it
 	// is the person's word, also after a change of key.
@@ -308,7 +305,7 @@ func parseTerms(js string) (*PermitTerms, error) {
 		}
 		t.Types = append(t.Types, p)
 	}
-	if _, ok := ParseTime(t.Since); !ok || len(t.Types) == 0 || CheckLabel(t.Label) != nil || !addressPattern.MatchString(t.Address) || !filepath.IsAbs(t.Out) || filepath.Clean(t.Out) != t.Out || strings.ContainsAny(t.Out, "\t\n") {
+	if _, ok := ParseTime(t.Since); !ok || len(t.Types) == 0 || CheckLabel(t.Label) != nil || !addressPattern.MatchString(t.Address) || !filepath.IsAbs(t.Out) || filepath.Clean(t.Out) != t.Out {
 		return nil, errors.New("not the terms")
 	}
 	return t, nil

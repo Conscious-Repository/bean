@@ -1255,7 +1255,7 @@ func (e expect) against(res bundle.Result) ([]string, bool) {
 
 // signerAloneLine is what -signer with no -share shows of a share: under a
 // standing permission no share id comes by another way (DECISIONS 370).
-const signerAloneLine = "-signer alone shows who signed. It does not show which share this is, whether it is the latest, or whether one is missing. An older share of this signer passes too, also one made for another reader. So does one that someone who holds a key that the signer retired makes today, with values that the signer never wrote. A value that the signer corrected since can show here as current. When it matters, ask the signer, as the line above says."
+const signerAloneLine = "-signer alone shows who signed. It does not show which share this is, whether it is the latest, or whether one is missing. An older share of this signer passes too, also one made for another reader. So does one that someone who holds a key that the signer retired makes today, with values that the signer never wrote. A value that the signer corrected since can show here as current. When it matters, ask the signer which share they sent, by another way than the package came."
 
 // againstWith compares a bundle or reply that passed its check with what
 // the reader expects. It gives a line for each part that the reader gave,

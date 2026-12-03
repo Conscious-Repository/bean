@@ -217,7 +217,7 @@ Shares what waits under a standing permission ([SHARE.md](SHARE.md#a-standing-pe
 - It stops on a frozen identity first, exit 4. Then, each with exit 1: on terms that fail their tag, on a folder that is not there, and on a stopped permission.
 - What waits is each record that the terms cover and that no share of the permission lists. Nothing comes along: the review names each record that does not go, with the reason.
 - A named id goes on the path of a share by id. A record that keeps a file is refused.
-- `-again <share id>` also names each record of that earlier share of the permission that is still current. A share of no permission, or of another, is refused.
+- `-again <share id>` also names each record of that earlier share of the permission that is still current. A share of no permission, or of another, is refused. So is a share whose package still waits or was sent: send that file again.
 - When nothing waits and nothing is named, it prints `nothing new for <label>`, writes nothing, and exits 0.
 - It needs a terminal. It shows the review and asks `Share <n> records? [y/N]`.
 - A label of 32 hex digits is refused at `make`: it would read as a series.
@@ -246,11 +246,12 @@ Shows each permission, or one. It needs no terminal and shows no value. It shows
 - `in-force` is what the file says now. An editor, or an older backup of the file, can take a stop back. `share -permit` also needs the folder to be there.
 - A stopped permission stays `stopped` after a change of key, and its terms are not shown.
 - `orphan` lines name a package in the folder whose share record is not in the log. Do not send it.
-- When a permission is not in force and a package of it still waits in its folder, a `why` line says so. Run `stop` again, and send nothing.
+- When a permission is not in force and a package of it still waits in its folder, a `warning` line says so. Run `stop` again, and send nothing.
+- When the folder of a permission in force is not there, a `warning` line says so: `share -permit` refuses until it is.
 - Then the label, the series, the address, the types, the start and the folder.
 - Each share of the permission: its id, its time, its count of records, and where its file is. That is `waiting`, `sent`, `stopped`, `not-whole` or `not-there`.
 - Each record that waits, by id and type. Each record that is not shared, with the reason. A `.bean.part` file with no share in the log.
-- `-json` prints the same as one object, or an array of them with no label.
+- `-json` prints the same as one object, or an array of them with no label. With no label the exit is 0, also when no permission is in force. With no permission at all it prints nothing, or `[]` with `-json`.
 
 ### `permit stop <label> | <series>`
 

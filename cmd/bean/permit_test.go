@@ -382,6 +382,12 @@ func TestSharePermit(t *testing.T) {
 	// -again names the records of an earlier share of the series that are
 	// still current, and refuses a share of another series.
 	id2 := lineAfter(seen, "share record ")
+	// While its package is there, -again makes no second one.
+	if seen, code := p.share(t, "-again", id2); code != 1 || !strings.Contains(seen, "send that file again, and make no new one") {
+		t.Errorf("-again while the package waits: %d\n%s", code, seen)
+	}
+	os.Remove(packageOf(t, seen))
+	os.Remove(path)
 	seen, code = p.share(t, "-again", id2)
 	if code != 0 || !strings.Contains(seen, late[7:19]) || !strings.Contains(seen, "shared 2 records") {
 		t.Errorf("-again: %d\n%s", code, seen)
@@ -478,6 +484,13 @@ func TestPermitTagged(t *testing.T) {
 	if out, errs, code := run(t, p.log, "", "permit", "stop", series); code != 0 || !strings.Contains(out, "stopped: your permission for Eve") {
 		t.Errorf("stop by series: %d %s%s", code, out, errs)
 	}
+	// A make over a file whose address an editor changed names the tag,
+	// and not another address of the person.
+	os.WriteFile(file, []byte(strings.Replace(string(good), p.address, other, 1)), 0o600)
+	if _, errs, code := run(t, p.log, "", p.makeArgs()...); code != 1 || !strings.Contains(errs, "does not pass its tag, and names another address") {
+		t.Errorf("make over an edited address: %d %s", code, errs)
+	}
+	os.WriteFile(file, good, 0o600)
 	// The series is in the tag too: a file renamed to another series breaks it.
 	os.WriteFile(file, good, 0o600)
 	moved := filepath.Join(p.log, "local", "permits", strings.Repeat("0", 32))
@@ -518,6 +531,8 @@ func TestPermitAfterRotate(t *testing.T) {
 	p := newPermitSetup(t)
 	p.add(t, "lab.ldl", "120", "-unit", "mg/dL", "-at", "2026-12-02T09:00:00Z")
 	p.make(t)
+	seen0, _ := p.share(t)
+	pkg := packageOf(t, seen0)
 	// A second permission, which the person stopped.
 	other := t.TempDir()
 	if seen, code := onTerminal(t, p.log, [][2]string{{permitGateLine, p.words}, {permitAsk, "y"}}, "permit", "make", "-for", p.address, "-label", "Bo", "-type", "lab.*", "-since", permitStart, "-out", other); code != 0 {
@@ -527,12 +542,29 @@ func TestPermitAfterRotate(t *testing.T) {
 	if out, errs, code := run(t, p.log, p.initWords, "rotate", "-seal-all"); code != 0 {
 		t.Fatalf("rotate: %s%s", out, errs)
 	}
-	if v, code := p.show(t, "Ana"); code != 1 || v.State != "unreadable" {
-		t.Errorf("after a change of key: %d %+v", code, v)
+	if v, code := p.show(t, "Ana"); code != 1 || v.State != "unreadable" || len(v.Shares) != 1 || !strings.Contains(v.Warning, "still waits in its folder") {
+		t.Errorf("after a change of key, a package that waits is not said: %d %+v", code, v)
 	}
+	// A stop of a file that does not pass its tag moves the series' own
+	// packages, and no package with no share record: its folders are not
+	// checked.
+	orphan := filepath.Join(p.out, strings.Repeat("c", 64)+".bean")
+	os.WriteFile(orphan, []byte("x"), 0o600)
+	series := permitFiles(t, p.log)
+	_ = series
+	if out, errs, code := run(t, p.log, "", "permit", "stop", "Ana"); code != 0 || !strings.Contains(out, "1 waiting packages moved") {
+		t.Errorf("stop after a change of key: %d %s%s", code, out, errs)
+	}
+	if _, err := os.Stat(orphan); err != nil {
+		t.Errorf("a stop of an unchecked file moved a package with no share record: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(p.out, "stopped", filepath.Base(pkg))); err != nil {
+		t.Errorf("the package of the series is not in stopped: %v", err)
+	}
+	os.Remove(orphan)
 	// A stop wins over a tag of a retired key: Bo stays stopped, and its
 	// terms are not shown.
-	if v, code := p.show(t, "Bo"); code != 1 || v.State != "stopped" || v.Address != "" {
+	if v, code := p.show(t, "Bo"); code != 1 || v.State != "stopped" || v.Address != "" || !strings.Contains(v.Problem, "so they are not shown") {
 		t.Errorf("a stopped permission after a change of key: %d %+v", code, v)
 	}
 	// A make over a file that does not pass its tag says so, and names the
@@ -581,13 +613,13 @@ func TestPermitStop(t *testing.T) {
 			t.Errorf("stop moved or deleted %s", name)
 		}
 	}
-	if v, code := p.show(t, "Ana"); code != 1 || v.State != "stopped" || len(v.Shares) != 1 || v.Shares[0].File != "stopped" || v.Problem != "" {
+	if v, code := p.show(t, "Ana"); code != 1 || v.State != "stopped" || len(v.Shares) != 1 || v.Shares[0].File != "stopped" || v.Problem != "" || v.Warning != "" {
 		t.Errorf("show after stop: %d %+v", code, v)
 	}
 	// A package that waits under a stopped permission is said.
 	back := filepath.Join(p.out, filepath.Base(path))
 	os.Rename(filepath.Join(p.out, "stopped", filepath.Base(path)), back)
-	if v, _ := p.show(t, "Ana"); !strings.Contains(v.Problem, "still waits in its folder") {
+	if v, _ := p.show(t, "Ana"); !strings.Contains(v.Warning, "still waits in its folder") {
 		t.Errorf("a package that waits under a stop is not said: %+v", v)
 	}
 	os.Rename(back, filepath.Join(p.out, "stopped", filepath.Base(path)))

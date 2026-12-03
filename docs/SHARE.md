@@ -278,7 +278,7 @@ A file whose name ends in `.bean` is whole. Its name is the id of its share reco
 - `bean permit make` names the series of the log that have no terms on this machine, with the last share of each.
 - Without `-continue`, a new permission is a new series. Every covered record goes again, and the count at `make` shows it.
 
-**A stop.** `bean permit stop Ana` adds a stop line under the lock. It moves each whole package of the series that waits in a folder of the permission into `stopped`, beside it. A folder of older terms counts too. It deletes nothing, and needs no key and no terminal. A package whose name is in `stopped` already goes in under the next free name, such as `<id>.bean.2`. A package in the folder whose share record is not in the log, as after `bean purge`, moves too. `show` names such a package as an `orphan`. `bean permit stop <series>` stops one file by its name, also one whose label does not pass its tag.
+**A stop.** `bean permit stop Ana` adds a stop line under the lock. It moves each whole package of the series that waits in a folder of the permission into `stopped`, beside it. A folder of older terms counts too. It deletes nothing, and needs no key and no terminal. A package whose name is in `stopped` already goes in under the next free name, such as `<id>.bean.2`. A package in the folder whose share record is not in the log, as after `bean purge`, moves too, when the file passes its tag. `show` names such a package as an `orphan`. `bean permit stop <series>` stops one file by its name, also one whose label does not pass its tag.
 
 - A package that a host still holds can be fetched until the host deletes it. Take it back with your delivery tool.
 - A reader who fetched a package keeps it. A stop ends the next share, not the last one.
@@ -287,7 +287,7 @@ A file whose name ends in `.bean` is whole. Its name is the id of its share reco
 **When a package is lost.** A host deletes a package after 7 days, or nobody sent it. The reader must tell you.
 
 - Your assistant sends the kept file again, from the folder or from `sent`, after `bean permit show` says `in-force`.
-- When the file is gone, or was never whole, run `bean share -permit Ana -again <share id>`. It names each record of that share that is still current, and makes a new share with a review.
+- When the file is gone, or was never whole, run `bean share -permit Ana -again <share id>`. While the file waits or is in `sent`, bean refuses: send that file again. It names each record of that share that is still current, and makes a new share with a review.
 
 **What the reader can tell.** The reader checks with `-signer` alone. No share id comes by another way.
 
@@ -297,6 +297,7 @@ A file whose name ends in `.bean` is whole. Its name is the id of its share reco
 - `bean check-bundle` says so, when `-signer` is given with no `-share`. The sender's own lines after each share say it too.
 - The share record that the reader holds names the series: one random number, the same in each share to them. It names no reader, and gives no order. `bean check-bundle` does not print it.
 - To pin one share, send the reader its whole id by another way. Then `-share <id>` refuses any other.
+- So `bundle ok` and exit 0 mean that the signer signed this share. They do not mean that it is the latest.
 - Whoever reads your log sees which shares belong to one series. They cannot tell who the reader is.
 
 ## What goes in
