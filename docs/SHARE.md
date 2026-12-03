@@ -219,7 +219,7 @@ $ bean check-bundle -key ~/keys/bean-reader.key -signer "<your eight identity wo
 - **The address and its words.** bean asks for the eight address words once, at `make`. It does not ask for them again for each package.
 - **The types.** Each `-type` is a type, or a prefix that ends in `*`. A `*` alone is refused: it would pick every type, also one that an importer made up. A short prefix such as `l*` picks nearly as wide: choose a prefix that ends at a dot, such as `lab.*`.
 - **The start.** It is required. A record is covered when its observed time is at or after it. A date is read in the zone of the machine, and bean shows the instant.
-- **The folder.** bean writes each package there. It must be there, and outside the log. Each permission has a folder of its own, also through a link: its packages are named only by their share ids. No folder of a permission lies inside the folder of another.
+- **The folder.** bean writes each package there. It must be there, and outside the log. Each permission has a folder of its own, also through a link: its packages are named only by their share ids. No folder of a permission lies inside the folder of another, or of a file that a `make` kept aside.
 - **The label.** It is your name for the reader. One label is one reader on this machine. bean compares labels without regard to letter case. A label does not start with `-`.
 
 **What it does not do.**
@@ -294,7 +294,7 @@ A file whose name ends in `.bean` is whole. Its name is the id of its share reco
 
 **What the reader can tell.** The reader checks with `-signer` alone. No share id comes by another way.
 
-- That check passes any share that the signer ever made. It passes an older one again, and one made for another reader and sealed again to this one.
+- That check passes any share that the signer ever made. It passes an older one again, and one made for another reader and sealed again to this one. With `-key`, it also passes a bundle that is not sealed at all.
 - It also passes a share that someone who holds a key that the signer retired makes today. Such a share can hold values that the signer never wrote. The reader sees the old key, and cannot tell that it was retired.
 - So the check does not show whether a share is the latest, or whether one is missing. A value that the signer corrected since can show as current.
 - `bean check-bundle` says so, when `-signer` is given with no `-share`. The sender's own lines after each share say it too.

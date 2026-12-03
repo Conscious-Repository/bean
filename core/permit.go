@@ -407,6 +407,7 @@ func (s *Store) AddPermitTerms(series, last string, t PermitTerms, fresh bool) (
 	if other := s.folderElsewhere(series, t.Out); other != "" {
 		return "", fmt.Errorf("%s is a folder of the permission of series %s: each permission has a folder of its own", t.Out, other)
 	}
+	seen := old // the bytes of the file as they are, for a kept copy
 	if fresh {
 		old = nil
 	}
@@ -424,14 +425,13 @@ func (s *Store) AddPermitTerms(series, last string, t PermitTerms, fresh bool) (
 			}
 			kept = fmt.Sprintf("%s.unchecked-%s-%d", path, s.Now().UTC().Format("20060102T150405Z"), n)
 		}
-		if err := os.Rename(path, kept); err != nil {
+		// A copy first, then the new file in one rename: a crash leaves the
+		// old file in its place, or both.
+		if err := writeFileAtomic(kept, seen, 0o600); err != nil {
 			return "", err
 		}
 	}
 	if err := writeFileAtomic(path, append(old, line+"\t"+tag+"\n"...), 0o600); err != nil {
-		if kept != "" {
-			os.Rename(kept, path) // the old file back in its place
-		}
 		return "", err
 	}
 	return kept, nil
@@ -445,7 +445,8 @@ func (s *Store) folderElsewhere(series, out string) string {
 		if !IsSeries(e.Name()) || e.Name() == series {
 			continue
 		}
-		for _, o := range s.readPermit(e.Name(), "").Outs {
+		p := s.readPermit(e.Name(), "")
+		for _, o := range append(slices.Clone(p.Outs), p.KeptOuts...) {
 			if FoldersOverlap(o, out) {
 				return e.Name()
 			}

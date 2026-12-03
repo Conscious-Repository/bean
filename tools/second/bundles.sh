@@ -13,7 +13,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../.." && pwd)
 PY=${PY:-python3}
 NODE=${NODE:-node}
-T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+T=$(mktemp -d); trap 'git -C "$ROOT" worktree remove --force "$T/v089" >/dev/null 2>&1; rm -rf "$T"' EXIT
 (cd "$ROOT" && go build -o "$T/bin/" ./cmd/bean ./cmd/bean-import-nhanes) || { echo "build failed"; exit 1; }
 command -v "$NODE" >/dev/null || { echo "node is needed, to run the page's check without a browser"; exit 1; }
 (cd "$ROOT" && go run ./tools/page -o "$T/bean-check.html" >/dev/null) || { echo "page build failed"; exit 1; }

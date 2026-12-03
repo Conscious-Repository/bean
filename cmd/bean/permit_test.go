@@ -588,6 +588,10 @@ func TestPermitAfterRotate(t *testing.T) {
 		t.Errorf("the package of the series is not in stopped: %v", err)
 	}
 	os.Remove(orphan)
+	// share -permit Bo says why, and names no folder of the unchecked terms.
+	if _, errs, code := run(t, p.log, "", "share", "-permit", "Bo"); code != 1 || !strings.Contains(errs, "it is stopped, and its terms do not pass their tag") {
+		t.Errorf("share -permit over unchecked stopped terms: %d %s", code, errs)
+	}
 	// A stop wins over a tag of a retired key: Bo stays stopped, and its
 	// terms are not shown.
 	if v, code := p.show(t, "Bo"); code != 1 || v.State != "stopped" || v.Address != "" || !strings.Contains(v.Problem, "so they are not shown") {
@@ -690,6 +694,10 @@ func TestPermitStop(t *testing.T) {
 	seen, code = onTerminal(t, p.log, [][2]string{{permitAsk, "n"}}, "share", "-permit", "Ana")
 	if code != 1 || !strings.Contains(seen, "has no package waiting or in sent: its file is stopped") || !strings.Contains(seen, "-again ") {
 		t.Errorf("a package in stopped is not named: %d\n%s", code, seen)
+	}
+	// show does not take it for a share record from elsewhere.
+	if v, _ := p.show(t, "Ana"); strings.Contains(strings.Join(v.Warnings, " "), "came from elsewhere") {
+		t.Errorf("a package that a stop moved aside is warned of: %+v", v.Warnings)
 	}
 	// A package that waits in the folder of older terms: a stop moves it,
 	// and show finds it there.
@@ -833,6 +841,13 @@ func TestPermitKeptFolders(t *testing.T) {
 	if v, _ := q.show(t, "Ana"); len(v.Shares) != 1 || v.Shares[0].File != "waiting" || v.Shares[0].Path != pkg {
 		t.Errorf("show does not find the package in the folder of the old file: %+v", v.Shares)
 	}
+	// The folder of the old file, where a package can still wait, is no
+	// folder for another permission.
+	_, bob, bobWords := newAddress(t, "bob.key")
+	_ = bobWords
+	if _, errs, code := run(t, p.log, "", "permit", "make", "-for", bob, "-label", "Bob", "-type", "lab.*", "-since", permitStart, "-out", p.out); code != 1 || !strings.Contains(errs, "is a folder of your permission for") {
+		t.Errorf("a permission in the folder of a kept file: %d %s", code, errs)
+	}
 	if out, _, _ := run(t, p.log, "", "permit", "stop", "Ana"); !strings.Contains(out, "1 waiting packages moved") {
 		t.Errorf("stop does not look in the folder of the old file:\n%s", out)
 	}
@@ -972,7 +987,7 @@ func TestPermitNewMachine(t *testing.T) {
 	time.Sleep(1100 * time.Millisecond)
 	answers := [][2]string{{permitGateLine, p.words}, {permitAsk, "n"}}
 	seen, _ = onTerminal(t, laptop, answers, q.makeArgs()...)
-	if !strings.Contains(seen, id) || !strings.Contains(seen, "lab.ldl: 1, of which 0 a share of this permission lists already") || strings.Contains(seen, "has no package waiting") {
+	if !strings.Contains(seen, id+", made ") || !strings.Contains(seen, ", 1 records") || !strings.Contains(seen, "lab.ldl: 1, of which 0 a share of this permission lists already") || strings.Contains(seen, "has no package waiting") {
 		t.Errorf("make on a new machine does not name the series:\n%s", seen)
 	}
 	if seen := q.make(t, "-continue", id); !strings.Contains(seen, "It goes on with the series of your share "+id[7:19]) || !strings.Contains(seen, "bean cannot tell to whom that share went") || strings.Contains(seen, "has no package waiting") {

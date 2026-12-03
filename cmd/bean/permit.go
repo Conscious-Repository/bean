@@ -432,7 +432,7 @@ func permitMake(s *core.Store, args []string) {
 	// Each permission has a folder of its own: a folder is the queue of one
 	// reader, and its packages are named only by their share ids.
 	for _, p := range permits {
-		if p.Series != series && slices.ContainsFunc(p.Outs, func(o string) bool { return core.FoldersOverlap(o, out) }) {
+		if p.Series != series && slices.ContainsFunc(append(slices.Clone(p.Outs), p.KeptOuts...), func(o string) bool { return core.FoldersOverlap(o, out) }) {
 			fail(fmt.Errorf("nothing was written: %s is a folder of your permission for %s, holds one, or lies inside one. Give each permission a folder of its own, apart from the others", out, p.Terms.Label))
 		}
 	}
@@ -585,7 +585,11 @@ func orphanSeries(l *core.Loaded, permits []*core.Permit) []string {
 	}
 	lines := []string{"Your log holds shares under permissions that are not on this machine. To go on with one, answer n and run make again with -continue <id>. The last share of each:"}
 	for _, cs := range slices.Sorted(maps.Keys(last)) {
-		lines = append(lines, fmt.Sprintf("  %s, made %s", last[cs].ID, whenText(last[cs])))
+		note, _ := last[cs].Context["note"].(string)
+		if note != "" {
+			note = ", note: " + safe(note)
+		}
+		lines = append(lines, fmt.Sprintf("  %s, made %s, %d records%s", last[cs].ID, whenText(last[cs]), len(listedBy(last[cs])), note))
 	}
 	return append(lines, "Without -continue, this is a new series: each covered record goes again.")
 }
@@ -792,7 +796,15 @@ func viewPermit(l *core.Loaded, deleted map[string]bool, p *core.Permit) permitV
 	// A share with no package, and none made again: a package that was
 	// lost, or a share record that came from elsewhere. Its records count
 	// as gone either way.
-	if len(undelivered(seriesShares(l, p.Series), append(slices.Clone(p.Outs), p.KeptOuts...), t.Label, p.First)) > 0 {
+	// A package that a stop moved aside is the person's own act: not this.
+	outs := append(slices.Clone(p.Outs), p.KeptOuts...)
+	var lost []*core.Record
+	for _, sh := range seriesShares(l, p.Series) {
+		if state, _ := fileState(outs, sh.ID); state != "stopped" {
+			lost = append(lost, sh)
+		}
+	}
+	if len(undelivered(lost, outs, t.Label, p.First)) > 0 {
 		warn("a share of this permission has no package, and its records count as gone. If you made it, make the package again with -again. If you did not, a share record came from elsewhere")
 	}
 	pk := pickForPermit(l, deleted, t, p.Series)
@@ -1079,8 +1091,12 @@ func cmdSharePermit(s *core.Store, label, again, note string, pos []string, give
 	}
 	t := p.Terms
 	// Terms that do not pass their tag are not trusted for a folder either.
-	if p.Problem != "" {
-		fail(fmt.Errorf("nothing was shared: your permission for %s is not in force: it is unreadable: %s", t.Label, p.Problem))
+	if p.Problem != "" || p.Unverified {
+		why := p.Problem
+		if p.Unverified {
+			why = "it is stopped, and its terms do not pass their tag"
+		}
+		fail(fmt.Errorf("nothing was shared: the permission of series %s is not in force: %s", p.Series, why))
 	}
 	if err := permitFolder(t.Out); err != nil {
 		fail(fmt.Errorf("nothing was shared: %w", err))
@@ -1244,6 +1260,11 @@ func cmdSharePermit(s *core.Store, label, again, note string, pos []string, give
 		mu.Lock()
 		if begun {
 			mu.Unlock()
+			// The share record is in the log: bean writes the package to
+			// its end. A second signal ends bean all the same, as for a
+			// write that hangs, and can leave a part of the package.
+			fmt.Fprintf(os.Stderr, "\nbean: %s: the share record is in your log, and bean writes the package to its end. A second signal ends bean, and can leave a part of the package: bean permit show names it.\n", got)
+			signal.Stop(sig)
 			return
 		}
 		if partPath != "" {
