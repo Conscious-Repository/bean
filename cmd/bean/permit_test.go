@@ -846,9 +846,12 @@ func TestPermitKeptFolders(t *testing.T) {
 	}
 	q := p
 	q.out = t.TempDir()
-	q.make(t)
-	if v, _ := q.show(t, "Ana"); len(v.Shares) != 1 || v.Shares[0].File != "waiting" || v.Shares[0].Path != pkg {
-		t.Errorf("show does not find the package in the folder of the old file: %+v", v.Shares)
+	if seen := q.make(t); !strings.Contains(seen, "It was signed by a key that you replaced") {
+		t.Errorf("make does not say that the waiting package has the old key:\n%s", seen)
+	}
+	v, _ := q.show(t, "Ana")
+	if len(v.Shares) != 1 || v.Shares[0].File != "waiting" || v.Shares[0].Path != pkg || !strings.Contains(strings.Join(v.Warnings, " "), "signed by a key that you replaced") {
+		t.Errorf("show does not find the package in the folder of the old file, or its key: %+v", v)
 	}
 	// The folder of the old file, where a package can still wait, is no
 	// folder for another permission.
@@ -880,6 +883,23 @@ func TestPermitNarrowerTerms(t *testing.T) {
 	}
 	if v, _ := p.show(t, "Ana"); !strings.Contains(strings.Join(v.Warnings, " "), "a package made under earlier terms still waits") {
 		t.Errorf("show does not warn of a package of earlier terms: %+v", v.Warnings)
+	}
+}
+
+// TestPermitSettled: a lost share whose record was corrected since needs no
+// package: show names nothing, after the correction goes.
+func TestPermitSettled(t *testing.T) {
+	p := newPermitSetup(t)
+	ldl := p.add(t, "lab.ldl", "120", "-unit", "mg/dL", "-at", "2026-12-02T09:00:00Z")
+	p.make(t)
+	seen, _ := p.share(t)
+	os.Remove(packageOf(t, seen))
+	p.add(t, "lab.ldl", "121", "-unit", "mg/dL", "-at", "2026-12-02T09:00:00Z", "-corrects", ldl)
+	if seen, code := p.share(t); code != 0 {
+		t.Fatalf("the correction: %d\n%s", code, seen)
+	}
+	if v, _ := p.show(t, "Ana"); len(v.Warnings) != 0 {
+		t.Errorf("a share whose record was corrected is still named: %+v", v.Warnings)
 	}
 }
 
@@ -920,7 +940,7 @@ func TestPermitForeignShare(t *testing.T) {
 	}
 	o := map[string]any{"v": 0.0, "nonce": core.NewNonce(), "type": "share", "subject": id, "author": id, "kid": local.Signer.Public(),
 		"value":   map[string]any{"n": 2.0, "unit": "{record}"},
-		"times":   map[string]any{"observed": nil, "imported": "2026-12-03T00:00:00Z"},
+		"times":   map[string]any{"observed": nil, "imported": time.Now().UTC().Add(2 * time.Second).Format("2006-01-02T15:04:05Z")},
 		"source":  map[string]any{"system": "bean-share", "adapter": "bean@0.8.9", "ref": nil},
 		"context": map[string]any{"records": []any{"x", ldl}, "proof": []any{}, "series": series}}
 	fid, data, err := core.SignRecord(o, local.Signer)
@@ -942,6 +962,34 @@ func TestPermitForeignShare(t *testing.T) {
 	out, _, _ := runPath(t, p.log, path, "import", "-yes", "csv", "-type", "weight", csv)
 	if !strings.Contains(out, "a share under your permission for Ana has no package") {
 		t.Errorf("import says nothing of a share with no package:\n%s", out)
+	}
+}
+
+// TestMigrateCarriesShare: a frozen log that holds a share record still
+// migrates, with the share record. Only bean share and bean migrate write
+// one.
+func TestMigrateCarriesShare(t *testing.T) {
+	p := newPermitSetup(t)
+	id := p.add(t, "weight", "81", "-unit", "kg")
+	if _, errs, code := run(t, p.log, "", "share", "-yes", "-out", filepath.Join(t.TempDir(), "b"), id); code != 0 {
+		t.Fatalf("share: %s", errs)
+	}
+	b := t.TempDir()
+	run(t, b, "", "sync", p.log)
+	if _, errs, code := run(t, p.log, p.initWords, "rotate", "-seal-all"); code != 0 {
+		t.Fatalf("rotate: %s", errs)
+	}
+	if _, errs, code := run(t, b, p.initWords, "restore", "-seal-all"); code != 0 {
+		t.Fatalf("restore: %s", errs)
+	}
+	run(t, p.log, "", "sync", b)
+	dst := t.TempDir()
+	out, errs, code := run(t, p.log, "", "migrate", dst)
+	if code != 0 || !strings.Contains(out, "migrated 2 records") {
+		t.Fatalf("migrate of a log with a share record: %d\n%s%s", code, out, errs)
+	}
+	if shares(t, dst) != 1 {
+		t.Error("the share record did not move")
 	}
 }
 
@@ -1006,6 +1054,13 @@ func TestPermitShowsParts(t *testing.T) {
 	os.Remove(filepath.Join(p.out, "\x1b[2Jx.bean.part"))
 	seen, _ := p.share(t)
 	path := packageOf(t, seen)
+	// A part beside a whole package is warned of.
+	data, _ := os.ReadFile(path)
+	os.WriteFile(path+".part", data, 0o600)
+	if v, _ := p.show(t, "Ana"); !strings.Contains(strings.Join(v.Warnings, " "), "a part of a package of this permission is in its folder") {
+		t.Errorf("a part beside a package: %+v", v.Warnings)
+	}
+	os.Remove(path + ".part")
 	v, _ := p.show(t, "Ana")
 	if len(v.Shares) != 1 || v.Shares[0].File != "waiting" || v.Shares[0].Path != path || len(v.Stray) != 1 || v.Stray[0] != stray {
 		t.Errorf("a whole package and a stray part: %+v", v)
@@ -1068,7 +1123,7 @@ func TestPermitNewMachine(t *testing.T) {
 	if seen := q.make(t, "-continue", id); !strings.Contains(seen, "It goes on with the series of the share "+id[7:19]) || !strings.Contains(seen, "bean cannot tell to whom that share went") || strings.Contains(seen, "has no package waiting") {
 		t.Errorf("make -continue does not name the share:\n%s", seen)
 	}
-	if v, _ := q.show(t, "Ana"); len(v.Waiting) != 0 || len(v.Shares) != 1 {
+	if v, _ := q.show(t, "Ana"); len(v.Waiting) != 0 || len(v.Shares) != 1 || len(v.Warnings) != 0 {
 		t.Errorf("-continue: %+v", v)
 	}
 	// A share made on the other machine is not named as gone here: its

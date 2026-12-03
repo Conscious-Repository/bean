@@ -45,6 +45,10 @@ var (
 	utcPattern     = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$`)
 )
 
+// ErrNameTaken says that a file had the name of a package before bean gave
+// the package that name.
+var ErrNameTaken = errors.New("the name of the package was taken")
+
 // ErrPermitChanged says that a permission changed between what the person
 // saw and the write.
 var ErrPermitChanged = errors.New("the permission changed while you decided: nothing was written. Run the command again")
@@ -655,10 +659,10 @@ func (s *Store) FinishPermitShare(series, last string, check func(*Loaded) error
 	// the package. A file system with no links gets a rename after a check.
 	if err := os.Link(part.Name(), final); err != nil {
 		if errors.Is(err, os.ErrExist) {
-			return &PermitWriteError{Err: fmt.Errorf("a file named %s was there already, which bean did not write", final)}
+			return &PermitWriteError{Err: fmt.Errorf("%w: a file named %s was there already, which bean did not write", ErrNameTaken, final)}
 		}
 		if _, lerr := os.Lstat(final); lerr == nil {
-			return &PermitWriteError{Err: fmt.Errorf("a file named %s was there already, which bean did not write", final)}
+			return &PermitWriteError{Err: fmt.Errorf("%w: a file named %s was there already, which bean did not write", ErrNameTaken, final)}
 		}
 		if err := os.Rename(part.Name(), final); err != nil {
 			return &PermitWriteError{Err: err}

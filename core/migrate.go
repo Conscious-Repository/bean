@@ -76,6 +76,9 @@ func (s *Store) Migrate(dst *Store, key NewKey, also ...string) (MigrateResult, 
 	if err != nil {
 		return res, err
 	}
+	// A share record of the person moves as their other records do: bean
+	// moves it, and nothing that runs append or add (DECISIONS 370).
+	w.share = true
 	movable := func(id string) bool { return l.movable(id) || named[id] }
 	refs := map[string]bool{}    // no two moved records with one ref: one would hide the other
 	moved := map[string]string{} // old id -> new id
