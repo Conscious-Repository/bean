@@ -57,7 +57,7 @@ func TestParsePermitStrict(t *testing.T) {
 	s, _ := initStore(t)
 	terms := testTerms(t)
 	series := NewSeries()
-	if err := s.AddPermitTerms(series, "", terms); err != nil {
+	if _, err := s.AddPermitTerms(series, "", terms, false); err != nil {
 		t.Fatal(err)
 	}
 	path := s.permitPath(series)
@@ -130,16 +130,16 @@ func TestParsePermitStrict(t *testing.T) {
 	os.Remove(path)
 	os.WriteFile(path, good, 0o600)
 	// Terms that changed since the person saw them: nothing is written.
-	if err := s.AddPermitTerms(series, "not the last line", terms); !errors.Is(err, ErrPermitChanged) {
+	if _, err := s.AddPermitTerms(series, "not the last line", terms, false); !errors.Is(err, ErrPermitChanged) {
 		t.Errorf("a stale last line: %v", err)
 	}
-	if err := s.AddPermitTerms(series, "", terms); !errors.Is(err, ErrPermitChanged) {
+	if _, err := s.AddPermitTerms(series, "", terms, false); !errors.Is(err, ErrPermitChanged) {
 		t.Errorf("a new series that is there: %v", err)
 	}
 	if data, _ := os.ReadFile(path); !bytes.Equal(data, good) {
 		t.Error("a refused write changed the file")
 	}
-	if err := s.AddPermitTerms(series, line, terms); err != nil {
+	if _, err := s.AddPermitTerms(series, line, terms, false); err != nil {
 		t.Errorf("the last line as it is: %v", err)
 	}
 	// An older line of terms, copied again to the end, does not pass its
@@ -152,7 +152,7 @@ func TestParsePermitStrict(t *testing.T) {
 	os.WriteFile(path, two, 0o600)
 	// One label is one reader: a new series with a label that is there is
 	// refused under the lock.
-	if err := s.AddPermitTerms(NewSeries(), "", terms); err == nil || !strings.Contains(err.Error(), "has the label") {
+	if _, err := s.AddPermitTerms(NewSeries(), "", terms, false); err == nil || !strings.Contains(err.Error(), "has the label") {
 		t.Errorf("a second file for one label: %v", err)
 	}
 }
@@ -163,7 +163,7 @@ func TestFinishPermitShare(t *testing.T) {
 	s, _ := initStore(t)
 	terms := testTerms(t)
 	series := NewSeries()
-	if err := s.AddPermitTerms(series, "", terms); err != nil {
+	if _, err := s.AddPermitTerms(series, "", terms, false); err != nil {
 		t.Fatal(err)
 	}
 	last := s.ReadPermit(series).Last

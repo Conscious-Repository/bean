@@ -293,6 +293,17 @@ func permitFolder(out string) error {
 	return nil
 }
 
+// sameFolder reports two paths of one folder: the same text, or one folder
+// on the disk, through a link or in other capitals.
+func sameFolder(a, b string) bool {
+	if a == b {
+		return true
+	}
+	ia, err1 := os.Stat(a)
+	ib, err2 := os.Stat(b)
+	return err1 == nil && err2 == nil && os.SameFile(ia, ib)
+}
+
 // shellWord quotes a label for a command line.
 func shellWord(s string) string {
 	if !strings.ContainsAny(s, " '") {
@@ -310,7 +321,7 @@ func permitKeyLines(made string) []string {
 	lines := slices.Clone(forKeyLines)
 	for i, line := range lines {
 		if line == forKeyGateLine {
-			lines[i] = "The tag of the terms shows only that this machine's key signed them, on " + made + ". bean permit make asks for the address words before it signs. bean did not ask for them now."
+			lines[i] = "The tag of the terms shows only that this machine's key signed them, on " + made + ". bean did not ask for the address words now."
 		}
 	}
 	return lines
@@ -421,7 +432,7 @@ func permitMake(s *core.Store, args []string) {
 	// Each permission has a folder of its own: a folder is the queue of one
 	// reader, and its packages are named only by their share ids.
 	for _, p := range permits {
-		if p.Series != series && slices.Contains(p.Outs, out) {
+		if p.Series != series && slices.ContainsFunc(p.Outs, func(o string) bool { return sameFolder(o, out) }) {
 			fail(fmt.Errorf("nothing was written: %s is a folder of your permission for %s. Give each permission a folder of its own", out, p.Terms.Label))
 		}
 	}
@@ -466,9 +477,12 @@ func permitMake(s *core.Store, args []string) {
 		was := prev.Terms
 		if prev.Problem != "" || prev.Unverified {
 			// The lines of the file are not checked: bean names what they say.
-			fmt.Fprintf(w, "The file of this permission does not pass its tag under your key of today: after a change of key, or an edit. bean keeps its lines as they are, and adds these terms after them. Its lines name these folders, where a stop looks for packages: %s.\n", safe(strings.Join(prev.Outs, ", ")))
+			fmt.Fprintf(w, "The file of this permission does not pass its tag under your key of today: after a change of key, or an edit. bean signs none of its lines: it keeps the file beside the new one, and starts the new file with these terms. Its lines named these folders: %s.\n", safe(strings.Join(prev.Outs, ", ")))
 		} else {
 			fmt.Fprintf(w, "These terms replace your terms of %s, which were: types %s, from %s, into %s. That permission is %s.\n", prev.Made, strings.Join(was.Types, ", "), was.Since, safe(was.Out), prev.State())
+		}
+		if prev.Stopped {
+			fmt.Fprintf(w, "You stopped this permission on %s. These terms resume it.\n", strings.TrimPrefix(prev.Last, "stop\t"))
 		}
 	}
 	if cont0 != nil {
@@ -505,7 +519,11 @@ func permitMake(s *core.Store, args []string) {
 	if prev != nil {
 		outs = append(prev.Outs, terms.Out)
 	}
-	for _, line := range undelivered(pk.shares, outs, terms.Label) {
+	first := ""
+	if prev != nil {
+		first = prev.First
+	}
+	for _, line := range undelivered(pk.shares, outs, terms.Label, first) {
 		fmt.Fprintln(w, line)
 	}
 	if last == "" && !given["continue"] {
@@ -517,8 +535,13 @@ func permitMake(s *core.Store, args []string) {
 	if !confirmed(stdin) {
 		fail(errors.New("nothing was written: no permission was made"))
 	}
-	if err := s.AddPermitTerms(series, last, terms); err != nil {
+	fresh := prev != nil && (prev.Problem != "" || prev.Unverified)
+	kept, err := s.AddPermitTerms(series, last, terms, fresh)
+	if err != nil {
 		fail(fmt.Errorf("nothing was written: %w", err))
+	}
+	if kept != "" {
+		fmt.Printf("the old file is kept, unchecked, as %s\n", kept)
 	}
 	fmt.Printf("in force: your permission for %s, series %s\n", terms.Label, series)
 	fmt.Printf("Run bean share -permit %s after an import to read what waits, and decide.\n", shellWord(terms.Label))
@@ -653,9 +676,16 @@ func fileOut(outs []string, id string) string {
 // undelivered names each share of the series whose package bean cannot
 // find waiting or sent. Its records count as gone all the same: a share
 // record lists them. bean knows what it sealed, and not what was sent.
-func undelivered(shares []*core.Record, outs []string, label string) []string {
+func undelivered(shares []*core.Record, outs []string, label, first string) []string {
 	var lines []string
+	from, _ := time.Parse(time.RFC3339, first)
 	for _, sh := range shares {
+		// A share made before the first terms of this file was made under
+		// another file: on another machine, before -continue. Its package
+		// is there, if anywhere.
+		if made, err := time.Parse(time.RFC3339, sh.Imported); first != "" && err == nil && made.Before(from) {
+			continue
+		}
 		if mended(sh, shares, outs) {
 			continue // -again made it again
 		}
@@ -904,7 +934,11 @@ func permitStop(s *core.Store, args []string) {
 		if err != nil {
 			fail(err)
 		}
-		fmt.Printf("stopped: your permission for %s, series %s\n", p.Terms.Label, p.Series)
+		if p.Problem == "" && !p.Unverified {
+			fmt.Printf("stopped: your permission for %s, series %s\n", p.Terms.Label, p.Series)
+		} else {
+			fmt.Printf("stopped: the permission of series %s, whose terms do not pass their tag\n", p.Series)
+		}
 		fmt.Printf("%d waiting packages moved into the folder stopped beside them, in %s. bean deleted nothing.\n", res.Moved, safe(strings.Join(p.Outs, ", ")))
 		if l, err := s.Load(); err == nil {
 			shares := seriesShares(l, p.Series)
@@ -934,6 +968,7 @@ func permitWaitLines(s *core.Store) []string {
 	if err != nil {
 		return nil
 	}
+	// On a frozen identity bean import writes nothing and never comes here.
 	deleted := deletedByPerson(l)
 	var lines []string
 	for _, p := range permits {
@@ -1074,13 +1109,15 @@ func cmdSharePermit(s *core.Store, label, again, note string, pos []string, give
 				leftOut = append(leftOut, notSharedLine(l, rec, "that share listed it, and it cannot be shared now: "+notShareable(l, deleted, rec)))
 			case len(rec.Blobs) > 0:
 				leftOut = append(leftOut, notSharedLine(l, rec, "it keeps a file, and a file goes under no permission"))
+			case rec.Author != l.ID && l.FileLabels()[rec.Author] == "":
+				leftOut = append(leftOut, notSharedLine(l, rec, "a key that is no paired agent of yours signed it. Name it by its id to share it"))
 			default:
 				named[id] = rec
 				origin[id] = "again, from " + r.ID[7:19]
 			}
 		}
 	}
-	leftOut = append(leftOut, undelivered(pk.shares, p.Outs, t.Label)...)
+	leftOut = append(leftOut, undelivered(pk.shares, p.Outs, t.Label, p.First)...)
 	// The oldest that fit one share record go now. The rest wait.
 	going := maps.Clone(named)
 	var all []*core.Record
@@ -1231,9 +1268,6 @@ func cmdSharePermit(s *core.Store, label, again, note string, pos []string, give
 		partPath = "" // not ours to remove
 	}
 	mu.Unlock()
-	if errors.Is(err, os.ErrExist) {
-		fail(fmt.Errorf("nothing was shared: %s.part is there already, from a run that was killed. bean permit show names it: delete it, and run the command again", final))
-	}
 	if err != nil {
 		fail(fmt.Errorf("nothing was shared: %w", err))
 	}
@@ -1285,7 +1319,7 @@ func cmdSharePermit(s *core.Store, label, again, note string, pos []string, give
 	fmt.Println("The package waits in the folder of the permission. Its name is the id of its share record: your delivery tool sends it.")
 	fmt.Println("\nYour identity words, which are not a secret:\n  " + core.IDWords(l.ID))
 	fmt.Println("Your identity id in full, which -signer also takes, and which no other identity shares:\n  " + l.ID)
-	fmt.Println("The key that signed, which the reader's check shows:\n  " + l.Local.Signer.Public() + "\nTell the reader to note it once. A package that another key signed means that you changed your key, or that someone holds an old one: then the reader asks you.")
+	fmt.Println("The key that signed, which the reader's check shows:\n  " + l.Local.Signer.Public() + "\nTell the reader to note it once. A package that another key signed means that you changed your key, or that someone holds an old one: then the reader asks you. If you change your key because it was stolen, tell the reader the new key by another way: until then a package of the stolen key looks right to them.")
 	fmt.Println("The reader checks the package with bean check-bundle -key <their key file> -signer \"<your identity words>\" <the file>, with no share id.")
 	fmt.Println("To pin one share, send the reader its whole id by another way: then -share <id> refuses any other.")
 	fmt.Println("That check shows that your identity signed, and not which share it is. It passes any share that you ever signed: an older one, and one for another reader. It also passes one that someone who holds a key that you retired makes today, with values that you never wrote.")

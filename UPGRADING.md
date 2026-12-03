@@ -50,6 +50,7 @@ No record changes, and `bean verify`, `bean ls` and `bean rotate` print the same
 - **`bean share` takes `-permit` and `-again`.** A script that passed either flag to 0.8.9 got exit 2. `-again` without `-permit` still exits 2.
 - **`source.adapter` of a record that bean writes says `bean@0.8.10`.**
 - **`bean check-bundle -signer` with no `-share` prints one more line,** before `That is all that these lines show`. It says that the check does not show which share it is, whether it is the latest, or whether one is missing.
+- **`bean append`, `append -corrections`, `append -agent` and `bean add` refuse a record of type `share`.** 0.8.9 wrote one, signed by you. Only `bean share` writes a share record now. A share record that is in a log already reads as before.
 - **ONBOARDING.md rule 2 changes.** An assistant may run `bean permit show`, and `bean permit stop` on the person's word. It never runs `bean permit make` or `bean share -permit`.
 
 ### 0.8.9 (2026-12-02)

@@ -230,7 +230,9 @@ States a standing permission: to whom later results of these types go. The perso
 
 - Each flag but `-continue` is required. `-type` may repeat. Each is a type, or a prefix that ends in `*`. A `*` alone is refused, exit 2.
 - `-since` is the start. A date is read in the zone of the machine. Without it, exit 2.
-- `-out` is a folder that is there, outside the log, and no folder of another permission.
+- `-out` is a folder that is there, outside the log, and no folder of another permission, also through a link.
+- On a file that does not pass its tag, `make` signs none of its lines. It keeps the file as `<series>.unchecked-<time>` and starts a new one.
+- On a stopped permission, `make` says so: the new terms resume it.
 - It stops on a frozen identity, exit 4, before it asks for anything. Then it asks for the eight address words. Wrong words write nothing.
 - It shows the terms, what the permission means, and how many current records the terms cover today, by type, and asks.
 - A label that is there, compared without regard to case, with the same address adds new terms to that permission. With another address it is refused.

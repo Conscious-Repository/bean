@@ -79,6 +79,7 @@ type Permit struct {
 	// stop counts, and the terms are not shown as the person's.
 	Unverified bool
 	Outs       []string // each folder that a line of terms names, first to last
+	First      string   // the time of the first line of terms
 }
 
 // State is one word: in-force, stopped or unreadable.
@@ -251,6 +252,9 @@ func parsePermit(p *Permit, data []byte, key string) {
 				return
 			}
 			p.Terms, p.Made, tag, terms, before = t, f[1], f[3], line, at
+			if p.First == "" {
+				p.First = f[1]
+			}
 			if !slices.Contains(p.Outs, t.Out) {
 				p.Outs = append(p.Outs, t.Out)
 			}
@@ -321,48 +325,60 @@ func CheckTerms(t PermitTerms) error {
 // last is the last line of the file that the person saw, or "" for a new
 // series: when the file is not so now, nothing is written. It runs under
 // the lock, and only for a log that takes the person's records now.
-func (s *Store) AddPermitTerms(series, last string, t PermitTerms) error {
+//
+// fresh starts the file anew: the lines that are there do not pass their
+// tag, and bean signs no line that it did not check. The old file is kept
+// beside it, under a name that is no series, and that name is returned.
+func (s *Store) AddPermitTerms(series, last string, t PermitTerms, fresh bool) (string, error) {
 	if !IsSeries(series) {
-		return errors.New("not a series")
+		return "", errors.New("not a series")
 	}
 	if err := CheckTerms(t); err != nil {
-		return err
+		return "", err
 	}
 	unlock, err := s.lock()
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer unlock()
 	l, err := s.load(false)
 	if err != nil {
-		return err
+		return "", err
 	}
 	w, err := s.writerFor(l, false)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if err := l.canWrite(w); err != nil {
-		return err
+		return "", err
 	}
 	path := s.permitPath(series)
 	old, err := readPlain(path)
 	switch {
 	case last == "" && !errors.Is(err, os.ErrNotExist):
-		return ErrPermitChanged
+		return "", ErrPermitChanged
 	case last != "" && err != nil:
-		return ErrPermitChanged
+		return "", ErrPermitChanged
 	case last != "" && !bytes.HasSuffix(old, []byte("\n"+last+"\n")) && string(old) != last+"\n":
-		return ErrPermitChanged
+		return "", ErrPermitChanged
 	}
 	line := "terms\t" + s.nowString() + "\t" + string(t.canonical())
 	if other := s.labelElsewhere(series, t.Label); other != "" {
-		return fmt.Errorf("another permission, series %s, has the label %s", other, t.Label)
+		return "", fmt.Errorf("another permission, series %s, has the label %s", other, t.Label)
+	}
+	kept := ""
+	if fresh {
+		kept = path + ".unchecked-" + s.Now().UTC().Format("20060102T150405Z")
+		if err := os.Rename(path, kept); err != nil {
+			return "", err
+		}
+		old = nil
 	}
 	tag, err := signPermitTag(w.signer, tagged(series, old, line))
 	if err != nil {
-		return err
+		return kept, err
 	}
-	return writeFileAtomic(path, append(old, line+"\t"+tag+"\n"...), 0o600)
+	return kept, writeFileAtomic(path, append(old, line+"\t"+tag+"\n"...), 0o600)
 }
 
 // labelElsewhere names a permission of another series that holds label, or

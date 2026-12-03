@@ -101,7 +101,9 @@ func permitFiles(t *testing.T, log string) []string {
 	entries, _ := os.ReadDir(filepath.Join(log, "local", "permits"))
 	var names []string
 	for _, e := range entries {
-		names = append(names, e.Name())
+		if core.IsSeries(e.Name()) {
+			names = append(names, e.Name())
+		}
 	}
 	return names
 }
@@ -205,7 +207,12 @@ func TestPermitMake(t *testing.T) {
 		t.Errorf("a date: %d %s\n%s", code, v.Since, seen)
 	}
 	// A label of .. is a label, and no path.
-	// Each permission has a folder of its own.
+	// Each permission has a folder of its own, also through a link.
+	link2 := filepath.Join(t.TempDir(), "alias")
+	os.Symlink(p.out, link2)
+	if _, errs, code := run(t, p.log, "", "permit", "make", "-for", p.address, "-label", "Cy", "-type", "lab.*", "-since", permitStart, "-out", link2); code != 1 || !strings.Contains(errs, "is a folder of your permission for") {
+		t.Errorf("a second permission in one folder, through a link: %d %s", code, errs)
+	}
 	if _, errs, code := run(t, p.log, "", "permit", "make", "-for", p.address, "-label", "..", "-type", "lab.*", "-since", permitStart, "-out", p.out); code != 1 || !strings.Contains(errs, "is a folder of your permission for") {
 		t.Errorf("a second permission in one folder: %d %s", code, errs)
 	}
@@ -252,6 +259,20 @@ func TestPermitPicks(t *testing.T) {
 	}
 	if v, code := p.show(t, "Ana"); code != 1 || v.State != "absent" {
 		t.Errorf("a planted record is a permission: %d %+v", code, v)
+	}
+	// Nor can a share record be planted: only bean share writes one. So
+	// nothing that runs bean append or bean add forges what went.
+	plantedShare := `{"type":"share","value":{"n":1,"unit":"{record}"},"times":{"observed":null},"source":{"system":"bean-share","adapter":"t@1","ref":null},"context":{"records":["` + late + `"],"series":"` + strings.Repeat("b", 32) + `"}}` + "\n"
+	for _, args := range [][]string{{"append"}, {"append", "-corrections"}} {
+		if _, errs, code := run(t, p.log, plantedShare, args...); code != 1 || !strings.Contains(errs, "only bean share writes a share record") {
+			t.Errorf("%v wrote a share record: %d %s", args, code, errs)
+		}
+	}
+	if _, errs, code := run(t, p.log, "", "add", "share", "1"); code != 1 || !strings.Contains(errs, "only bean share writes a share record") {
+		t.Errorf("add wrote a share record: %d %s", code, errs)
+	}
+	if shares(t, p.log) != 0 {
+		t.Error("a share record was planted")
 	}
 	p.make(t)
 	v, code := p.show(t, "Ana")
@@ -481,7 +502,7 @@ func TestPermitTagged(t *testing.T) {
 	if v, code := p.show(t, "Ana"); code != 1 || v.State != "absent" || !strings.Contains(v.Problem, "do not pass their tag") {
 		t.Errorf("a label changed by an editor: %d %+v", code, v)
 	}
-	if out, errs, code := run(t, p.log, "", "permit", "stop", series); code != 0 || !strings.Contains(out, "stopped: your permission for Eve") {
+	if out, errs, code := run(t, p.log, "", "permit", "stop", series); code != 0 || !strings.Contains(out, "stopped: the permission of series "+series+", whose terms do not pass their tag") || strings.Contains(out, "Eve") {
 		t.Errorf("stop by series: %d %s%s", code, out, errs)
 	}
 	// A make over a file whose address an editor changed names the tag,
@@ -576,6 +597,24 @@ func TestPermitAfterRotate(t *testing.T) {
 	p.make(t)
 	if v, code := p.show(t, "Ana"); code != 0 || v.State != "in-force" || len(permitFiles(t, p.log)) != 2 {
 		t.Errorf("after make: %d %+v", code, v)
+	}
+	// bean signed none of the old lines: the old file is kept beside, under
+	// a name that is no series, and the new file holds one line.
+	entries, _ := os.ReadDir(filepath.Join(p.log, "local", "permits"))
+	kept := 0
+	for _, e := range entries {
+		if strings.Contains(e.Name(), ".unchecked-") {
+			kept++
+		}
+	}
+	data, _ := os.ReadFile(filepath.Join(p.log, "local", "permits", findSeries(t, p, "Ana")))
+	if kept != 1 || strings.Count(string(data), "\n") != 1 {
+		t.Errorf("make over an unchecked file: %d kept\n%s", kept, data)
+	}
+	// A stopped permission that make resumes says so.
+	seen, _ = onTerminal(t, p.log, [][2]string{{permitGateLine, p.words}, {permitAsk, "n"}}, "permit", "make", "-for", p.address, "-label", "Bo", "-type", "lab.*", "-since", permitStart, "-out", other)
+	if !strings.Contains(seen, "You stopped this permission on ") || !strings.Contains(seen, "These terms resume it") {
+		t.Errorf("make does not say that it resumes a stop:\n%s", seen)
 	}
 }
 
@@ -772,6 +811,30 @@ func TestPermitSignalBeforeRecord(t *testing.T) {
 	assertNoPart(t, p.out)
 }
 
+func findSeries(t *testing.T, p permitSetup, label string) string {
+	t.Helper()
+	v, _ := p.show(t, label)
+	return v.Series
+}
+
+// TestPermitAgainUnpaired: -again leaves out a record of an agent that the
+// person unpaired since, as a pattern does.
+func TestPermitAgainUnpaired(t *testing.T) {
+	p := newPermitSetup(t)
+	run(t, p.log, "", "agent", "init", "-label", "turned")
+	agent := p.add(t, "lab.hdl", "50", "-unit", "mg/dL", "-at", "2026-12-02T09:00:00Z", "-agent")
+	p.add(t, "lab.ldl", "120", "-unit", "mg/dL", "-at", "2026-12-02T09:00:00Z")
+	p.make(t)
+	seen, _ := p.share(t)
+	id := lineAfter(seen, "share record ")
+	os.Remove(packageOf(t, seen))
+	run(t, p.log, "", "unpair", "turned")
+	seen, code := p.share(t, "-again", id)
+	if code != 0 || !strings.Contains(seen, "not shared: lab.hdl "+agent[7:19]) || !strings.Contains(seen, "shared 1 records") {
+		t.Errorf("-again with an unpaired agent's record: %d\n%s", code, seen)
+	}
+}
+
 func waitFor(t *testing.T, ok func() bool) {
 	t.Helper()
 	for range 400 {
@@ -854,6 +917,10 @@ func TestPermitNewMachine(t *testing.T) {
 	os.RemoveAll(filepath.Join(laptop, "local", "permits"))
 	q := p
 	q.log = laptop
+	q.out = t.TempDir() // the new machine has a folder of its own
+	// Times in the file and in a record are to the second: the new machine
+	// makes its terms a second later than the last share.
+	time.Sleep(1100 * time.Millisecond)
 	answers := [][2]string{{permitGateLine, p.words}, {permitAsk, "n"}}
 	seen, _ = onTerminal(t, laptop, answers, q.makeArgs()...)
 	if !strings.Contains(seen, id) || !strings.Contains(seen, "lab.ldl: 1, of which 0 a share of this permission lists already") {
@@ -864,6 +931,11 @@ func TestPermitNewMachine(t *testing.T) {
 	}
 	if v, _ := q.show(t, "Ana"); len(v.Waiting) != 0 || len(v.Shares) != 1 {
 		t.Errorf("-continue: %+v", v)
+	}
+	// A share made on the other machine is not named as gone here: its
+	// package is there, if anywhere.
+	if out, _, _ := run(t, laptop, "", "share", "-permit", "Ana"); !strings.Contains(out, "nothing new for Ana") || strings.Contains(out, "has no package waiting") {
+		t.Errorf("a share of the other machine is named as gone:\n%s", out)
 	}
 }
 

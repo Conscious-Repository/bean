@@ -219,7 +219,7 @@ $ bean check-bundle -key ~/keys/bean-reader.key -signer "<your eight identity wo
 - **The address and its words.** bean asks for the eight address words once, at `make`. It does not ask for them again for each package.
 - **The types.** Each `-type` is a type, or a prefix that ends in `*`. A `*` alone is refused: it would pick every type, also one that an importer made up.
 - **The start.** It is required. A record is covered when its observed time is at or after it. A date is read in the zone of the machine, and bean shows the instant.
-- **The folder.** bean writes each package there. It must be there, and outside the log. Each permission has a folder of its own: its packages are named only by their share ids.
+- **The folder.** bean writes each package there. It must be there, and outside the log. Each permission has a folder of its own, also through a link: its packages are named only by their share ids.
 - **The label.** It is your name for the reader. One label is one reader on this machine. bean compares labels without regard to letter case. A label does not start with `-`.
 
 **What it does not do.**
@@ -268,10 +268,12 @@ A file whose name ends in `.bean` is whole. Its name is the id of its share reco
 - An editor that changes the address, the types, the start, the folder, the label or the series breaks the tag. bean then seals nothing.
 - On a frozen identity no permission is in force, and `bean permit show` says `unreadable`.
 - A stop counts also after a change of key. Then `show` says `stopped`, and does not show terms whose tag does not pass.
-- `make` on a file that does not pass its tag says so, and names the folders that its lines give. It keeps those lines as they are.
+- `make` on a file that does not pass its tag says so, and names the folders that its lines gave. It signs none of those lines: it keeps the file beside the new one, as `<series>.unchecked-<time>`, and starts the new file with the new terms.
+- `make` on a stopped permission says so, with the time of the stop: the new terms resume it.
 - The tag tells bean only that this machine's key signed these terms. A program that runs as you can read the key and make a tag. It is no proof to anyone else.
 
 **What went is in the log.** Each share under a permission has `context.series`, the name of its file. The log is the list of what went: nothing is written twice.
+- Only `bean share` writes a share record. `bean append` and `bean add` refuse the type `share`, as an importer's records do. So nothing that runs them can mark a record as gone.
 
 - On a new laptop the terms are not there. Make the permission again with `-continue <the id of its last share>`, and the series goes on. Stop the permission on the old machine: each machine makes its own packages, and knows of the other's only after a sync.
 - bean cannot tell to whom a series went. `-continue` with the share of another reader keeps from this reader each record that that series lists.
@@ -300,6 +302,8 @@ A file whose name ends in `.bean` is whole. Its name is the id of its share reco
 - So `bundle ok` and exit 0 mean that the signer signed this share. They do not mean that it is the latest.
 - Whoever carries or holds the file can put an older package of the signer in its place. bean keeps no digest of a package that it sealed, so `show` does not see such a swap.
 - The check shows the key that signed, and the sender's lines print it. Note it once. A package that another key signed means that the signer changed their key, or that someone holds an old one: then ask the signer.
+- Noting the key does not help when the noted key itself was stolen. Then a package of it looks right. A signer who changes their key because it was stolen tells the reader the new key, by another way.
+- The time of a share is the signer's clock. A holder of the key can set it.
 - Whoever reads your log sees which shares belong to one series. They cannot tell who the reader is.
 
 ## What goes in

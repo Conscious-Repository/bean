@@ -82,6 +82,7 @@ func (s *Store) signPartial(line []byte, from origin) (string, []byte, error) {
 		return "", nil, err
 	}
 	w.importer = from == byImporter
+	w.share = !w.importer
 	var key []byte
 	if w.secret != nil {
 		key = DedupeKey(w.secret)
