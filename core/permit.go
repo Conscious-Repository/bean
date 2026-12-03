@@ -75,7 +75,10 @@ type Permit struct {
 	Last    string       // the last line, as it is in the file
 	Stopped bool         // the last line is a stop
 	Problem string       // why the permission is unreadable, or ""
-	Outs    []string     // each folder that a line of terms names, first to last
+	// Unverified: the last terms do not pass their tag, under a stop. The
+	// stop counts, and the terms are not shown as the person's.
+	Unverified bool
+	Outs       []string // each folder that a line of terms names, first to last
 }
 
 // State is one word: in-force, stopped or unreadable.
@@ -267,9 +270,14 @@ func parsePermit(p *Permit, data []byte, key string) {
 		return // a stop needs no key: StopPermit reads with none
 	}
 	// The last terms are checked under a stop too: terms that do not pass
-	// their tag are never shown as the person's.
+	// their tag are never shown as the person's. The stop still counts: it
+	// is the person's word, also after a change of key.
 	body := terms[:strings.LastIndexByte(terms, '\t')]
 	if key == "" || verifyPermitTag(key, tagged(p.Series, data[:before], body), tag) != nil {
+		if p.Stopped {
+			p.Unverified = true
+			return
+		}
 		// The terms are kept: bean names them, and seals nothing.
 		p.Problem = "the tag of its terms does not hold under your personal key of today: the file was changed, or your key changed since the permission was made"
 	}

@@ -764,7 +764,8 @@ func TestSealPackageTo(t *testing.T) {
 // and its exit code. The test is skipped when there is no python3. An
 // answer "<CTRL-C>" types Ctrl-C, "<CTRL-BACKSLASH>" types Ctrl-\, and
 // "<SIGTERM>" and "<SIGHUP>" send that signal to bean. "<RAW>" types what
-// follows it, with no Enter. "<WAIT>path|answer" makes path.reached, waits
+// follows it, with no Enter. "answer<THEN-SIGTERM>" types the answer and sends SIGTERM a second
+// later. "<WAIT>path|answer" makes path.reached, waits
 // until the file path is there, then types the answer. With BEAN_TEST_ECHO set, the last line says whether the terminal
 // echoes after bean ended: "echo on" or "echo off". BEAN_TEST_STDERR and
 // BEAN_TEST_STDIN name a file in place of the terminal. BEAN_TEST_TYPEAHEAD
@@ -818,13 +819,22 @@ while True:
             os.write(fd, b"\x03")
         elif answer == b"<CTRL-BACKSLASH>":
             os.write(fd, b"\x1c")
+        elif b"<THEN-SIGTERM>" in answer and not answer.startswith(b"<WAIT>"):
+            os.write(fd, answer.split(b"<THEN-SIGTERM>")[0] + b"\n")
+            time.sleep(1)
+            os.kill(pid, signal.SIGTERM)
         elif answer.startswith(b"<WAIT>"):
             flag, _, rest = answer[6:].partition(b"|")
             open(flag + b".reached", "wb").close()
             while not os.path.exists(flag):
                 time.sleep(0.05)
             end = time.time() + 20
-            os.write(fd, rest + b"\n")
+            if b"<THEN-SIGTERM>" in rest:
+                os.write(fd, rest.split(b"<THEN-SIGTERM>")[0] + b"\n")
+                time.sleep(1)
+                os.kill(pid, signal.SIGTERM)
+            else:
+                os.write(fd, rest + b"\n")
         elif answer.startswith(b"<RAW>"):
             os.write(fd, answer[5:])
         else:

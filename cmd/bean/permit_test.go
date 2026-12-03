@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -203,7 +204,11 @@ func TestPermitMake(t *testing.T) {
 		t.Errorf("a date: %d %s\n%s", code, v.Since, seen)
 	}
 	// A label of .. is a label, and no path.
-	seen, code = onTerminal(t, p.log, [][2]string{{permitGateLine, p.words}, {permitAsk, "y"}}, "permit", "make", "-for", p.address, "-label", "..", "-type", "lab.*", "-since", permitStart, "-out", p.out)
+	// Each permission has a folder of its own.
+	if _, errs, code := run(t, p.log, "", "permit", "make", "-for", p.address, "-label", "..", "-type", "lab.*", "-since", permitStart, "-out", p.out); code != 1 || !strings.Contains(errs, "is a folder of your permission for") {
+		t.Errorf("a second permission in one folder: %d %s", code, errs)
+	}
+	seen, code = onTerminal(t, p.log, [][2]string{{permitGateLine, p.words}, {permitAsk, "y"}}, "permit", "make", "-for", p.address, "-label", "..", "-type", "lab.*", "-since", permitStart, "-out", t.TempDir())
 	if code != 0 || len(permitFiles(t, p.log)) != 2 {
 		t.Fatalf("label ..: %d %v\n%s", code, permitFiles(t, p.log), seen)
 	}
@@ -270,7 +275,7 @@ func TestPermitPicks(t *testing.T) {
 	var sawUndated, sawNote bool
 	for _, r := range v.NotShared {
 		sawUndated = sawUndated || (r.ID == g.ID && strings.Contains(r.Reason, "no observed time"))
-		sawNote = sawNote || (strings.Contains(r.Reason, note[7:19]) && strings.Contains(r.Reason, "no pattern of the permission picks it"))
+		sawNote = sawNote || (r.ID == note && r.Type == "note" && strings.Contains(r.Reason, "no pattern of the permission picks it"))
 	}
 	if !sawUndated || !sawNote || v.KeepsFile != 1 {
 		t.Errorf("not shared: undated %v, note %v, keeps a file %d\n%+v", sawUndated, sawNote, v.KeepsFile, v.NotShared)
@@ -333,7 +338,7 @@ func TestSharePermit(t *testing.T) {
 	if strings.Contains(seen, forKeyGateLine) {
 		t.Errorf("the review says that bean checked the address words now:\n%s", seen)
 	}
-	for _, want := range []string{"Under your permission for Ana", "The address words of its address, for you to know: " + p.words, "By type: lab.ldl 1.", "The address words of this address passed the gate once, at bean permit make, when these terms were made on ", "That check shows that you signed, and not which share it is. It passes any share that you ever signed"} {
+	for _, want := range []string{"Under your permission for Ana", "The address words of its address, for you to know: " + p.words, "By type: lab.ldl 1.", "The tag of the terms shows only that this machine's key signed them, on ", "That check shows that your identity signed, and not which share it is. It passes any share that you ever signed"} {
 		if !strings.Contains(seen, want) {
 			t.Errorf("the review does not say %q:\n%s", want, seen)
 		}
@@ -438,7 +443,7 @@ func TestPermitTagged(t *testing.T) {
 	file := filepath.Join(p.log, "local", "permits", series)
 	good, _ := os.ReadFile(file)
 	_, other, _ := newAddress(t, "thief.key")
-	elsewhere := t.TempDir()
+	elsewhere := filepath.Join(t.TempDir(), "gone") // a folder that is not there: the tag is said first
 	for name, edit := range map[string][2]string{
 		"address": {p.address, other},
 		"types":   {`"lab.*"`, `"lab.ldl"`},
@@ -512,14 +517,31 @@ func TestPermitAfterRotate(t *testing.T) {
 	p := newPermitSetup(t)
 	p.add(t, "lab.ldl", "120", "-unit", "mg/dL", "-at", "2026-12-02T09:00:00Z")
 	p.make(t)
+	// A second permission, which the person stopped.
+	other := t.TempDir()
+	if seen, code := onTerminal(t, p.log, [][2]string{{permitGateLine, p.words}, {permitAsk, "y"}}, "permit", "make", "-for", p.address, "-label", "Bo", "-type", "lab.*", "-since", permitStart, "-out", other); code != 0 {
+		t.Fatalf("make Bo: %d\n%s", code, seen)
+	}
+	run(t, p.log, "", "permit", "stop", "Bo")
 	if out, errs, code := run(t, p.log, p.initWords, "rotate", "-seal-all"); code != 0 {
 		t.Fatalf("rotate: %s%s", out, errs)
 	}
 	if v, code := p.show(t, "Ana"); code != 1 || v.State != "unreadable" {
 		t.Errorf("after a change of key: %d %+v", code, v)
 	}
+	// A stop wins over a tag of a retired key: Bo stays stopped, and its
+	// terms are not shown.
+	if v, code := p.show(t, "Bo"); code != 1 || v.State != "stopped" || v.Address != "" {
+		t.Errorf("a stopped permission after a change of key: %d %+v", code, v)
+	}
+	// A make over a file that does not pass its tag says so, and names the
+	// folders that its lines give.
+	seen, _ := onTerminal(t, p.log, [][2]string{{permitGateLine, p.words}, {permitAsk, "n"}}, p.makeArgs()...)
+	if !strings.Contains(seen, "The file of this permission does not pass its tag under your key of today") || !strings.Contains(seen, p.out) {
+		t.Errorf("make over an unreadable file:\n%s", seen)
+	}
 	p.make(t)
-	if v, code := p.show(t, "Ana"); code != 0 || v.State != "in-force" || len(permitFiles(t, p.log)) != 1 {
+	if v, code := p.show(t, "Ana"); code != 0 || v.State != "in-force" || len(permitFiles(t, p.log)) != 2 {
 		t.Errorf("after make: %d %+v", code, v)
 	}
 }
@@ -533,17 +555,25 @@ func TestPermitStop(t *testing.T) {
 	p.make(t)
 	seen, _ := p.share(t)
 	path := packageOf(t, seen)
-	keep := map[string]string{"notes.txt": "mine", strings.Repeat("a", 64) + ".bean": "another package"}
+	keep := map[string]string{"notes.txt": "mine", "x.bean": "no package of bean"}
 	for name, text := range keep {
 		os.WriteFile(filepath.Join(p.out, name), []byte(text), 0o600)
 	}
+	// A package whose share record is not in the log, as after bean purge
+	// of that record: show names it, and a stop moves it too.
+	orphan := filepath.Join(p.out, strings.Repeat("a", 64)+".bean")
+	os.WriteFile(orphan, []byte("sealed"), 0o600)
+	if v, _ := p.show(t, "Ana"); len(v.Orphans) != 1 || v.Orphans[0] != orphan {
+		t.Errorf("show does not name a package with no share record: %+v", v.Orphans)
+	}
 	out, errs, code := run(t, p.log, "", "permit", "stop", "Ana")
-	if code != 0 || !strings.Contains(out, "1 waiting packages moved") || !strings.Contains(out, "bean deleted nothing") {
+	if code != 0 || !strings.Contains(out, "2 waiting packages moved") || !strings.Contains(out, "bean deleted nothing") {
 		t.Fatalf("stop: %d\n%s%s", code, out, errs)
 	}
-	stopped := filepath.Join(p.out, "stopped", filepath.Base(path))
-	if _, err := os.Stat(stopped); err != nil {
-		t.Errorf("the package is not in stopped: %v", err)
+	for _, moved := range []string{path, orphan} {
+		if _, err := os.Stat(filepath.Join(p.out, "stopped", filepath.Base(moved))); err != nil {
+			t.Errorf("the package is not in stopped: %v", err)
+		}
 	}
 	for name := range keep {
 		if _, err := os.Stat(filepath.Join(p.out, name)); err != nil {
@@ -659,6 +689,43 @@ func TestPermitWhileDeciding(t *testing.T) {
 	r = <-done
 	if r.code != 1 || !strings.Contains(r.seen, "the permission changed while you decided") || shares(t, p.log) != 1 {
 		t.Errorf("a stop while deciding: %d\n%s", r.code, r.seen)
+	}
+	assertNoPart(t, p.out)
+}
+
+// TestPermitSignalBeforeRecord: a signal while share -permit waits for the
+// lock of the log ends bean. No share record is written, and the empty
+// file is removed.
+func TestPermitSignalBeforeRecord(t *testing.T) {
+	p := newPermitSetup(t)
+	p.add(t, "lab.ldl", "120", "-unit", "mg/dL", "-at", "2026-12-02T09:00:00Z")
+	p.make(t)
+	flag := filepath.Join(t.TempDir(), "go")
+	type result struct {
+		seen string
+		code int
+	}
+	done := make(chan result)
+	go func() {
+		seen, code := onTerminal(t, p.log, [][2]string{{permitAsk, "<WAIT>" + flag + "|y<THEN-SIGTERM>"}}, "share", "-permit", "Ana")
+		done <- result{seen, code}
+	}()
+	waitFor(t, func() bool { _, err := os.Stat(flag + ".reached"); return err == nil })
+	// The test holds the lock of the log, so bean waits after the answer.
+	f, err := os.OpenFile(filepath.Join(p.log, "local", "lock"), os.O_RDWR|os.O_CREATE, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(flag, nil, 0o600)
+	r := <-done
+	syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
+	seen, code := r.seen, r.code
+	if code != 128+int(syscall.SIGTERM) || !strings.Contains(seen, "stopped by terminated; nothing was shared") || shares(t, p.log) != 0 {
+		t.Errorf("a signal while waiting for the lock: %d\n%s", code, seen)
 	}
 	assertNoPart(t, p.out)
 }

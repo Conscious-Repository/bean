@@ -229,7 +229,7 @@ States a standing permission: to whom later results of these types go. The perso
 
 - Each flag but `-continue` is required. `-type` may repeat. Each is a type, or a prefix that ends in `*`. A `*` alone is refused, exit 2.
 - `-since` is the start. A date is read in the zone of the machine. Without it, exit 2.
-- `-out` is a folder that is there, outside the log.
+- `-out` is a folder that is there, outside the log, and no folder of another permission.
 - It stops on a frozen identity, exit 4, before it asks for anything. Then it asks for the eight address words. Wrong words write nothing.
 - It shows the terms, what the permission means, and how many current records the terms cover today, by type, and asks.
 - A label that is there, compared without regard to case, with the same address adds new terms to that permission. With another address it is refused.
@@ -242,6 +242,9 @@ Shows each permission, or one. It needs no terminal and shows no value. It shows
 
 - The first line is one word: `in-force`, `stopped`, `unreadable` or `absent`. With a label, the exit is 0 for `in-force` and 1 for the others. A wrong flag exits 2.
 - `unreadable` is also the word on a frozen identity, and for a label when a file of `local/permits` does not read at all. Then a `why` line says so.
+- `in-force` is what the file says now. An editor, or an older backup of the file, can take a stop back. `share -permit` also needs the folder to be there.
+- A stopped permission stays `stopped` after a change of key, and its terms are not shown.
+- `orphan` lines name a package in the folder whose share record is not in the log. Do not send it.
 - Then the label, the series, the address, the types, the start and the folder.
 - Each share of the permission: its id, its time, its count of records, and where its file is. That is `waiting`, `sent`, `stopped`, `not-whole` or `not-there`.
 - Each record that waits, by id and type. Each record that is not shared, with the reason. A `.bean.part` file with no share in the log.

@@ -261,8 +261,8 @@ func TestFinishPermitShare(t *testing.T) {
 	lines := strings.Split(strings.TrimSuffix(string(pdata), "\n"), "\n")
 	forged := strings.Replace(lines[0], `"label":"Ana"`, `"label":"Eve"`, 1)
 	os.WriteFile(ppath, []byte(strings.Join(append(lines, forged, lines[len(lines)-1]), "\n")+"\n"), 0o600)
-	if p := s.ReadPermit(series); p.State() != "unreadable" {
-		t.Errorf("forged terms under a stop: %s", p.State())
+	if p := s.ReadPermit(series); p.State() != "stopped" || !p.Unverified {
+		t.Errorf("forged terms under a stop: %s %v", p.State(), p.Unverified)
 	}
 	os.WriteFile(ppath, pdata, 0o600)
 	f = open("d.bean")
