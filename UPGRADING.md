@@ -40,7 +40,7 @@ Do not run `purge` or `gc` on the copies. Only they erase anything.
 
 ### 0.8.10 (not released)
 
-No record changes, and `bean verify`, `bean ls` and `bean rotate` print the same for an existing log. One record gains an optional member: a share under a standing permission ([DECISIONS 370](docs/DECISIONS.md)).
+No record changes, and `bean verify`, `bean ls` and `bean rotate` print the same for an existing log with no permission. One record gains an optional member: a share under a standing permission ([DECISIONS 370](docs/DECISIONS.md)).
 
 - **New: `bean permit make`, `show` and `stop`, and `bean share -permit <label>`.** [SHARE.md](docs/SHARE.md#a-standing-permission) says what they do. A log with no permission prints as before.
 - **A share under a permission holds `context.series`,** 32 hex digits. No rule of a bundle reads it. Release 0.8.9 and `tools/second/checkbundle.py` pass such a bundle, and print nothing of the member.

@@ -311,7 +311,7 @@ func parsePermit(p *Permit, data []byte, key string) {
 			return
 		}
 		// The terms are kept: bean names them, and seals nothing.
-		p.Problem = "the tag of its terms does not hold under your personal key of today: the file was changed, or your key changed since the permission was made"
+		p.Problem = "the tag of its terms does not hold under your personal key of today: the file was changed, or your key changed since the permission was made. After a change of key, run bean permit make again"
 	}
 }
 

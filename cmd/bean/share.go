@@ -1025,6 +1025,14 @@ func cmdCheckBundle(args []string) {
 			lines, verdict = refusedHead(res), "bundle REFUSED: it is not the one that you named. Its records are not shown."
 		} else {
 			lines = lines[:len(lines)-1]
+			// With -signer alone no share id comes by another way: the line
+			// that asks for one gives way to the line on what the check
+			// shows (DECISIONS 370).
+			if want.id == "" {
+				lines = slices.DeleteFunc(lines, func(l string) bool {
+					return strings.HasPrefix(l, "Ask the signer, by another way than this package came")
+				})
+			}
 		}
 		lines = append(append(lines, told...), verdict)
 	}

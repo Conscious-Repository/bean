@@ -279,7 +279,9 @@ func TestPermitPicks(t *testing.T) {
 	if shares(t, p.log) != 0 {
 		t.Error("a share record was planted")
 	}
-	p.make(t)
+	if seen := p.make(t); !strings.Contains(seen, "1 more of these types were observed before the start, and do not go") {
+		t.Errorf("make does not count what lies before the start:\n%s", seen)
+	}
 	v, code := p.show(t, "Ana")
 	if code != 0 {
 		t.Fatalf("show: %d %+v", code, v)
@@ -365,7 +367,7 @@ func TestSharePermit(t *testing.T) {
 	if strings.Contains(seen, forKeyGateLine) {
 		t.Errorf("the review says that bean checked the address words now:\n%s", seen)
 	}
-	for _, want := range []string{"Under your permission for Ana", "The address words of its address, for you to know: " + p.words, "By type: lab.ldl 1.", "The tag of the terms shows only that this machine's key signed them, on ", "That check shows that your identity signed, and not which share it is. It passes any share that you ever signed", "The key that signed, which the reader's check shows:"} {
+	for _, want := range []string{"Under your permission for Ana", "The address words of its address, for you to know: " + p.words, "By type: lab.ldl 1.", "The tag of the terms shows only that your personal key signed them. The time written in them is ", "That check shows that your identity signed, and not which share it is. It passes any share that you ever signed", "The key that signed, which the reader's check shows:"} {
 		if !strings.Contains(seen, want) {
 			t.Errorf("the review does not say %q:\n%s", want, seen)
 		}
@@ -386,7 +388,7 @@ func TestSharePermit(t *testing.T) {
 	idOut, _, _ := run(t, p.log, "", "whoami")
 	signer := core.IDWords(lineAfter(idOut, "identity "))
 	out, errs, code := run(t, t.TempDir(), "", "check-bundle", "-key", p.key, "-signer", signer, path)
-	if code != 0 || !strings.Contains(out, "bundle ok") || !strings.Contains(out, first[7:19]) || strings.Contains(out, early[7:19]) || strings.Contains(out, "series") {
+	if code != 0 || !strings.Contains(out, "bundle ok") || !strings.Contains(out, first[7:19]) || strings.Contains(out, early[7:19]) || strings.Contains(out, "series") || strings.Contains(out, "Ask the signer, by another way") {
 		t.Errorf("the reader's check: %d\n%s\n%s", code, out, errs)
 	}
 	// Nothing new: nothing is written, exit 0.
@@ -525,6 +527,13 @@ func TestPermitTagged(t *testing.T) {
 		t.Errorf("a renamed file: %d %+v", code, v)
 	}
 	os.Rename(moved, file)
+	// A copy under another series fails its tag, and does not hide the
+	// person's own file.
+	os.WriteFile(moved, good, 0o600)
+	if v, code := p.show(t, "Ana"); code != 0 || v.State != "in-force" || v.Series != series {
+		t.Errorf("a copy under another series hides the file: %d %+v", code, v)
+	}
+	os.Remove(moved)
 	// A line that is neither terms nor a stop.
 	os.WriteFile(file, append(append([]byte{}, good...), "go\n"...), 0o600)
 	if out, _, code := run(t, p.log, "", "permit", "show"); code != 0 || !strings.Contains(out, "unreadable\nseries "+series) {
@@ -644,7 +653,7 @@ func TestPermitStop(t *testing.T) {
 	// of that record: show names it, and a stop moves it too.
 	orphan := filepath.Join(p.out, strings.Repeat("a", 64)+".bean")
 	os.WriteFile(orphan, []byte("sealed"), 0o600)
-	if v, _ := p.show(t, "Ana"); len(v.Orphans) != 1 || v.Orphans[0] != orphan {
+	if v, _ := p.show(t, "Ana"); len(v.Orphans) != 1 || v.Orphans[0] != orphan || !strings.Contains(strings.Join(v.Warnings, " "), "whose share record is not in your log") {
 		t.Errorf("show does not name a package with no share record: %+v", v.Orphans)
 	}
 	out, errs, code := run(t, p.log, "", "permit", "stop", "Ana")
@@ -875,6 +884,49 @@ func TestPermitAgainTerms(t *testing.T) {
 	}
 }
 
+// TestPermitForeignShare: a share record that bean did not write, signed
+// by the person's key, counts. Its list can hold anything: an entry that is
+// no record id is not read, and nothing breaks. show and bean import name
+// the share as one with no package.
+func TestPermitForeignShare(t *testing.T) {
+	path := importerOnPath(t)
+	p := newPermitSetup(t)
+	ldl := p.add(t, "lab.ldl", "120", "-unit", "mg/dL", "-at", "2026-12-02T09:00:00Z")
+	p.make(t)
+	series := permitFiles(t, p.log)[0]
+	s := core.Open(p.log)
+	id, _ := s.Identity()
+	local, err := s.ReadLocal()
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := map[string]any{"v": 0.0, "nonce": core.NewNonce(), "type": "share", "subject": id, "author": id, "kid": local.Signer.Public(),
+		"value":   map[string]any{"n": 2.0, "unit": "{record}"},
+		"times":   map[string]any{"observed": nil, "imported": "2026-12-03T00:00:00Z"},
+		"source":  map[string]any{"system": "bean-share", "adapter": "bean@0.8.9", "ref": nil},
+		"context": map[string]any{"records": []any{"x", ldl}, "proof": []any{}, "series": series}}
+	fid, data, err := core.SignRecord(o, local.Signer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := filepath.Join(p.log, core.PathOf(fid))
+	os.MkdirAll(filepath.Dir(f), 0o700)
+	os.WriteFile(f, data, 0o600)
+	if out, errs, code := run(t, p.log, "", "share", "-permit", "Ana", "-again", fid[7:19]); code == 2 || strings.Contains(errs, "panic") {
+		t.Errorf("-again over a share with an entry that is no id: %d\n%s%s", code, out, errs)
+	}
+	v, _ := p.show(t, "Ana")
+	if len(v.Waiting) != 0 || !strings.Contains(strings.Join(v.Warnings, " "), "has no package") {
+		t.Errorf("a share from elsewhere: %+v", v)
+	}
+	csv := filepath.Join(t.TempDir(), "a.csv")
+	os.WriteFile(csv, []byte("time,value\n2026-11-02T09:00:00Z,7\n"), 0o600)
+	out, _, _ := runPath(t, p.log, path, "import", "-yes", "csv", "-type", "weight", csv)
+	if !strings.Contains(out, "a share under your permission for Ana has no package") {
+		t.Errorf("import says nothing of a share with no package:\n%s", out)
+	}
+}
+
 func findSeries(t *testing.T, p permitSetup, label string) string {
 	t.Helper()
 	v, _ := p.show(t, label)
@@ -944,8 +996,13 @@ func TestPermitShowsParts(t *testing.T) {
 	if v, _ := p.show(t, "Ana"); v.Shares[0].File != "not-whole" || !strings.Contains(strings.Join(v.Warnings, " "), "it can open with the reader's key") {
 		t.Errorf("a part with its record: %+v", v)
 	}
+	// A stop names a part that it leaves.
+	if out, _, _ := run(t, p.log, "", "permit", "stop", "Ana"); !strings.Contains(out, "a part of a package is still in "+path+".part") {
+		t.Errorf("stop says nothing of a part:\n%s", out)
+	}
+	p.make(t)
 	os.Remove(path + ".part")
-	if v, _ := p.show(t, "Ana"); v.Shares[0].File != "not-there" || len(v.Waiting) != 0 || !strings.Contains(strings.Join(v.Warnings, " "), "has no package, and its records count as gone") {
+	if v, _ := p.show(t, "Ana"); v.Shares[0].File != "not-there" || len(v.Waiting) != 0 || !strings.Contains(strings.Join(v.Warnings, " "), "has no package on this machine, and its records count as gone") {
 		t.Errorf("a package that is gone: %+v", v)
 	}
 	// The mend: -again makes the package again, with a review.
