@@ -230,7 +230,7 @@ States a standing permission: to whom later results of these types go. The perso
 
 - Each flag but `-continue` is required. `-type` may repeat. Each is a type, or a prefix that ends in `*`. A `*` alone is refused, exit 2.
 - `-since` is the start. A date is read in the zone of the machine. Without it, exit 2.
-- `-out` is a folder that is there, outside the log, and no folder of another permission, also through a link.
+- `-out` is a folder that is there and outside the log. It is no folder of another permission, also through a link, and lies neither inside one nor around one.
 - On a file that does not pass its tag, `make` signs none of its lines. It keeps the file as `<series>.unchecked-<time>` and starts a new one.
 - On a stopped permission, `make` says so: the new terms resume it.
 - It stops on a frozen identity, exit 4, before it asks for anything. Then it asks for the eight address words. Wrong words write nothing.
@@ -250,6 +250,8 @@ Shows each permission, or one. It needs no terminal and shows no value. It shows
 - `orphan` lines name a package in the folder whose share record is not in the log. Do not send it.
 - When a permission is not in force and a package of it still waits in its folder, a `warning` line says so. Run `stop` again, and send nothing.
 - When the folder of a permission in force is not there, a `warning` line says so: `share -permit` refuses until it is.
+- A `warning` line also names a part of a package, which can open with the reader's key. Another names a share with no package that was not made again.
+- `made` is the time of the terms that are in force. For terms that do not pass their tag, `show` gives no terms, and an `unchecked label` line. In `-json` the warnings are a list.
 - Then the label, the series, the address, the types, the start and the folder.
 - Each share of the permission: its id, its time, its count of records, and where its file is. That is `waiting`, `sent`, `stopped`, `not-whole` or `not-there`.
 - Each record that waits, by id and type. Each record that is not shared, with the reason. A `.bean.part` file with no share in the log.

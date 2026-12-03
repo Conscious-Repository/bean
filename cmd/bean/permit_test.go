@@ -172,7 +172,7 @@ func TestPermitMake(t *testing.T) {
 		t.Fatalf("the file is not named by a series: %v", files)
 	}
 	v, code := p.show(t, "ana")
-	if code != 0 || v.State != "in-force" || v.Address != p.address || v.Series != files[0] || v.Since != permitStart {
+	if code != 0 || v.State != "in-force" || v.Address != p.address || v.Series != files[0] || v.Since != permitStart || v.Made == "" {
 		t.Errorf("show: %d %+v", code, v)
 	}
 	if out, _, code := run(t, p.log, "", "permit", "show", "Ana"); code != 0 || !strings.HasPrefix(out, "in-force\n") {
@@ -207,6 +207,11 @@ func TestPermitMake(t *testing.T) {
 		t.Errorf("a date: %d %s\n%s", code, v.Since, seen)
 	}
 	// A label of .. is a label, and no path.
+	// Nor inside the folder of another, nor in its stopped.
+	os.Mkdir(filepath.Join(p.out, "stopped"), 0o700)
+	if _, errs, code := run(t, p.log, "", "permit", "make", "-for", p.address, "-label", "Di", "-type", "lab.*", "-since", permitStart, "-out", filepath.Join(p.out, "stopped")); code != 1 || !strings.Contains(errs, "lies inside one") {
+		t.Errorf("a permission in the stopped of another: %d %s", code, errs)
+	}
 	// Each permission has a folder of its own, also through a link.
 	link2 := filepath.Join(t.TempDir(), "alias")
 	os.Symlink(p.out, link2)
@@ -489,7 +494,7 @@ func TestPermitTagged(t *testing.T) {
 		if name == "label" {
 			label = "Bob"
 		}
-		if v, code := p.show(t, label); code != 1 || v.State != "unreadable" || v.Address != "" || v.Label != "" {
+		if v, code := p.show(t, label); code != 1 || v.State != "unreadable" || v.Address != "" || v.Label != "" || v.UncheckedLabel != label {
 			t.Errorf("%s changed: show %d %+v", name, code, v)
 		}
 		if seen, code := onTerminal(t, p.log, [][2]string{{permitAsk, "y"}}, "share", "-permit", label); code != 1 || !strings.Contains(seen, "not in force") || shares(t, p.log) != 0 {
@@ -560,10 +565,10 @@ func TestPermitAfterRotate(t *testing.T) {
 		t.Fatalf("make Bo: %d\n%s", code, seen)
 	}
 	run(t, p.log, "", "permit", "stop", "Bo")
-	if out, errs, code := run(t, p.log, p.initWords, "rotate", "-seal-all"); code != 0 || !strings.Contains(out, "2 standing permissions are not in force now") {
+	if out, errs, code := run(t, p.log, p.initWords, "rotate", "-seal-all"); code != 0 || !strings.Contains(out, "standing permissions not in force now: 1.") {
 		t.Fatalf("rotate: %s%s", out, errs)
 	}
-	if v, code := p.show(t, "Ana"); code != 1 || v.State != "unreadable" || len(v.Shares) != 1 || !strings.Contains(v.Warning, "still waits in its folder") {
+	if v, code := p.show(t, "Ana"); code != 1 || v.State != "unreadable" || len(v.Shares) != 1 || !strings.Contains(strings.Join(v.Warnings, " "), "still waits in its folder") {
 		t.Errorf("after a change of key, a package that waits is not said: %d %+v", code, v)
 	}
 	// A stop of a file that does not pass its tag moves the series' own
@@ -652,13 +657,13 @@ func TestPermitStop(t *testing.T) {
 			t.Errorf("stop moved or deleted %s", name)
 		}
 	}
-	if v, code := p.show(t, "Ana"); code != 1 || v.State != "stopped" || len(v.Shares) != 1 || v.Shares[0].File != "stopped" || v.Problem != "" || v.Warning != "" {
+	if v, code := p.show(t, "Ana"); code != 1 || v.State != "stopped" || len(v.Shares) != 1 || v.Shares[0].File != "stopped" || v.Problem != "" || len(v.Warnings) != 0 || v.Address != p.address {
 		t.Errorf("show after stop: %d %+v", code, v)
 	}
 	// A package that waits under a stopped permission is said.
 	back := filepath.Join(p.out, filepath.Base(path))
 	os.Rename(filepath.Join(p.out, "stopped", filepath.Base(path)), back)
-	if v, _ := p.show(t, "Ana"); !strings.Contains(v.Warning, "still waits in its folder") {
+	if v, _ := p.show(t, "Ana"); !strings.Contains(strings.Join(v.Warnings, " "), "still waits in its folder") {
 		t.Errorf("a package that waits under a stop is not said: %+v", v)
 	}
 	os.Rename(back, filepath.Join(p.out, "stopped", filepath.Base(path)))
@@ -921,11 +926,11 @@ func TestPermitShowsParts(t *testing.T) {
 		t.Errorf("a whole package and a stray part: %+v", v)
 	}
 	os.Rename(path, path+".part")
-	if v, _ := p.show(t, "Ana"); v.Shares[0].File != "not-whole" {
-		t.Errorf("a part with its record: %+v", v.Shares)
+	if v, _ := p.show(t, "Ana"); v.Shares[0].File != "not-whole" || !strings.Contains(strings.Join(v.Warnings, " "), "it can open with the reader's key") {
+		t.Errorf("a part with its record: %+v", v)
 	}
 	os.Remove(path + ".part")
-	if v, _ := p.show(t, "Ana"); v.Shares[0].File != "not-there" || len(v.Waiting) != 0 {
+	if v, _ := p.show(t, "Ana"); v.Shares[0].File != "not-there" || len(v.Waiting) != 0 || !strings.Contains(strings.Join(v.Warnings, " "), "has no package, and its records count as gone") {
 		t.Errorf("a package that is gone: %+v", v)
 	}
 	// The mend: -again makes the package again, with a review.
@@ -1089,7 +1094,7 @@ func TestPermitImportLine(t *testing.T) {
 	data, _ := os.ReadFile(file)
 	os.WriteFile(file, []byte(strings.Replace(string(data), `"lab.*"`, `"lab.l*"`, -1)), 0o600)
 	out, _, _ = runPath(t, p.log, path, "import", "-yes", "csv", "-type", "lab.ldl", csv("d.csv", "2026-12-05T09:00:00Z,116\n"))
-	if !strings.HasSuffix(out, "your permission for Ana is not in force: it is unreadable. Run bean permit show Ana\n") {
+	if !strings.HasSuffix(out, "the permission of series "+filepath.Base(file)+" is not in force: it is unreadable. Run bean permit show\n") {
 		t.Errorf("import with an unreadable permission:\n%s", out)
 	}
 }

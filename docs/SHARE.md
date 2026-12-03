@@ -217,9 +217,9 @@ $ bean check-bundle -key ~/keys/bean-reader.key -signer "<your eight identity wo
 **What you permit.**
 
 - **The address and its words.** bean asks for the eight address words once, at `make`. It does not ask for them again for each package.
-- **The types.** Each `-type` is a type, or a prefix that ends in `*`. A `*` alone is refused: it would pick every type, also one that an importer made up.
+- **The types.** Each `-type` is a type, or a prefix that ends in `*`. A `*` alone is refused: it would pick every type, also one that an importer made up. A short prefix such as `l*` picks nearly as wide: choose a prefix that ends at a dot, such as `lab.*`.
 - **The start.** It is required. A record is covered when its observed time is at or after it. A date is read in the zone of the machine, and bean shows the instant.
-- **The folder.** bean writes each package there. It must be there, and outside the log. Each permission has a folder of its own, also through a link: its packages are named only by their share ids.
+- **The folder.** bean writes each package there. It must be there, and outside the log. Each permission has a folder of its own, also through a link: its packages are named only by their share ids. No folder of a permission lies inside the folder of another.
 - **The label.** It is your name for the reader. One label is one reader on this machine. bean compares labels without regard to letter case. A label does not start with `-`.
 
 **What it does not do.**
@@ -265,7 +265,7 @@ A file whose name ends in `.bean` is whole. Its name is the id of its share reco
 - **A stop can be taken back.** An editor can remove the last lines, and an older backup of `local/` can come back. Then the terms before them are in force again. They are terms that you made for the same reader. They can be wider than the terms that you made later, or name another folder. The same hand can move packages back out of `stopped`. Each share still shows its list and asks.
 - **In force** means: the file reads strictly, its last line is terms, and their tag holds under your personal key of today.
 - After a change of your key, no permission is in force. `bean rotate` says so. Run `bean permit make` again, with the address words.
-- An editor that changes the address, the types, the start, the folder, the label or the series breaks the tag. bean then seals nothing.
+- An editor that changes the address, the types, the start, the folder, the label or the series breaks the tag. bean then seals nothing. An editor that removes the last lines breaks no tag: see below.
 - On a frozen identity no permission is in force, and `bean permit show` says `unreadable`.
 - A stop counts also after a change of key. Then `show` says `stopped`, and does not show terms whose tag does not pass.
 - `make` on a file that does not pass its tag says so, and names the folders that its lines gave. It signs none of those lines: it keeps the file beside the new one, as `<series>.unchecked-<time>`, and starts the new file with the new terms. It shows the old terms, marked as unchecked. A stop and `show` still look in the folders of a kept file.
@@ -300,7 +300,7 @@ A file whose name ends in `.bean` is whole. Its name is the id of its share reco
 - `bean check-bundle` says so, when `-signer` is given with no `-share`. The sender's own lines after each share say it too.
 - The share record that the reader holds names the series: one random number, the same in each share to them. It names no reader, and gives no order. `bean check-bundle` does not print it.
 - To pin one share, send the reader its whole id by another way. Then `-share <id>` refuses any other.
-- So `bundle ok` and exit 0 mean that the signer signed this share. They do not mean that it is the latest.
+- So `bundle ok` and exit 0 mean that a key that the bundle's chain of keys names signed this share. That key can be one that the signer retired. They do not mean that the share is the latest.
 - Whoever carries or holds the file can put an older package of the signer in its place. bean keeps no digest of a package that it sealed, so `show` does not see such a swap.
 - The check shows the key that signed, and the sender's lines print it. Note it once. A package that another key signed means that the signer changed their key, or that someone holds an old one: then ask the signer.
 - Noting the key does not help when the noted key itself was stolen. Then a package of it looks right. A signer who changes their key because it was stolen tells the reader the new key, by another way.

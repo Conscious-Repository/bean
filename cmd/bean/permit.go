@@ -432,8 +432,8 @@ func permitMake(s *core.Store, args []string) {
 	// Each permission has a folder of its own: a folder is the queue of one
 	// reader, and its packages are named only by their share ids.
 	for _, p := range permits {
-		if p.Series != series && slices.ContainsFunc(p.Outs, func(o string) bool { return core.SameFolder(o, out) }) {
-			fail(fmt.Errorf("nothing was written: %s is a folder of your permission for %s. Give each permission a folder of its own", out, p.Terms.Label))
+		if p.Series != series && slices.ContainsFunc(p.Outs, func(o string) bool { return core.FoldersOverlap(o, out) }) {
+			fail(fmt.Errorf("nothing was written: %s is a folder of your permission for %s, holds one, or lies inside one. Give each permission a folder of its own, apart from the others", out, p.Terms.Label))
 		}
 	}
 	deleted := deletedByPerson(l)
@@ -592,21 +592,24 @@ func orphanSeries(l *core.Loaded, permits []*core.Permit) []string {
 
 // permitView is what bean permit show prints of one permission.
 type permitView struct {
-	State     string       `json:"state"`
-	Label     string       `json:"label,omitempty"`
-	Series    string       `json:"series,omitempty"`
-	Problem   string       `json:"problem,omitempty"`
-	Warning   string       `json:"warning,omitempty"`
-	Address   string       `json:"address,omitempty"`
-	Types     []string     `json:"types,omitempty"`
-	Since     string       `json:"since,omitempty"`
-	Out       string       `json:"out,omitempty"`
-	Shares    []shareView  `json:"shares"`
-	Waiting   []recordView `json:"waiting"`
-	NotShared []recordView `json:"not_shared"`
-	KeepsFile int          `json:"keeps_file"`
-	Stray     []string     `json:"stray"`
-	Orphans   []string     `json:"orphans"`
+	State    string   `json:"state"`
+	Label    string   `json:"label,omitempty"`
+	Series   string   `json:"series,omitempty"`
+	Problem  string   `json:"problem,omitempty"`
+	Warnings []string `json:"warnings"`
+	Made     string   `json:"made,omitempty"`
+	// UncheckedLabel is the label of terms that do not pass their tag.
+	UncheckedLabel string       `json:"unchecked_label,omitempty"`
+	Address        string       `json:"address,omitempty"`
+	Types          []string     `json:"types,omitempty"`
+	Since          string       `json:"since,omitempty"`
+	Out            string       `json:"out,omitempty"`
+	Shares         []shareView  `json:"shares"`
+	Waiting        []recordView `json:"waiting"`
+	NotShared      []recordView `json:"not_shared"`
+	KeepsFile      int          `json:"keeps_file"`
+	Stray          []string     `json:"stray"`
+	Orphans        []string     `json:"orphans"`
 }
 
 type shareView struct {
@@ -720,7 +723,7 @@ func mended(sh *core.Record, shares []*core.Record, outs []string) bool {
 }
 
 func viewPermit(l *core.Loaded, deleted map[string]bool, p *core.Permit) permitView {
-	v := permitView{State: p.State(), Series: p.Series, Problem: p.Problem, Shares: []shareView{}, Waiting: []recordView{}, NotShared: []recordView{}, Stray: []string{}, Orphans: []string{}}
+	v := permitView{State: p.State(), Series: p.Series, Problem: p.Problem, Shares: []shareView{}, Waiting: []recordView{}, NotShared: []recordView{}, Stray: []string{}, Orphans: []string{}, Warnings: []string{}}
 	// On a frozen identity bean seals nothing: no permission is in force.
 	if v.State == "in-force" && l.IsFrozen() {
 		v.State, v.Problem = "unreadable", "your identity is frozen, and bean seals nothing under a permission. bean verify says more"
@@ -728,9 +731,15 @@ func viewPermit(l *core.Loaded, deleted map[string]bool, p *core.Permit) permitV
 	if p.Terms == nil {
 		return v
 	}
-	// The label of terms whose tag fails is no word of the person's.
-	if p.Problem == "" && !p.Unverified {
-		v.Label = p.Terms.Label
+	// The label and terms of a file whose tag fails are no word of the
+	// person's: the label shows apart, as unchecked, and the terms not at all.
+	trusted := p.Problem == "" && !p.Unverified
+	if trusted {
+		t := p.Terms
+		v.Label, v.Made = t.Label, p.Made
+		v.Address, v.Types, v.Since, v.Out = t.Address, t.Types, t.Since, t.Out
+	} else {
+		v.UncheckedLabel = p.Terms.Label
 	}
 	if p.Unverified {
 		v.Problem = "it is stopped, and its last terms do not pass their tag under your key of today, so they are not shown"
@@ -756,20 +765,35 @@ func viewPermit(l *core.Loaded, deleted map[string]bool, p *core.Permit) permitV
 	for _, id := range orphanPackages(l, p.Outs) {
 		v.Orphans = append(v.Orphans, filepath.Join(fileOut(p.Outs, id), strings.TrimPrefix(id, "sha256:")+".bean"))
 	}
+	warn := func(w string) {
+		if !slices.Contains(v.Warnings, w) {
+			v.Warnings = append(v.Warnings, w)
+		}
+	}
+	for _, sh := range v.Shares {
+		if sh.File == "not-whole" {
+			warn("a part of a package of this permission is in its folder: it can open with the reader's key. Send nothing of it: delete it, and make the package again with -again")
+		}
+	}
 	if v.State != "in-force" {
 		// A package of a permission that is not in force must not wait:
 		// a kill, a hand, or a change of key can leave one.
 		for _, sh := range v.Shares {
-			if sh.File == "waiting" && v.Warning == "" {
-				v.Warning = "a package of this permission still waits in its folder, and the permission is not in force. Send nothing, and run bean permit stop again"
+			if sh.File == "waiting" {
+				warn("a package of this permission still waits in its folder, and the permission is not in force. Send nothing, and run bean permit stop again")
 			}
 		}
 		return v
 	}
 	t := p.Terms
-	v.Address, v.Types, v.Since, v.Out = t.Address, t.Types, t.Since, t.Out
 	if err := permitFolder(t.Out); err != nil {
-		v.Warning = "its folder is not there, or is no folder: bean share -permit refuses until it is"
+		warn("its folder is not there, or is no folder: bean share -permit refuses until it is")
+	}
+	// A share with no package, and none made again: a package that was
+	// lost, or a share record that came from elsewhere. Its records count
+	// as gone either way.
+	if len(undelivered(seriesShares(l, p.Series), append(slices.Clone(p.Outs), p.KeptOuts...), t.Label, p.First)) > 0 {
+		warn("a share of this permission has no package, and its records count as gone. If you made it, make the package again with -again. If you did not, a share record came from elsewhere")
 	}
 	pk := pickForPermit(l, deleted, t, p.Series)
 	going := map[string]*core.Record{}
@@ -797,14 +821,18 @@ func printView(v permitView) {
 	if v.Problem != "" {
 		fmt.Println("why " + v.Problem)
 	}
-	if v.Warning != "" {
-		fmt.Println("warning " + v.Warning)
+	if v.UncheckedLabel != "" {
+		fmt.Println("unchecked label " + v.UncheckedLabel)
+	}
+	for _, w := range v.Warnings {
+		fmt.Println("warning " + w)
 	}
 	if v.Address != "" {
 		fmt.Println("address " + v.Address)
 		fmt.Println("types " + strings.Join(v.Types, " "))
 		fmt.Println("since " + v.Since)
 		fmt.Println("out " + safe(v.Out))
+		fmt.Println("made " + v.Made)
 	}
 	for _, sh := range v.Shares {
 		fmt.Printf("share %s made %s records %d file %s %s\n", sh.ID, sh.Made, sh.Records, sh.File, safe(sh.Path))
@@ -871,7 +899,7 @@ func permitShow(s *core.Store, args []string) {
 	var v permitView
 	switch found := findPermit(permits, pos[0]); len(found) {
 	case 0:
-		v = permitView{State: "absent", Label: pos[0], Shares: []shareView{}, Waiting: []recordView{}, NotShared: []recordView{}, Stray: []string{}, Orphans: []string{}}
+		v = permitView{State: "absent", Label: pos[0], Shares: []shareView{}, Waiting: []recordView{}, NotShared: []recordView{}, Stray: []string{}, Orphans: []string{}, Warnings: []string{}}
 		if why := unreadableFile(permits); why != "" {
 			v.State, v.Problem = "unreadable", why
 		} else {
@@ -880,7 +908,7 @@ func permitShow(s *core.Store, args []string) {
 	case 1:
 		v = viewPermit(l, deleted, found[0])
 	default:
-		v = permitView{State: "unreadable", Label: pos[0], Problem: "two permissions have this label", Shares: []shareView{}, Waiting: []recordView{}, NotShared: []recordView{}, Stray: []string{}, Orphans: []string{}}
+		v = permitView{State: "unreadable", Label: pos[0], Problem: "two permissions have this label", Shares: []shareView{}, Waiting: []recordView{}, NotShared: []recordView{}, Stray: []string{}, Orphans: []string{}, Warnings: []string{}}
 	}
 	if *asJSON {
 		emit(v)
@@ -939,6 +967,7 @@ func permitStop(s *core.Store, args []string) {
 			fmt.Printf("stopped: your permission for %s, series %s\n", p.Terms.Label, p.Series)
 		} else {
 			fmt.Printf("stopped: the permission of series %s, whose terms do not pass their tag\n", p.Series)
+			fmt.Println("bean looked only in the folders that the file names, which may not be the real ones: look in yours.")
 		}
 		fmt.Printf("%d waiting packages moved into the folder stopped beside them, in %s. bean deleted nothing.\n", res.Moved, safe(strings.Join(p.Outs, ", ")))
 		if l, err := s.Load(); err == nil {
@@ -980,7 +1009,8 @@ func permitWaitLines(s *core.Store) []string {
 		case p.State() == "unreadable":
 			// After a change of key, or an edit: the person learns it now,
 			// and not only at the next share.
-			lines = append(lines, fmt.Sprintf("your permission for %s is not in force: it is unreadable. Run bean permit show %s", p.Terms.Label, shellWord(p.Terms.Label)))
+			// Its label is no word of the person's: bean names the series.
+			lines = append(lines, fmt.Sprintf("the permission of series %s is not in force: it is unreadable. Run bean permit show", p.Series))
 			continue
 		case !p.InForce():
 			continue
@@ -1056,11 +1086,7 @@ func cmdSharePermit(s *core.Store, label, again, note string, pos []string, give
 		fail(fmt.Errorf("nothing was shared: %w", err))
 	}
 	if !p.InForce() {
-		why := "it is stopped. Make it again to resume it"
-		if p.Problem != "" {
-			why = "it is unreadable: " + p.Problem
-		}
-		fail(fmt.Errorf("nothing was shared: your permission for %s is not in force: %s", t.Label, why))
+		fail(fmt.Errorf("nothing was shared: your permission for %s is not in force: it is stopped. Make it again to resume it", t.Label))
 	}
 	to, err := bundle.ParseAddress(t.Address)
 	if err != nil {

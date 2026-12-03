@@ -446,7 +446,7 @@ func (s *Store) folderElsewhere(series, out string) string {
 			continue
 		}
 		for _, o := range s.readPermit(e.Name(), "").Outs {
-			if SameFolder(o, out) {
+			if FoldersOverlap(o, out) {
 				return e.Name()
 			}
 		}
@@ -454,15 +454,37 @@ func (s *Store) folderElsewhere(series, out string) string {
 	return ""
 }
 
-// SameFolder reports two paths of one folder: the same text, or one folder
-// on the disk, through a link or in other capitals.
-func SameFolder(a, b string) bool {
-	if a == b {
+// FoldersOverlap reports two folders that are one, or one inside the other,
+// as text or on the disk: through a link, or in other capitals. A stop
+// writes into a folder's stopped, and an assistant into its sent, so a
+// folder inside another permission's folder is no queue of its own.
+func FoldersOverlap(a, b string) bool {
+	return within(a, b) || within(b, a)
+}
+
+// within reports a path that is dir, or lies inside it.
+func within(path, dir string) bool {
+	if rel, err := filepath.Rel(dir, path); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return true
 	}
-	ia, err1 := os.Stat(a)
-	ib, err2 := os.Stat(b)
-	return err1 == nil && err2 == nil && os.SameFile(ia, ib)
+	d, err := os.Stat(dir)
+	if err != nil {
+		return false
+	}
+	p := path
+	if real, err := filepath.EvalSymlinks(p); err == nil {
+		p = real
+	}
+	for {
+		if info, err := os.Stat(p); err == nil && os.SameFile(info, d) {
+			return true
+		}
+		parent := filepath.Dir(p)
+		if parent == p {
+			return false
+		}
+		p = parent
+	}
 }
 
 // labelElsewhere names a permission of another series that holds label, or
