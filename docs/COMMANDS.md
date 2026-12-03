@@ -214,12 +214,13 @@ It builds the bundle beside its place, checks it as its reader will, and moves i
 Shares what waits under a standing permission ([SHARE.md](SHARE.md#a-standing-permission)). The address, the types, the start and the folder come from the terms that `bean permit make` wrote. It asks for no address words.
 
 - It takes ids, `-note` and `-again`, and no other flag of `bean share`. Another flag is an error of use, exit 2. `-yes` does not go with `-permit`.
-- It stops on a frozen identity first, exit 4. Then on a folder that is not there, then on terms that are not in force, exit 1.
+- It stops on a frozen identity first, exit 4. Then, each with exit 1: on terms that fail their tag, on a folder that is not there, and on a stopped permission.
 - What waits is each record that the terms cover and that no share of the permission lists. Nothing comes along: the review names each record that does not go, with the reason.
 - A named id goes on the path of a share by id. A record that keeps a file is refused.
 - `-again <share id>` also names each record of that earlier share of the permission that is still current. A share of no permission, or of another, is refused.
 - When nothing waits and nothing is named, it prints `nothing new for <label>`, writes nothing, and exits 0.
 - It needs a terminal. It shows the review and asks `Share <n> records? [y/N]`.
+- A label of 32 hex digits is refused at `make`: it would read as a series.
 - On yes it writes `<64 hex digits of the share id>.bean` into the folder. It prints `shared <n> records in <file>`, then `share record <id>`.
 - The share record holds `context.series`. The reader checks the package with `-key` and `-signer` alone.
 
@@ -245,6 +246,7 @@ Shows each permission, or one. It needs no terminal and shows no value. It shows
 - `in-force` is what the file says now. An editor, or an older backup of the file, can take a stop back. `share -permit` also needs the folder to be there.
 - A stopped permission stays `stopped` after a change of key, and its terms are not shown.
 - `orphan` lines name a package in the folder whose share record is not in the log. Do not send it.
+- When a permission is not in force and a package of it still waits in its folder, a `why` line says so. Run `stop` again, and send nothing.
 - Then the label, the series, the address, the types, the start and the folder.
 - Each share of the permission: its id, its time, its count of records, and where its file is. That is `waiting`, `sent`, `stopped`, `not-whole` or `not-there`.
 - Each record that waits, by id and type. Each record that is not shared, with the reason. A `.bean.part` file with no share in the log.

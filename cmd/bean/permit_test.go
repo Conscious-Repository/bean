@@ -121,6 +121,7 @@ func TestPermitMake(t *testing.T) {
 		"words":      append(args, "-address-words", p.words),
 		"bad word":   {"permit", "fly"},
 		"label -x":   {"permit", "make", "-for", p.address, "-label", "-x", "-type", "lab.*", "-since", permitStart, "-out", p.out},
+		"label hex":  {"permit", "make", "-for", p.address, "-label", strings.Repeat("ab", 16), "-type", "lab.*", "-since", permitStart, "-out", p.out},
 	} {
 		if _, errs, code := run(t, p.log, "", bad...); code != 2 || len(permitFiles(t, p.log)) != 0 {
 			t.Errorf("%s: exit %d, want 2\n%s", name, code, errs)
@@ -580,9 +581,16 @@ func TestPermitStop(t *testing.T) {
 			t.Errorf("stop moved or deleted %s", name)
 		}
 	}
-	if v, code := p.show(t, "Ana"); code != 1 || v.State != "stopped" || len(v.Shares) != 1 || v.Shares[0].File != "stopped" {
+	if v, code := p.show(t, "Ana"); code != 1 || v.State != "stopped" || len(v.Shares) != 1 || v.Shares[0].File != "stopped" || v.Problem != "" {
 		t.Errorf("show after stop: %d %+v", code, v)
 	}
+	// A package that waits under a stopped permission is said.
+	back := filepath.Join(p.out, filepath.Base(path))
+	os.Rename(filepath.Join(p.out, "stopped", filepath.Base(path)), back)
+	if v, _ := p.show(t, "Ana"); !strings.Contains(v.Problem, "still waits in its folder") {
+		t.Errorf("a package that waits under a stop is not said: %+v", v)
+	}
+	os.Rename(back, filepath.Join(p.out, "stopped", filepath.Base(path)))
 	p.add(t, "lab.ldl", "119", "-unit", "mg/dL", "-at", "2026-12-03T09:00:00Z")
 	if seen, code := p.share(t); code != 1 || !strings.Contains(seen, "not in force") || shares(t, p.log) != 1 {
 		t.Errorf("share after stop: %d\n%s", code, seen)
@@ -687,15 +695,17 @@ func TestPermitWhileDeciding(t *testing.T) {
 	run(t, p.log, "", "permit", "stop", "Ana")
 	os.WriteFile(flag2, nil, 0o600)
 	r = <-done
-	if r.code != 1 || !strings.Contains(r.seen, "the permission changed while you decided") || shares(t, p.log) != 1 {
+	if r.code != 1 || !strings.Contains(r.seen, "the permission for Ana was stopped while you decided") || shares(t, p.log) != 1 {
 		t.Errorf("a stop while deciding: %d\n%s", r.code, r.seen)
 	}
 	assertNoPart(t, p.out)
 }
 
-// TestPermitSignalBeforeRecord: a signal while share -permit waits for the
-// lock of the log ends bean. No share record is written, and the empty
-// file is removed.
+// TestPermitSignalBeforeRecord: a signal after the answer, while share
+// -permit waits for the lock of the log, ends bean by its own handler. No
+// share record is written, and no file is left. The test holds the lock
+// from the answer on, so bean waits before it signs: the empty file is not
+// made yet, and its removal is not what this test holds.
 func TestPermitSignalBeforeRecord(t *testing.T) {
 	p := newPermitSetup(t)
 	p.add(t, "lab.ldl", "120", "-unit", "mg/dL", "-at", "2026-12-02T09:00:00Z")

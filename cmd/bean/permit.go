@@ -128,6 +128,14 @@ func listedBy(r *core.Record) []string {
 	return ids
 }
 
+// observedText is the observed start of a record as it is written: a time
+// with its offset.
+func observedText(r *core.Record) string {
+	obs, _ := r.Observed.(map[string]any)
+	s, _ := obs["start"].(string)
+	return s
+}
+
 // observedTime is the observed start of a record. The import time never
 // stands in for it.
 func observedTime(r *core.Record) (time.Time, bool) {
@@ -343,6 +351,9 @@ func permitMake(s *core.Store, args []string) {
 	if err := core.CheckLabel(*label); err != nil {
 		badArg(err)
 	}
+	if core.IsSeries(*label) {
+		badArg(errors.New("-label takes a name that is not 32 hex digits: such a name reads as a series at bean permit stop"))
+	}
 	if strings.HasPrefix(*label, "-") {
 		badArg(errors.New("-label takes a name that does not start with -: such a name would read as a flag of bean permit stop and show"))
 	}
@@ -522,6 +533,8 @@ var permitMeaning = []string{
 	"  Records that an agent you paired signed are covered too. The review names each agent.",
 	"  It holds while your key stays. After a change of key, make it again.",
 	"  A stop is a line in a file of this machine. An editor, or an older backup of the file, can take it back.",
+	"  It has no end date. It holds until you stop it.",
+	"  A terminal is no wall: a program that runs as you can answer here, and at each share. The rules for an assistant are words.",
 }
 
 // orphanSeries names each series of the log that has no terms on this
@@ -671,7 +684,7 @@ func viewPermit(l *core.Loaded, deleted map[string]bool, p *core.Permit) permitV
 	for _, sh := range pk.shares {
 		state, path := fileState(p.Outs, sh.ID)
 		n := len(listedBy(sh))
-		v.Shares = append(v.Shares, shareView{ID: sh.ID, Made: whenText(sh), Records: n, File: state, Path: path})
+		v.Shares = append(v.Shares, shareView{ID: sh.ID, Made: observedText(sh), Records: n, File: state, Path: path})
 		ids[strings.TrimPrefix(sh.ID, "sha256:")] = true
 	}
 	// A part whose name is no share of the series: a kill after bean made
@@ -688,6 +701,13 @@ func viewPermit(l *core.Loaded, deleted map[string]bool, p *core.Permit) permitV
 		v.Orphans = append(v.Orphans, filepath.Join(fileOut(p.Outs, id), strings.TrimPrefix(id, "sha256:")+".bean"))
 	}
 	if v.State != "in-force" {
+		// A package of a permission that is not in force must not wait:
+		// a kill, or a hand, can leave one after a stop.
+		for _, sh := range v.Shares {
+			if sh.File == "waiting" && v.Problem == "" {
+				v.Problem = "a package of this permission still waits in its folder, and it is not in force. Run bean permit stop again, and send nothing"
+			}
+		}
 		return v
 	}
 	going := map[string]*core.Record{}
@@ -1199,6 +1219,10 @@ func cmdSharePermit(s *core.Store, label, again, note string, pos []string, give
 			gone = "bean could not remove it: delete " + partPath
 		}
 		fail(fmt.Errorf("the package was not written whole: %s. Your log holds its share record, %s. A part of such a file can open with the reader's key, and %s. To make the package again, run bean share -permit %s -again %s", after.Err, shareID, gone, shellWord(t.Label), shareID[7:19]))
+	case errors.Is(err, core.ErrPermitChanged) && s.ReadPermit(p.Series).Stopped:
+		part.Close()
+		os.Remove(partPath)
+		fail(fmt.Errorf("nothing was shared: the permission for %s was stopped while you decided", t.Label))
 	case err != nil:
 		part.Close()
 		os.Remove(partPath)
@@ -1212,5 +1236,6 @@ func cmdSharePermit(s *core.Store, label, again, note string, pos []string, give
 	fmt.Println("The package waits in the folder of the permission. Its name is the id of its share record: your delivery tool sends it.")
 	fmt.Println("\nYour identity words, which are not a secret:\n  " + core.IDWords(l.ID))
 	fmt.Println("The reader checks the package with bean check-bundle -key <their key file> -signer \"<your identity words>\" <the file>, with no share id.")
+	fmt.Println("To pin one share, send the reader its whole id by another way: then -share <id> refuses any other.")
 	fmt.Println("That check shows that your identity signed, and not which share it is. It passes any share that you ever signed: an older one, and one for another reader. It also passes one that someone who holds a key that you retired makes today, with values that you never wrote.")
 }
