@@ -76,6 +76,7 @@ type Permit struct {
 	Last    string       // the last line, as it is in the file
 	Stopped bool         // the last line is a stop
 	Problem string       // why the permission is unreadable, or ""
+	Outs    []string     // each folder that a line of terms names, first to last
 }
 
 // State is one word: in-force, stopped or unreadable.
@@ -130,8 +131,12 @@ func verifyPermitTag(key string, msg []byte, tag string) error {
 	return Verify(key, permitTagID(msg), tag)
 }
 
-// tagged is what the tag of a line of terms signs.
-func tagged(series, line string) []byte { return []byte(series + "\n" + line) }
+// tagged is what the tag of a line of terms signs: the series, every byte
+// of the file before the line, and the line up to its tag. So a line that
+// is copied again to the end of the file, or into another file, fails.
+func tagged(series string, before []byte, line string) []byte {
+	return append(append([]byte(series+"\n"), before...), line...)
+}
 
 func (s *Store) permitPath(series string) string {
 	return s.path(dirPermits + "/" + series)
@@ -226,8 +231,11 @@ func parsePermit(p *Permit, data []byte, key string) {
 		return
 	}
 	lines := strings.Split(string(data[:len(data)-1]), "\n")
-	tag := ""
+	tag, before, at := "", 0, 0
 	for i, line := range lines {
+		if i > 0 {
+			at += len(lines[i-1]) + 1
+		}
 		f := strings.Split(line, "\t")
 		switch {
 		case f[0] == "terms" && len(f) == 4:
@@ -240,7 +248,10 @@ func parsePermit(p *Permit, data []byte, key string) {
 				bad("line %d does not read as terms", i+1)
 				return
 			}
-			p.Terms, p.Made, tag = t, f[1], f[3]
+			p.Terms, p.Made, tag, before = t, f[1], f[3], at
+			if !slices.Contains(p.Outs, t.Out) {
+				p.Outs = append(p.Outs, t.Out)
+			}
 		case f[0] == "stop" && len(f) == 2 && i > 0:
 			if _, err := time.Parse(time.RFC3339, f[1]); err != nil || !utcPattern.MatchString(f[1]) {
 				bad("line %d does not read as a stop", i+1)
@@ -257,7 +268,7 @@ func parsePermit(p *Permit, data []byte, key string) {
 		return
 	}
 	body := p.Last[:strings.LastIndexByte(p.Last, '\t')]
-	if key == "" || verifyPermitTag(key, tagged(p.Series, body), tag) != nil {
+	if key == "" || verifyPermitTag(key, tagged(p.Series, data[:before], body), tag) != nil {
 		// The terms are kept: bean names them, and seals nothing.
 		p.Problem = "the tag of its terms does not hold under your personal key of today: the file was changed, or your key changed since the permission was made"
 	}
@@ -338,11 +349,31 @@ func (s *Store) AddPermitTerms(series, last string, t PermitTerms) error {
 		return ErrPermitChanged
 	}
 	line := "terms\t" + s.nowString() + "\t" + string(t.canonical())
-	tag, err := signPermitTag(w.signer, tagged(series, line))
+	if other := s.labelElsewhere(series, t.Label); other != "" {
+		return fmt.Errorf("another permission, series %s, has the label %s", other, t.Label)
+	}
+	tag, err := signPermitTag(w.signer, tagged(series, old, line))
 	if err != nil {
 		return err
 	}
 	return writeFileAtomic(path, append(old, line+"\t"+tag+"\n"...), 0o600)
+}
+
+// labelElsewhere names a permission of another series that holds label, or
+// a file that does not read, whose label bean cannot tell. It runs under
+// the lock, so two runs of make cannot each add a file for one label.
+func (s *Store) labelElsewhere(series, label string) string {
+	entries, _ := os.ReadDir(s.path(dirPermits))
+	for _, e := range entries {
+		if !IsSeries(e.Name()) || e.Name() == series {
+			continue
+		}
+		p := s.readPermit(e.Name(), "")
+		if p.Terms == nil || strings.EqualFold(p.Terms.Label, label) {
+			return e.Name()
+		}
+	}
+	return ""
 }
 
 // StopResult says what a stop did.
@@ -352,8 +383,9 @@ type StopResult struct {
 }
 
 // StopPermit adds a stop to the permission of series, under the lock, and
-// moves each whole package of the series that waits in its folder into the
-// folder stopped beside it. shares names the ids of the series' shares in
+// moves each whole package of the series that waits in a folder of the
+// permission into the folder stopped beside it. Each folder that a line of
+// terms ever named is one: a package can wait in the folder of older terms. shares names the ids of the series' shares in
 // the log. It deletes nothing. It needs no key and works on a frozen
 // identity: a stop only takes a word back.
 func (s *Store) StopPermit(series string, shares func(*Loaded) []string) (StopResult, error) {
@@ -387,25 +419,35 @@ func (s *Store) StopPermit(series string, shares func(*Loaded) []string) (StopRe
 		return res, fmt.Errorf("the permission is stopped, and the waiting packages were not moved: %w", err)
 	}
 	for _, id := range shares(l) {
-		name := strings.TrimPrefix(id, "sha256:") + ".bean"
-		from := filepath.Join(p.Terms.Out, name)
-		if info, err := os.Lstat(from); err != nil || !info.Mode().IsRegular() {
-			continue
+		for _, out := range p.Outs {
+			if err := moveStopped(out, strings.TrimPrefix(id, "sha256:")+".bean", &res); err != nil {
+				return res, err
+			}
 		}
-		dir := filepath.Join(p.Terms.Out, "stopped")
-		if err := os.MkdirAll(dir, 0o700); err != nil {
-			return res, fmt.Errorf("the permission is stopped, and %s was not moved: %w", from, err)
-		}
-		to := filepath.Join(dir, name)
-		if _, err := os.Lstat(to); err == nil {
-			return res, fmt.Errorf("the permission is stopped, and %s was not moved: %s is there already", from, to)
-		}
-		if err := os.Rename(from, to); err != nil {
-			return res, fmt.Errorf("the permission is stopped, and %s was not moved: %w", from, err)
-		}
-		res.Moved++
 	}
 	return res, nil
+}
+
+// moveStopped moves the package name from out into out/stopped, when it is
+// there as a plain file.
+func moveStopped(out, name string, res *StopResult) error {
+	from := filepath.Join(out, name)
+	if info, err := os.Lstat(from); err != nil || !info.Mode().IsRegular() {
+		return nil
+	}
+	dir := filepath.Join(out, "stopped")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return fmt.Errorf("the permission is stopped, and %s was not moved: %w", from, err)
+	}
+	to := filepath.Join(dir, name)
+	if _, err := os.Lstat(to); err == nil {
+		return fmt.Errorf("the permission is stopped, and %s was not moved: %s is there already", from, to)
+	}
+	if err := os.Rename(from, to); err != nil {
+		return fmt.Errorf("the permission is stopped, and %s was not moved: %w", from, err)
+	}
+	res.Moved++
+	return nil
 }
 
 // PermitWriteError is a failure after the share record went into the log.

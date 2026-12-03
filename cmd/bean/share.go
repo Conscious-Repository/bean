@@ -401,6 +401,7 @@ type shareChoice struct {
 	pairings  int                     // how many of proof are pairings
 	keepsFile int                     // records that a type did not pick: they keep a file
 	marks     map[string]string       // under a permission: what a row says after it
+	keyLines  []string                // under a permission: the lines of a seal to an address
 	hint      string                  // under a permission: the line before the question
 }
 
@@ -699,7 +700,11 @@ func reviewShare(s *core.Store, l *core.Loaded, c shareChoice, out string, files
 			fmt.Fprintln(w, "A bundle is a disclosure: it is not encrypted, and once sent it cannot be taken back. Each record carries your identity id, so two bundles of yours can be linked. With -seal it is one encrypted file.")
 		}
 		if forKey {
-			for _, line := range forKeyLines {
+			lines := forKeyLines
+			if c.keyLines != nil {
+				lines = c.keyLines
+			}
+			for _, line := range lines {
 				fmt.Fprintln(w, line)
 			}
 		}
@@ -725,11 +730,14 @@ func reviewShare(s *core.Store, l *core.Loaded, c shareChoice, out string, files
 	return l
 }
 
+// forKeyGateLine is the line of the review on the gate of the address words.
+const forKeyGateLine = "bean checked only that the address words belong to the address."
+
 // forKeyLines are what the review says of a package that is sealed to an
 // address, before it asks.
 var forKeyLines = []string{
 	"The package is sealed to an address. Whoever holds the key file of that address can open it.",
-	"bean checked only that the address words belong to the address.",
+	forKeyGateLine,
 	"A reader with only a browser, or with an earlier bean, cannot open it. Such a reader needs a package that is sealed with words.",
 	"If the reader's key file has no passphrase, a program that runs as the reader opens it with no word typed. bean cannot tell whether it has one.",
 	"It stays closed only while the key file stays with the reader and the cipher holds. That is so for as long as any copy of the file exists.",
@@ -1245,6 +1253,10 @@ func (e expect) against(res bundle.Result) ([]string, bool) {
 	return e.againstWith(shareExpectSpec, res.Words, res.Identity, res.Share)
 }
 
+// signerAloneLine is what -signer with no -share shows of a share: under a
+// standing permission no share id comes by another way (DECISIONS 370).
+const signerAloneLine = "-signer alone shows who signed, and not which share this is. An older share of this signer passes too, and so does one made for another reader, or one that a key the signer retired signed."
+
 // againstWith compares a bundle or reply that passed its check with what
 // the reader expects. It gives a line for each part that the reader gave,
 // and reports whether each such part is so. Eight words are 88 bits of the
@@ -1271,6 +1283,9 @@ func (e expect) againstWith(spec expectSpec, gotWords, gotIdentity, gotID string
 	default:
 		ok = false
 		lines = append(lines, fmt.Sprintf("%s: NOT the %s that you gave. The %s id above is not the id that you gave, and it can be an older %s of the same signer. Check the id that you gave. If it is right, do not %s. Ask the signer which %s they sent, by another way than the %s came.", spec.idFlag, spec.kind, spec.kind, spec.kind, spec.useAction, spec.kind, spec.thing))
+	}
+	if ok && spec.kind == "share" && e.id == "" && (e.words != "" || e.identity != "") {
+		lines = append(lines, signerAloneLine)
 	}
 	if ok {
 		lines = append(lines, fmt.Sprintf("That is all that these lines show. They do not show that %s is true. What you gave is only as good as the way it came to you.", spec.claimNoun))

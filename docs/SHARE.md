@@ -257,11 +257,14 @@ A file whose name ends in `.bean` is whole. Its name is the id of its share reco
 
 - Each line is the terms or a stop. Each has its time, in UTC. The last line counts. bean adds lines, and never changes one.
 - A line of terms is `terms`, the time, the terms as canonical JSON and the tag, with a tab between each. The JSON has exactly `label`, `address`, `types`, `since` and `out`.
-- The tag is a signature of your personal key over a SHA-256. It is the SHA-256 of `bean-permit-tag`, a line end, the series, a line end, and the line up to its tag.
-- A stop is `stop` and the time. It has no tag. Whoever can write the file can only stop a permission by it.
+- The tag is a signature of your personal key over a SHA-256. It is the SHA-256 of `bean-permit-tag`, a line end, the series and a line end. Then come every byte of the file before the line, and the line up to its tag.
+- So an older line of terms that is copied to the end of the file, or into another file, does not pass.
+- A stop is `stop` and the time. It has no tag, so a stop needs no key.
+- **A stop can be taken back.** An editor can remove the last lines, and an older backup of `local/` can come back. Then the terms before them are in force again. They are terms that you made for the same reader, and each share still shows its list and asks.
 - **In force** means: the file reads strictly, its last line is terms, and their tag holds under your personal key of today.
 - After a change of your key, no permission is in force. Run `bean permit make` again, with the address words.
 - An editor that changes the address, the types, the start, the folder, the label or the series breaks the tag. bean then seals nothing.
+- On a frozen identity no permission is in force, and `bean permit show` says `unreadable`.
 - The tag tells bean only that this machine's key signed these terms. A program that runs as you can read the key and make a tag. It is no proof to anyone else.
 
 **What went is in the log.** Each share under a permission has `context.series`, the name of its file. The log is the list of what went: nothing is written twice.
@@ -270,7 +273,7 @@ A file whose name ends in `.bean` is whole. Its name is the id of its share reco
 - `bean permit make` names the series of the log that have no terms on this machine, with the last share of each.
 - Without `-continue`, a new permission is a new series. Every covered record goes again, and the count at `make` shows it.
 
-**A stop.** `bean permit stop Ana` adds a stop line under the lock. It moves each whole package of the series that waits in the folder into `stopped`, beside it. It deletes nothing, and needs no key and no terminal.
+**A stop.** `bean permit stop Ana` adds a stop line under the lock. It moves each whole package of the series that waits in a folder of the permission into `stopped`, beside it. A folder of older terms counts too. It deletes nothing, and needs no key and no terminal.
 
 - A package that a host still holds can be fetched until the host deletes it. Take it back with your delivery tool.
 - A reader who fetched a package keeps it. A stop ends the next share, not the last one.
@@ -283,7 +286,8 @@ A file whose name ends in `.bean` is whole. Its name is the id of its share reco
 
 **What the reader can tell.** The reader checks with `-signer` alone. No share id comes by another way.
 
-- That check passes any share that the signer ever made. It passes an older one again, and one that a key the signer retired signed.
+- That check passes any share that the signer ever made. It passes an older one again, and one that a key the signer retired signed. It passes one made for another reader and sealed again to this one.
+- `bean check-bundle` says so in one line, when `-signer` is given with no `-share`. The sender's own lines after each share say it too.
 - The reader sees the series in each share record: one random number, the same in each share to them. It names no reader, and gives no order.
 - Whoever reads your log sees which shares belong to one series. They cannot tell who the reader is.
 

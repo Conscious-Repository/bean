@@ -88,7 +88,7 @@ The error says what was written. A failure in step 6 can leave some readings; ru
 
 On success the first line is `kept <type> <record id>: file sha256 <hash>, stored as <blob id>`, or `already kept ...` when the file was kept before. `purge <record id>` erases the file. The hash is what `shasum -a 256` gives for your file. `blob get <blob id>` reads the encrypted copy back.
 
-After a successful import, bean prints one more line for each standing permission in force under which records now wait. The line gives the count, the label and the command: `<n> records wait under your permission for <label>: run bean share -permit <label> to read them and decide`. It shows no value. With no permission in force, nothing is added.
+After a successful import, bean prints one more line for each standing permission in force under which records now wait. The line gives the count, the label and the command: `<n> records wait under your permission for <label>: run bean share -permit <label> to read them and decide`. It shows no value. A permission that is unreadable gets a line too. With no permission, nothing is added.
 
 Readings name the file by its SHA-256 (`context.report_sha256`, `export_sha256`, `file_sha256`), not as a blob. So `purge` of the record that keeps the file erases the file. Readings from importers before `bean-import-lab@0.2.0`, `bean-import-apple-health@0.2.0` and `bean-import-csv@0.6.0` still name the blob, and the file stays until you purge them too.
 
@@ -241,6 +241,7 @@ States a standing permission: to whom later results of these types go. The perso
 Shows each permission, or one. It needs no terminal and shows no value. An assistant may run it.
 
 - The first line is one word: `in-force`, `stopped`, `unreadable` or `absent`. With a label, the exit is 0 for `in-force` and 1 for the others. A wrong flag exits 2.
+- `unreadable` is also the word on a frozen identity, and for a label when a file of `local/permits` does not read at all. Then a `why` line says so.
 - Then the label, the series, the address, the types, the start and the folder.
 - Each share of the permission: its id, its time, its count of records, and where its file is. That is `waiting`, `sent`, `stopped`, `not-whole` or `not-there`.
 - Each record that waits, by id and type. Each record that is not shared, with the reason. A `.bean.part` file with no share in the log.
@@ -248,7 +249,7 @@ Shows each permission, or one. It needs no terminal and shows no value. An assis
 
 ### `permit stop <label>`
 
-Takes a permission back. It adds a stop line, and moves each whole package of the permission that waits in its folder into `stopped`. It deletes nothing. It needs no key and no terminal, and works on a frozen identity. An assistant may run it on the person's word. A label with no permission exits 1.
+Takes a permission back. It adds a stop line, and moves each whole package of the permission that waits in one of its folders into `stopped`. A folder of older terms counts too. It deletes nothing. It needs no key and no terminal, and works on a frozen identity. An assistant may run it on the person's word. A label with no permission exits 1.
 
 ### `address -out <new file> [-plain] | -key <file>`
 

@@ -73,19 +73,19 @@ func TestParsePermitStrict(t *testing.T) {
 		t.Fatal(err)
 	}
 	retag := func(text string) string {
-		var out []string
-		for _, l := range strings.Split(text, "\n") {
-			if f := strings.Split(l, "\t"); f[0] == "terms" && len(f) == 4 {
+		var out []byte
+		for _, l := range strings.SplitAfter(text, "\n") {
+			if f := strings.Split(strings.TrimSuffix(l, "\n"), "\t"); f[0] == "terms" && len(f) == 4 {
 				body := strings.Join(f[:3], "\t")
-				tag, err := signPermitTag(local.Signer, tagged(series, body))
+				tag, err := signPermitTag(local.Signer, tagged(series, out, body))
 				if err != nil {
 					t.Fatal(err)
 				}
-				l = body + "\t" + tag
+				l = body + "\t" + tag + l[len(strings.TrimSuffix(l, "\n")):]
 			}
-			out = append(out, l)
+			out = append(out, l...)
 		}
-		return strings.Join(out, "\n")
+		return string(out)
 	}
 	if retag(string(good)) != string(good) {
 		t.Fatal("retag changes a good file")
@@ -141,6 +141,19 @@ func TestParsePermitStrict(t *testing.T) {
 	}
 	if err := s.AddPermitTerms(series, line, terms); err != nil {
 		t.Errorf("the last line as it is: %v", err)
+	}
+	// An older line of terms, copied again to the end, does not pass its
+	// tag: each tag covers the bytes before its line.
+	two, _ := os.ReadFile(path)
+	os.WriteFile(path, append(append([]byte{}, two...), good...), 0o600)
+	if p := s.ReadPermit(series); p.InForce() {
+		t.Error("an older line of terms, copied again, is in force")
+	}
+	os.WriteFile(path, two, 0o600)
+	// One label is one reader: a new series with a label that is there is
+	// refused under the lock.
+	if err := s.AddPermitTerms(NewSeries(), "", terms); err == nil || !strings.Contains(err.Error(), "has the label") {
+		t.Errorf("a second file for one label: %v", err)
 	}
 }
 

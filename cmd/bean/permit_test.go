@@ -184,7 +184,7 @@ func TestPermitMake(t *testing.T) {
 	}
 	// The same label and address: new terms in the same series.
 	seen, code = onTerminal(t, p.log, [][2]string{{permitGateLine, p.words}, {permitAsk, "y"}}, "permit", "make", "-for", p.address, "-label", "ANA", "-type", "lab.*", "-since", "2026-12-02T00:00:00Z", "-out", p.out)
-	if code != 0 {
+	if code != 0 || !strings.Contains(seen, "These terms replace your terms of") || !strings.Contains(seen, "which were: types lab.*, person.*, from "+permitStart) {
 		t.Fatalf("make again: %d\n%s", code, seen)
 	}
 	data, _ := os.ReadFile(filepath.Join(p.log, "local", "permits", files[0]))
@@ -329,7 +329,10 @@ func TestSharePermit(t *testing.T) {
 	if code != 0 || strings.Contains(seen, permitGateLine) {
 		t.Fatalf("share -permit: %d\n%s", code, seen)
 	}
-	for _, want := range []string{"Under your permission for Ana", "The address words of its address, for you to know: " + p.words, "By type: lab.ldl 1."} {
+	if strings.Contains(seen, forKeyGateLine) {
+		t.Errorf("the review says that bean checked the address words now:\n%s", seen)
+	}
+	for _, want := range []string{"Under your permission for Ana", "The address words of its address, for you to know: " + p.words, "By type: lab.ldl 1.", "You checked the address words of this address once, when you made these terms on ", "That check shows that you signed, and not which share it is. It passes any share that you ever signed"} {
 		if !strings.Contains(seen, want) {
 			t.Errorf("the review does not say %q:\n%s", want, seen)
 		}
@@ -472,6 +475,16 @@ func TestPermitTagged(t *testing.T) {
 	if out, _, code := run(t, p.log, "", "permit", "show"); code != 0 || !strings.Contains(out, "unreadable\nseries "+series) {
 		t.Errorf("a stray line: %d\n%s", code, out)
 	}
+	// By its label too: bean cannot tell whose the file is, and says so.
+	if v, code := p.show(t, "Ana"); code != 1 || v.State != "unreadable" || !strings.Contains(v.Problem, "cannot tell whose it is") {
+		t.Errorf("a stray line, shown by label: %d %+v", code, v)
+	}
+	if _, errs, code := run(t, p.log, "", "permit", "stop", "Ana"); code != 1 || !strings.Contains(errs, "cannot tell whose it is") {
+		t.Errorf("a stray line, stopped by label: %d %s", code, errs)
+	}
+	if _, errs, code := run(t, p.log, "", "share", "-permit", "Ana"); code != 1 || !strings.Contains(errs, "cannot tell whose it is") {
+		t.Errorf("a stray line, shared by label: %d %s", code, errs)
+	}
 	// A stop with no tag stops.
 	os.WriteFile(file, append(append([]byte{}, good...), "stop\t2026-12-03T00:00:00Z\n"...), 0o600)
 	if v, code := p.show(t, "Ana"); code != 1 || v.State != "stopped" {
@@ -547,6 +560,33 @@ func TestPermitStop(t *testing.T) {
 	p.make(t)
 	if v, code := p.show(t, "Ana"); code != 0 || len(v.Shares) != 1 || len(v.Waiting) != 1 {
 		t.Errorf("after resume: %d %+v", code, v)
+	}
+	// The package that the stop moved aside is named, with the way to make
+	// it again: its records count as gone.
+	seen, code = onTerminal(t, p.log, [][2]string{{permitAsk, "n"}}, "share", "-permit", "Ana")
+	if code != 1 || !strings.Contains(seen, "has no package waiting or in sent: its file is stopped") || !strings.Contains(seen, "-again ") {
+		t.Errorf("a package in stopped is not named: %d\n%s", code, seen)
+	}
+	// A package that waits in the folder of older terms: a stop moves it,
+	// and show finds it there.
+	seen, _ = p.share(t)
+	path2 := packageOf(t, seen)
+	q := p
+	q.out = t.TempDir()
+	q.make(t)
+	v, _ := q.show(t, "Ana")
+	found := false
+	for _, sh := range v.Shares {
+		found = found || (sh.File == "waiting" && sh.Path == path2)
+	}
+	if !found {
+		t.Errorf("show does not find a package in the folder of older terms: %+v", v.Shares)
+	}
+	if out, _, _ := run(t, p.log, "", "permit", "stop", "Ana"); !strings.Contains(out, "1 waiting packages moved") {
+		t.Errorf("stop after a change of folder:\n%s", out)
+	}
+	if _, err := os.Stat(filepath.Join(p.out, "stopped", filepath.Base(path2))); err != nil {
+		t.Errorf("the package in the folder of older terms is not in stopped: %v", err)
 	}
 }
 
@@ -671,10 +711,12 @@ func TestPermitNewMachine(t *testing.T) {
 	q.log = laptop
 	answers := [][2]string{{permitGateLine, p.words}, {permitAsk, "n"}}
 	seen, _ = onTerminal(t, laptop, answers, q.makeArgs()...)
-	if !strings.Contains(seen, id) || !strings.Contains(seen, "lab.ldl: 1, of which 0 went") {
+	if !strings.Contains(seen, id) || !strings.Contains(seen, "lab.ldl: 1, of which 0 a share of this permission lists already") {
 		t.Errorf("make on a new machine does not name the series:\n%s", seen)
 	}
-	q.make(t, "-continue", id)
+	if seen := q.make(t, "-continue", id); !strings.Contains(seen, "It goes on with the series of your share "+id[7:19]) || !strings.Contains(seen, "bean cannot tell to whom that share went") {
+		t.Errorf("make -continue does not name the share:\n%s", seen)
+	}
 	if v, _ := q.show(t, "Ana"); len(v.Waiting) != 0 || len(v.Shares) != 1 {
 		t.Errorf("-continue: %+v", v)
 	}
@@ -709,21 +751,27 @@ func TestPermitFrozen(t *testing.T) {
 	p := newPermitSetup(t)
 	p.add(t, "lab.ldl", "120", "-unit", "mg/dL", "-at", "2026-12-02T09:00:00Z")
 	p.make(t)
-	// Two rotations from one head freeze the identity.
-	b := t.TempDir()
+	// Two rotations from one head, on two other copies, freeze the
+	// identity. This copy keeps its key, so the tag still holds.
+	b, c := t.TempDir(), t.TempDir()
+	copyDir(t, p.log, c)
 	run(t, b, "", "sync", p.log)
-	if _, errs, code := run(t, p.log, p.initWords, "rotate", "-seal-all"); code != 0 {
+	if _, errs, code := run(t, c, p.initWords, "rotate", "-seal-all"); code != 0 {
 		t.Fatalf("rotate: %s", errs)
 	}
 	if _, errs, code := run(t, b, p.initWords, "restore", "-seal-all"); code != 0 {
 		t.Fatalf("restore: %s", errs)
 	}
 	run(t, p.log, "", "sync", b)
+	run(t, p.log, "", "sync", c)
 	if _, errs, code := run(t, p.log, "", p.makeArgs()...); code != 4 || strings.Contains(errs, "terminal") {
 		t.Errorf("make on a frozen log: %d %s", code, errs)
 	}
 	if _, errs, code := run(t, p.log, "", "share", "-permit", "Ana"); code != 4 {
 		t.Errorf("share -permit on a frozen log: %d %s", code, errs)
+	}
+	if v, code := p.show(t, "Ana"); code != 1 || v.State != "unreadable" || !strings.Contains(v.Problem, "frozen") {
+		t.Errorf("show on a frozen log: %d %+v", code, v)
 	}
 	if out, errs, code := run(t, p.log, "", "permit", "stop", "Ana"); code != 0 {
 		t.Errorf("stop on a frozen log: %d %s%s", code, out, errs)
@@ -771,8 +819,17 @@ func TestPermitImportLine(t *testing.T) {
 	}
 	run(t, p.log, "", "permit", "stop", "Ana")
 	out, _, _ = runPath(t, p.log, path, "import", "-yes", "csv", "-type", "lab.ldl", csv("c.csv", "2026-12-04T09:00:00Z,117\n"))
-	if strings.Contains(out, line) {
+	if strings.Contains(out, line) || strings.Contains(out, "permission") {
 		t.Errorf("import with a stopped permission:\n%s", out)
+	}
+	// A permission that is unreadable is said, not passed over.
+	p.make(t)
+	file := filepath.Join(p.log, "local", "permits", permitFiles(t, p.log)[0])
+	data, _ := os.ReadFile(file)
+	os.WriteFile(file, []byte(strings.Replace(string(data), `"lab.*"`, `"lab.l*"`, -1)), 0o600)
+	out, _, _ = runPath(t, p.log, path, "import", "-yes", "csv", "-type", "lab.ldl", csv("d.csv", "2026-12-05T09:00:00Z,116\n"))
+	if !strings.HasSuffix(out, "your permission for Ana is not in force: it is unreadable. Run bean permit show Ana\n") {
+		t.Errorf("import with an unreadable permission:\n%s", out)
 	}
 }
 
