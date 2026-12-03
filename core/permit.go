@@ -79,7 +79,11 @@ type Permit struct {
 	// stop counts, and the terms are not shown as the person's.
 	Unverified bool
 	Outs       []string // each folder that a line of terms names, first to last
-	First      string   // the time of the first line of terms
+	First      string   // the time of the first line of terms, also of a kept file
+	// KeptOuts are the folders that the kept files of the series name: the
+	// files that a make set aside, unchecked. A package of the series can
+	// wait there, so a stop and show look there too.
+	KeptOuts []string
 }
 
 // State is one word: in-force, stopped or unreadable.
@@ -187,7 +191,34 @@ func (s *Store) readPermit(series, key string) *Permit {
 		return p
 	}
 	parsePermit(p, data, key)
+	s.readKept(p)
 	return p
+}
+
+// readKept adds what the kept files of the series name: their folders, and
+// their first time. They are not checked: bean signed none of their lines
+// again. Only packages named by a share of the series move from there.
+func (s *Store) readKept(p *Permit) {
+	entries, _ := os.ReadDir(s.path(dirPermits))
+	for _, e := range entries {
+		if !strings.HasPrefix(e.Name(), p.Series+".unchecked-") {
+			continue
+		}
+		data, err := readPlain(s.path(dirPermits + "/" + e.Name()))
+		if err != nil {
+			continue
+		}
+		k := &Permit{Series: p.Series}
+		parsePermit(k, data, "")
+		for _, o := range k.Outs {
+			if !slices.Contains(p.Outs, o) && !slices.Contains(p.KeptOuts, o) {
+				p.KeptOuts = append(p.KeptOuts, o)
+			}
+		}
+		if k.First != "" && (p.First == "" || k.First < p.First) {
+			p.First = k.First
+		}
+	}
 }
 
 // readPlain reads a plain file of at most maxPermitFile bytes. A link, a
@@ -362,23 +393,76 @@ func (s *Store) AddPermitTerms(series, last string, t PermitTerms, fresh bool) (
 	case last != "" && !bytes.HasSuffix(old, []byte("\n"+last+"\n")) && string(old) != last+"\n":
 		return "", ErrPermitChanged
 	}
+	// The file that the person saw is the file that bean signs over: its
+	// lines must still pass their tag, read again under the lock.
+	if last != "" && !fresh {
+		if p := s.readPermit(series, w.signer.Public()); p.Problem != "" || p.Unverified {
+			return "", ErrPermitChanged
+		}
+	}
 	line := "terms\t" + s.nowString() + "\t" + string(t.canonical())
 	if other := s.labelElsewhere(series, t.Label); other != "" {
 		return "", fmt.Errorf("another permission, series %s, has the label %s", other, t.Label)
 	}
-	kept := ""
+	if other := s.folderElsewhere(series, t.Out); other != "" {
+		return "", fmt.Errorf("%s is a folder of the permission of series %s: each permission has a folder of its own", t.Out, other)
+	}
 	if fresh {
-		kept = path + ".unchecked-" + s.Now().UTC().Format("20060102T150405Z")
-		if err := os.Rename(path, kept); err != nil {
-			return "", err
-		}
 		old = nil
 	}
 	tag, err := signPermitTag(w.signer, tagged(series, old, line))
 	if err != nil {
-		return kept, err
+		return "", err
 	}
-	return kept, writeFileAtomic(path, append(old, line+"\t"+tag+"\n"...), 0o600)
+	kept := ""
+	if fresh {
+		// The old file is kept beside, under a free name that is no series.
+		kept = path + ".unchecked-" + s.Now().UTC().Format("20060102T150405Z")
+		for n := 2; ; n++ {
+			if _, err := os.Lstat(kept); errors.Is(err, os.ErrNotExist) {
+				break
+			}
+			kept = fmt.Sprintf("%s.unchecked-%s-%d", path, s.Now().UTC().Format("20060102T150405Z"), n)
+		}
+		if err := os.Rename(path, kept); err != nil {
+			return "", err
+		}
+	}
+	if err := writeFileAtomic(path, append(old, line+"\t"+tag+"\n"...), 0o600); err != nil {
+		if kept != "" {
+			os.Rename(kept, path) // the old file back in its place
+		}
+		return "", err
+	}
+	return kept, nil
+}
+
+// folderElsewhere names a permission of another series whose terms name
+// out, as the same folder on the disk. It runs under the lock.
+func (s *Store) folderElsewhere(series, out string) string {
+	entries, _ := os.ReadDir(s.path(dirPermits))
+	for _, e := range entries {
+		if !IsSeries(e.Name()) || e.Name() == series {
+			continue
+		}
+		for _, o := range s.readPermit(e.Name(), "").Outs {
+			if SameFolder(o, out) {
+				return e.Name()
+			}
+		}
+	}
+	return ""
+}
+
+// SameFolder reports two paths of one folder: the same text, or one folder
+// on the disk, through a link or in other capitals.
+func SameFolder(a, b string) bool {
+	if a == b {
+		return true
+	}
+	ia, err1 := os.Stat(a)
+	ib, err2 := os.Stat(b)
+	return err1 == nil && err2 == nil && os.SameFile(ia, ib)
 }
 
 // labelElsewhere names a permission of another series that holds label, or
@@ -430,6 +514,7 @@ func (s *Store) StopPermit(series string, shares func(*Loaded) []string) (StopRe
 	if p.Terms == nil {
 		return res, fmt.Errorf("local/permits/%s cannot be read: %s", series, p.Problem)
 	}
+	s.readKept(p)
 	if !p.Stopped {
 		if err := writeFileAtomic(path, append(old, "stop\t"+s.nowString()+"\n"...), 0o600); err != nil {
 			return res, err
@@ -441,7 +526,7 @@ func (s *Store) StopPermit(series string, shares func(*Loaded) []string) (StopRe
 		return res, fmt.Errorf("the permission is stopped, and the waiting packages were not moved: %w", err)
 	}
 	for _, id := range shares(l) {
-		for _, out := range p.Outs {
+		for _, out := range append(slices.Clone(p.Outs), p.KeptOuts...) {
 			if err := moveStopped(out, strings.TrimPrefix(id, "sha256:")+".bean", &res); err != nil {
 				return res, err
 			}
@@ -502,8 +587,17 @@ func (s *Store) FinishPermitShare(series, last string, check func(*Loaded) error
 	if local, err := s.ReadLocal(); err == nil {
 		key = local.Signer.Public()
 	}
-	if p := s.readPermit(series, key); p.Last != last || !p.InForce() {
+	p := s.readPermit(series, key)
+	if p.Last != last {
 		return ErrPermitChanged
+	}
+	if !p.InForce() {
+		// The same file, and it fails its tag now: the key changed.
+		why := p.Problem
+		if p.Stopped {
+			why = "it is stopped"
+		}
+		return fmt.Errorf("the permission is not in force now: %s", why)
 	}
 	l, err := s.load(false)
 	if err != nil {

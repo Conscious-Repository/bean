@@ -211,6 +211,17 @@ func pickForPermit(l *core.Loaded, deleted map[string]bool, t *core.PermitTerms,
 	return pk
 }
 
+// coveredByTerms reports a record that the terms cover by its type and
+// time: -again names again only what the terms of today cover.
+func coveredByTerms(r *core.Record, t *core.PermitTerms) bool {
+	since, ok := core.ParseTime(t.Since)
+	start, dated := observedTime(r)
+	if !ok || !dated || start.Before(since) || !matchesAny(t.Types, r.Type) {
+		return false
+	}
+	return (r.Type != pack.SexType && r.Type != pack.BirthType) || slices.Contains(t.Types, r.Type)
+}
+
 func matchesAny(patterns []string, typ string) bool {
 	for _, p := range patterns {
 		if core.MatchesType(p, typ) {
@@ -291,17 +302,6 @@ func permitFolder(out string) error {
 		return fmt.Errorf("%s is inside your log: a package goes somewhere else", out)
 	}
 	return nil
-}
-
-// sameFolder reports two paths of one folder: the same text, or one folder
-// on the disk, through a link or in other capitals.
-func sameFolder(a, b string) bool {
-	if a == b {
-		return true
-	}
-	ia, err1 := os.Stat(a)
-	ib, err2 := os.Stat(b)
-	return err1 == nil && err2 == nil && os.SameFile(ia, ib)
 }
 
 // shellWord quotes a label for a command line.
@@ -423,7 +423,7 @@ func permitMake(s *core.Store, args []string) {
 	case len(found) > 1:
 		fail(fmt.Errorf("nothing was written: two permissions have the label %s. Stop them, or move one out of local/permits", *label))
 	case len(found) == 1 && found[0].Terms.Address != terms.Address && (found[0].Problem != "" || found[0].Unverified):
-		fail(fmt.Errorf("nothing was written: the file of your permission for %s, local/permits/%s, does not pass its tag, and names another address. Stop it with bean permit stop %s, and move it out of local/permits", found[0].Terms.Label, found[0].Series, found[0].Series))
+		fail(fmt.Errorf("nothing was written: the file of your permission for %s, local/permits/%s, does not pass its tag, and names another address. bean does not sign over it. Run bean permit stop %s if it is not stopped, then move it out of local/permits, or choose another label", found[0].Terms.Label, found[0].Series, found[0].Series))
 	case len(found) == 1 && found[0].Terms.Address != terms.Address:
 		fail(fmt.Errorf("nothing was written: %s is your label for another address. Choose another label for this one", found[0].Terms.Label))
 	case len(found) == 1:
@@ -432,7 +432,7 @@ func permitMake(s *core.Store, args []string) {
 	// Each permission has a folder of its own: a folder is the queue of one
 	// reader, and its packages are named only by their share ids.
 	for _, p := range permits {
-		if p.Series != series && slices.ContainsFunc(p.Outs, func(o string) bool { return sameFolder(o, out) }) {
+		if p.Series != series && slices.ContainsFunc(p.Outs, func(o string) bool { return core.SameFolder(o, out) }) {
 			fail(fmt.Errorf("nothing was written: %s is a folder of your permission for %s. Give each permission a folder of its own", out, p.Terms.Label))
 		}
 	}
@@ -477,7 +477,8 @@ func permitMake(s *core.Store, args []string) {
 		was := prev.Terms
 		if prev.Problem != "" || prev.Unverified {
 			// The lines of the file are not checked: bean names what they say.
-			fmt.Fprintf(w, "The file of this permission does not pass its tag under your key of today: after a change of key, or an edit. bean signs none of its lines: it keeps the file beside the new one, and starts the new file with these terms. Its lines named these folders: %s.\n", safe(strings.Join(prev.Outs, ", ")))
+			fmt.Fprintf(w, "The file of this permission does not pass its tag under your key of today: after a change of key, or an edit. bean signs none of its lines: it keeps the file beside the new one, and starts the new file with these terms. A stop still looks in its folders.\n")
+			fmt.Fprintf(w, "Its last terms say, unchecked: types %s, from %s, into %s, made %s. Its lines named these folders: %s.\n", strings.Join(was.Types, ", "), was.Since, safe(was.Out), prev.Made, safe(strings.Join(prev.Outs, ", ")))
 		} else {
 			fmt.Fprintf(w, "These terms replace your terms of %s, which were: types %s, from %s, into %s. That permission is %s.\n", prev.Made, strings.Join(was.Types, ", "), was.Since, safe(was.Out), prev.State())
 		}
@@ -516,11 +517,11 @@ func permitMake(s *core.Store, args []string) {
 		fmt.Fprintf(w, "  %d more match a pattern and have no observed time. They go only when you name them.\n", n)
 	}
 	outs := []string{terms.Out}
+	// With no file here, a share of the series was made elsewhere: on
+	// another machine, before -continue. None is named as gone.
+	first := s.Now().UTC().Format(time.RFC3339)
 	if prev != nil {
-		outs = append(prev.Outs, terms.Out)
-	}
-	first := ""
-	if prev != nil {
+		outs = append(append(slices.Clone(prev.Outs), prev.KeptOuts...), terms.Out)
 		first = prev.First
 	}
 	for _, line := range undelivered(pk.shares, outs, terms.Label, first) {
@@ -738,7 +739,7 @@ func viewPermit(l *core.Loaded, deleted map[string]bool, p *core.Permit) permitV
 	// that is not in force: a package that still waits must be seen.
 	ids := map[string]bool{}
 	for _, sh := range seriesShares(l, p.Series) {
-		state, path := fileState(p.Outs, sh.ID)
+		state, path := fileState(append(slices.Clone(p.Outs), p.KeptOuts...), sh.ID)
 		v.Shares = append(v.Shares, shareView{ID: sh.ID, Made: observedText(sh), Records: len(listedBy(sh)), File: state, Path: path})
 		ids[strings.TrimPrefix(sh.ID, "sha256:")] = true
 	}
@@ -1097,7 +1098,7 @@ func cmdSharePermit(s *core.Store, label, again, note string, pos []string, give
 		if cs, _ := r.Context["series"].(string); r.Type != bundle.ShareType || r.Author != l.ID || cs != p.Series {
 			fail(fmt.Errorf("nothing was shared: -again takes a share of your permission for %s, and %s is not one", t.Label, r.ID[7:19]))
 		}
-		if state, path := fileState(p.Outs, r.ID); state == "waiting" || state == "sent" {
+		if state, path := fileState(append(slices.Clone(p.Outs), p.KeptOuts...), r.ID); state == "waiting" || state == "sent" {
 			fail(fmt.Errorf("nothing was shared: the package of %s is there, %s: send that file again, and make no new one", r.ID[7:19], path))
 		}
 		for _, id := range listedBy(r) {
@@ -1109,6 +1110,8 @@ func cmdSharePermit(s *core.Store, label, again, note string, pos []string, give
 				leftOut = append(leftOut, notSharedLine(l, rec, "that share listed it, and it cannot be shared now: "+notShareable(l, deleted, rec)))
 			case len(rec.Blobs) > 0:
 				leftOut = append(leftOut, notSharedLine(l, rec, "it keeps a file, and a file goes under no permission"))
+			case !coveredByTerms(rec, t):
+				leftOut = append(leftOut, notSharedLine(l, rec, "it is outside the terms of today. Name it by its id to share it"))
 			case rec.Author != l.ID && l.FileLabels()[rec.Author] == "":
 				leftOut = append(leftOut, notSharedLine(l, rec, "a key that is no paired agent of yours signed it. Name it by its id to share it"))
 			default:
@@ -1117,7 +1120,7 @@ func cmdSharePermit(s *core.Store, label, again, note string, pos []string, give
 			}
 		}
 	}
-	leftOut = append(leftOut, undelivered(pk.shares, p.Outs, t.Label, p.First)...)
+	leftOut = append(leftOut, undelivered(pk.shares, append(slices.Clone(p.Outs), p.KeptOuts...), t.Label, p.First)...)
 	// The oldest that fit one share record go now. The rest wait.
 	going := maps.Clone(named)
 	var all []*core.Record

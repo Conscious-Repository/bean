@@ -560,7 +560,7 @@ func TestPermitAfterRotate(t *testing.T) {
 		t.Fatalf("make Bo: %d\n%s", code, seen)
 	}
 	run(t, p.log, "", "permit", "stop", "Bo")
-	if out, errs, code := run(t, p.log, p.initWords, "rotate", "-seal-all"); code != 0 {
+	if out, errs, code := run(t, p.log, p.initWords, "rotate", "-seal-all"); code != 0 || !strings.Contains(out, "2 standing permissions are not in force now") {
 		t.Fatalf("rotate: %s%s", out, errs)
 	}
 	if v, code := p.show(t, "Ana"); code != 1 || v.State != "unreadable" || len(v.Shares) != 1 || !strings.Contains(v.Warning, "still waits in its folder") {
@@ -591,7 +591,7 @@ func TestPermitAfterRotate(t *testing.T) {
 	// A make over a file that does not pass its tag says so, and names the
 	// folders that its lines give.
 	seen, _ := onTerminal(t, p.log, [][2]string{{permitGateLine, p.words}, {permitAsk, "n"}}, p.makeArgs()...)
-	if !strings.Contains(seen, "The file of this permission does not pass its tag under your key of today") || !strings.Contains(seen, p.out) {
+	if !strings.Contains(seen, "The file of this permission does not pass its tag under your key of today") || !strings.Contains(seen, p.out) || !strings.Contains(seen, "Its last terms say, unchecked: types lab.*, person.*") {
 		t.Errorf("make over an unreadable file:\n%s", seen)
 	}
 	p.make(t)
@@ -811,6 +811,50 @@ func TestPermitSignalBeforeRecord(t *testing.T) {
 	assertNoPart(t, p.out)
 }
 
+// TestPermitKeptFolders: a make over a file whose tag fails starts a new
+// file, and a stop and show still look in the folders of the old one.
+func TestPermitKeptFolders(t *testing.T) {
+	p := newPermitSetup(t)
+	p.add(t, "lab.ldl", "120", "-unit", "mg/dL", "-at", "2026-12-02T09:00:00Z")
+	p.make(t)
+	seen, _ := p.share(t)
+	pkg := packageOf(t, seen)
+	if _, errs, code := run(t, p.log, p.initWords, "rotate", "-seal-all"); code != 0 {
+		t.Fatalf("rotate: %s", errs)
+	}
+	q := p
+	q.out = t.TempDir()
+	q.make(t)
+	if v, _ := q.show(t, "Ana"); len(v.Shares) != 1 || v.Shares[0].File != "waiting" || v.Shares[0].Path != pkg {
+		t.Errorf("show does not find the package in the folder of the old file: %+v", v.Shares)
+	}
+	if out, _, _ := run(t, p.log, "", "permit", "stop", "Ana"); !strings.Contains(out, "1 waiting packages moved") {
+		t.Errorf("stop does not look in the folder of the old file:\n%s", out)
+	}
+	if _, err := os.Stat(filepath.Join(p.out, "stopped", filepath.Base(pkg))); err != nil {
+		t.Errorf("the package is not in stopped: %v", err)
+	}
+}
+
+// TestPermitAgainTerms: -again names again only what the terms of today
+// cover. A type that the person took out of the terms does not come back.
+func TestPermitAgainTerms(t *testing.T) {
+	p := newPermitSetup(t)
+	hdl := p.add(t, "lab.hdl", "50", "-unit", "mg/dL", "-at", "2026-12-02T09:00:00Z")
+	p.add(t, "lab.ldl", "120", "-unit", "mg/dL", "-at", "2026-12-02T09:00:00Z")
+	p.make(t)
+	seen, _ := p.share(t)
+	id := lineAfter(seen, "share record ")
+	os.Remove(packageOf(t, seen))
+	if seen, code := onTerminal(t, p.log, [][2]string{{permitGateLine, p.words}, {permitAsk, "y"}}, "permit", "make", "-for", p.address, "-label", "Ana", "-type", "lab.ldl", "-since", permitStart, "-out", p.out); code != 0 {
+		t.Fatalf("make narrower: %d\n%s", code, seen)
+	}
+	seen, code := p.share(t, "-again", id)
+	if code != 0 || !strings.Contains(seen, "not shared: lab.hdl "+hdl[7:19]) || !strings.Contains(seen, "outside the terms of today") || !strings.Contains(seen, "shared 1 records") {
+		t.Errorf("-again after narrower terms: %d\n%s", code, seen)
+	}
+}
+
 func findSeries(t *testing.T, p permitSetup, label string) string {
 	t.Helper()
 	v, _ := p.show(t, label)
@@ -923,10 +967,10 @@ func TestPermitNewMachine(t *testing.T) {
 	time.Sleep(1100 * time.Millisecond)
 	answers := [][2]string{{permitGateLine, p.words}, {permitAsk, "n"}}
 	seen, _ = onTerminal(t, laptop, answers, q.makeArgs()...)
-	if !strings.Contains(seen, id) || !strings.Contains(seen, "lab.ldl: 1, of which 0 a share of this permission lists already") {
+	if !strings.Contains(seen, id) || !strings.Contains(seen, "lab.ldl: 1, of which 0 a share of this permission lists already") || strings.Contains(seen, "has no package waiting") {
 		t.Errorf("make on a new machine does not name the series:\n%s", seen)
 	}
-	if seen := q.make(t, "-continue", id); !strings.Contains(seen, "It goes on with the series of your share "+id[7:19]) || !strings.Contains(seen, "bean cannot tell to whom that share went") {
+	if seen := q.make(t, "-continue", id); !strings.Contains(seen, "It goes on with the series of your share "+id[7:19]) || !strings.Contains(seen, "bean cannot tell to whom that share went") || strings.Contains(seen, "has no package waiting") {
 		t.Errorf("make -continue does not name the share:\n%s", seen)
 	}
 	if v, _ := q.show(t, "Ana"); len(v.Waiting) != 0 || len(v.Shares) != 1 {

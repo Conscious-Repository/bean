@@ -217,7 +217,7 @@ Shares what waits under a standing permission ([SHARE.md](SHARE.md#a-standing-pe
 - It stops on a frozen identity first, exit 4. Then, each with exit 1: on terms that fail their tag, on a folder that is not there, and on a stopped permission.
 - What waits is each record that the terms cover and that no share of the permission lists. Nothing comes along: the review names each record that does not go, with the reason.
 - A named id goes on the path of a share by id. A record that keeps a file is refused.
-- `-again <share id>` also names each record of that earlier share of the permission that is still current. A share of no permission, or of another, is refused. So is a share whose package still waits or was sent: send that file again.
+- `-again <share id>` also names each record of that earlier share of the permission that is still current, and that the terms of today cover. A share of no permission, or of another, is refused. So is a share whose package still waits or was sent: send that file again.
 - When nothing waits and nothing is named, it prints `nothing new for <label>`, writes nothing, and exits 0.
 - It needs a terminal. It shows the review and asks `Share <n> records? [y/N]`.
 - A label of 32 hex digits is refused at `make`: it would read as a series.

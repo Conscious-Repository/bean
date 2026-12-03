@@ -150,6 +150,30 @@ func TestParsePermitStrict(t *testing.T) {
 		t.Error("an older line of terms, copied again, is in force")
 	}
 	os.WriteFile(path, two, 0o600)
+	// An earlier line that an editor changed while the person decided: the
+	// last line is the same, and bean does not sign over the change.
+	cur, _ := os.ReadFile(path)
+	two2 := strings.SplitAfter(string(cur), "\n")
+	edited := strings.Replace(two2[0], `"label":"Ana"`, `"label":"Ann"`, 1) + strings.Join(two2[1:], "")
+	os.WriteFile(path, []byte(edited), 0o600)
+	lastNow := s.ReadPermit(series).Last
+	if _, err := s.AddPermitTerms(series, lastNow, terms, false); !errors.Is(err, ErrPermitChanged) {
+		t.Errorf("an earlier line changed: %v", err)
+	}
+	// Under the lock, the same file whose tag fails now is no permission in
+	// force, and bean says so.
+	f0, _ := os.CreateTemp(t.TempDir(), "p")
+	if err := s.FinishPermitShare(series, lastNow, func(*Loaded) error { return nil }, func() {}, "sha256:"+strings.Repeat("0", 64), nil, f0, nil, filepath.Join(t.TempDir(), "x.bean")); err == nil || !strings.Contains(err.Error(), "not in force now") {
+		t.Errorf("a share over a file whose tag fails: %v", err)
+	}
+	os.WriteFile(path, cur, 0o600)
+	// One folder is one reader's: a new series in the folder of another is
+	// refused under the lock.
+	bob := terms
+	bob.Label = "Bob"
+	if _, err := s.AddPermitTerms(NewSeries(), "", bob, false); err == nil || !strings.Contains(err.Error(), "a folder of the permission of series") {
+		t.Errorf("a second permission in one folder: %v", err)
+	}
 	// One label is one reader: a new series with a label that is there is
 	// refused under the lock.
 	if _, err := s.AddPermitTerms(NewSeries(), "", terms, false); err == nil || !strings.Contains(err.Error(), "has the label") {
@@ -272,7 +296,7 @@ func TestFinishPermitShare(t *testing.T) {
 	}
 	os.WriteFile(ppath, pdata, 0o600)
 	f = open("d.bean")
-	if err := s.FinishPermitShare(series, s.ReadPermit(series).Last, ok, func() {}, id2, data2, f, []byte("sealed"), filepath.Join(terms.Out, "d.bean")); !errors.Is(err, ErrPermitChanged) {
+	if err := s.FinishPermitShare(series, s.ReadPermit(series).Last, ok, func() {}, id2, data2, f, []byte("sealed"), filepath.Join(terms.Out, "d.bean")); err == nil || !strings.Contains(err.Error(), "not in force now: it is stopped") {
 		t.Errorf("a share under a stopped permission: %v", err)
 	}
 	f.Close()

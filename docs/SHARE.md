@@ -264,16 +264,17 @@ A file whose name ends in `.bean` is whole. Its name is the id of its share reco
 - A stop is `stop` and the time. It has no tag, so a stop needs no key.
 - **A stop can be taken back.** An editor can remove the last lines, and an older backup of `local/` can come back. Then the terms before them are in force again. They are terms that you made for the same reader. They can be wider than the terms that you made later, or name another folder. The same hand can move packages back out of `stopped`. Each share still shows its list and asks.
 - **In force** means: the file reads strictly, its last line is terms, and their tag holds under your personal key of today.
-- After a change of your key, no permission is in force. Run `bean permit make` again, with the address words.
+- After a change of your key, no permission is in force. `bean rotate` says so. Run `bean permit make` again, with the address words.
 - An editor that changes the address, the types, the start, the folder, the label or the series breaks the tag. bean then seals nothing.
 - On a frozen identity no permission is in force, and `bean permit show` says `unreadable`.
 - A stop counts also after a change of key. Then `show` says `stopped`, and does not show terms whose tag does not pass.
-- `make` on a file that does not pass its tag says so, and names the folders that its lines gave. It signs none of those lines: it keeps the file beside the new one, as `<series>.unchecked-<time>`, and starts the new file with the new terms.
+- `make` on a file that does not pass its tag says so, and names the folders that its lines gave. It signs none of those lines: it keeps the file beside the new one, as `<series>.unchecked-<time>`, and starts the new file with the new terms. It shows the old terms, marked as unchecked. A stop and `show` still look in the folders of a kept file.
 - `make` on a stopped permission says so, with the time of the stop: the new terms resume it.
 - The tag tells bean only that this machine's key signed these terms. A program that runs as you can read the key and make a tag. It is no proof to anyone else.
 
 **What went is in the log.** Each share under a permission has `context.series`, the name of its file. The log is the list of what went: nothing is written twice.
-- Only `bean share` writes a share record. `bean append` and `bean add` refuse the type `share`, as an importer's records do. So nothing that runs them can mark a record as gone.
+- Only `bean share` writes a share record. `bean append` and `bean add` refuse the type `share`, as an importer's records do.
+- A share record that your key signed counts, wherever it came from. bean 0.8.9 or older, a copy on another machine, or any program that holds your key can write one. Such a record can mark records as gone: `show` and the review then name its share as one with no package.
 
 - On a new laptop the terms are not there. Make the permission again with `-continue <the id of its last share>`, and the series goes on. Stop the permission on the old machine: each machine makes its own packages, and knows of the other's only after a sync.
 - bean cannot tell to whom a series went. `-continue` with the share of another reader keeps from this reader each record that that series lists.
@@ -289,7 +290,7 @@ A file whose name ends in `.bean` is whole. Its name is the id of its share reco
 **When a package is lost.** A host deletes a package after 7 days, or nobody sent it. The reader must tell you.
 
 - Your assistant sends the kept file again, from the folder or from `sent`, after `bean permit show` says `in-force`.
-- When the file is gone, or was never whole, run `bean share -permit Ana -again <share id>`. While the file waits or is in `sent`, bean refuses: send that file again. It names each record of that share that is still current, and makes a new share with a review.
+- When the file is gone, or was never whole, run `bean share -permit Ana -again <share id>`. While the file waits or is in `sent`, bean refuses: send that file again. It names each record of that share that is still current and that the terms of today cover. It makes a new share, with a review.
 
 **What the reader can tell.** The reader checks with `-signer` alone. No share id comes by another way.
 

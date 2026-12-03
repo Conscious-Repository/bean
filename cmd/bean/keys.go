@@ -273,6 +273,11 @@ func cmdRotate(s *core.Store, args []string, restore bool) {
 	}
 	fmt.Println("rotated to", res.NewKey)
 	fmt.Printf("sealed %d\n", len(res.Sealed))
+	// A standing permission holds while the key stays (DECISIONS 370). With
+	// none, rotate prints as it did before.
+	if permits, _ := s.ReadPermits(); len(permits) > 0 {
+		fmt.Printf("%d standing permissions are not in force now: run bean permit make for each, with the address words. Tell each reader your new key, by another way than a package.\n", len(permits))
+	}
 	if *export != "" {
 		// The keys are back, so the export's files can be encrypted again.
 		ir, err := s.ImportExportAll(*export)
