@@ -502,9 +502,9 @@ func permitMake(s *core.Store, args []string) {
 		n := len(listedBy(cont0))
 		note, _ := cont0.Context["note"].(string)
 		if note != "" {
-			note = ", with your note: " + safe(note)
+			note = ", with a note in that record: " + safe(note)
 		}
-		fmt.Fprintf(w, "It goes on with the series of your share %s, made %s, which listed %d records%s. bean cannot tell to whom that share went: check that it was this reader. What that series lists already does not go to this reader again. Stop the permission on the old machine: each machine makes its own packages.\n", cont0.ID[7:19], whenText(cont0), n, note)
+		fmt.Fprintf(w, "It goes on with the series of the share %s, made %s, which listed %d records%s. bean cannot tell to whom that share went: check that it was this reader. What that series lists already does not go to this reader again. Stop the permission on the old machine: each machine makes its own packages.\n", cont0.ID[7:19], whenText(cont0), n, note)
 	}
 	for _, line := range permitMeaning {
 		fmt.Fprintln(w, line)
@@ -541,6 +541,15 @@ func permitMake(s *core.Store, args []string) {
 	}
 	for _, line := range undelivered(pk.shares, outs, terms.Label, first) {
 		fmt.Fprintln(w, line)
+	}
+	// A package made under the terms of before still waits: new terms do
+	// not recall it.
+	if prev != nil {
+		for _, sh := range pk.shares {
+			if state, path := fileState(outs, sh.ID); state == "waiting" {
+				fmt.Fprintf(w, "  The package of share %s, made %s under the terms of before, still waits in %s. These terms do not recall it: bean permit stop moves it aside.\n", sh.ID[7:19], whenText(sh), safe(path))
+			}
+		}
 	}
 	if last == "" && !given["continue"] {
 		for _, line := range orphanSeries(l, permits) {
@@ -703,6 +712,20 @@ func fileOut(outs []string, id string) string {
 func undelivered(shares []*core.Record, outs []string, label, first string) []string {
 	var lines []string
 	from, _ := time.Parse(time.RFC3339, first)
+	// The state of each package once, and the records that a package that
+	// waits or was sent holds: a share each of whose records one of those
+	// lists was made again with -again.
+	state := map[string]string{}
+	delivered := map[string]bool{}
+	for _, sh := range shares {
+		st, _ := fileState(outs, sh.ID)
+		state[sh.ID] = st
+		if st == "waiting" || st == "sent" {
+			for _, id := range listedBy(sh) {
+				delivered[id] = true
+			}
+		}
+	}
 	for _, sh := range shares {
 		// A share made before the first terms of this file was made under
 		// another file: on another machine, before -continue. Its package
@@ -710,36 +733,20 @@ func undelivered(shares []*core.Record, outs []string, label, first string) []st
 		if made, err := time.Parse(time.RFC3339, sh.Imported); first != "" && err == nil && made.Before(from) {
 			continue
 		}
-		if mended(sh, shares, outs) {
+		if st := state[sh.ID]; st == "waiting" || st == "sent" {
+			continue
+		}
+		ids := listedBy(sh)
+		mended := len(ids) > 0
+		for _, id := range ids {
+			mended = mended && delivered[id]
+		}
+		if mended {
 			continue // -again made it again
 		}
-		if state, _ := fileState(outs, sh.ID); state != "waiting" && state != "sent" {
-			lines = append(lines, fmt.Sprintf("  The share %s, made %s, has no package waiting or in sent: its file is %s. Its %d records count as gone. To make it again: bean share -permit %s -again %s", sh.ID[7:19], whenText(sh), state, len(listedBy(sh)), shellWord(label), sh.ID[7:19]))
-		}
+		lines = append(lines, fmt.Sprintf("  The share %s, made %s, has no package waiting or in sent: its file is %s. Its %d records count as gone. To make it again: bean share -permit %s -again %s", sh.ID[7:19], whenText(sh), state[sh.ID], len(ids), shellWord(label), sh.ID[7:19]))
 	}
 	return lines
-}
-
-// mended reports a share each of whose records another share lists, whose
-// package waits or was sent: -again made it again.
-func mended(sh *core.Record, shares []*core.Record, outs []string) bool {
-	ids := listedBy(sh)
-	for _, o := range shares {
-		if o.ID == sh.ID || len(ids) == 0 {
-			continue
-		}
-		if state, _ := fileState(outs, o.ID); state != "waiting" && state != "sent" {
-			continue
-		}
-		all := true
-		for _, id := range ids {
-			all = all && slices.Contains(listedBy(o), id)
-		}
-		if all {
-			return true
-		}
-	}
-	return false
 }
 
 func viewPermit(l *core.Loaded, deleted map[string]bool, p *core.Permit) permitView {
@@ -818,6 +825,16 @@ func viewPermit(l *core.Loaded, deleted map[string]bool, p *core.Permit) permitV
 	// A share with no package, and none made again: a package that was
 	// lost, or a share record that came from elsewhere. Its records count
 	// as gone either way.
+	// A package made under earlier terms is not recalled by the terms of
+	// today: it holds what they covered.
+	if made, err := time.Parse(time.RFC3339, p.Made); err == nil {
+		for _, sh := range seriesShares(l, p.Series) {
+			imported, ierr := time.Parse(time.RFC3339, sh.Imported)
+			if state, _ := fileState(append(slices.Clone(p.Outs), p.KeptOuts...), sh.ID); ierr == nil && state == "waiting" && imported.Before(made) {
+				warn("a package made under earlier terms still waits. The terms of today do not recall it: send it only if it should go, and bean permit stop moves it aside")
+			}
+		}
+	}
 	// A package that a stop moved aside is the person's own act: not this.
 	outs := append(slices.Clone(p.Outs), p.KeptOuts...)
 	var lost []*core.Record
@@ -983,7 +1000,7 @@ func permitStop(s *core.Store, args []string) {
 		os.Exit(1)
 	}
 	for _, p := range found {
-		res, err := s.StopPermit(p.Series, func(l *core.Loaded) []string {
+		res, err := s.StopPermit(p.Series, func(l *core.Loaded, outs []string) []string {
 			var ids []string
 			for _, r := range seriesShares(l, p.Series) {
 				ids = append(ids, r.ID)
@@ -991,7 +1008,7 @@ func permitStop(s *core.Store, args []string) {
 			// A package with no share record moves only from the folders
 			// of a file that passes its tag: an edited line names no folder.
 			if p.Problem == "" && !p.Unverified {
-				ids = append(ids, orphanPackages(l, p.Outs)...)
+				ids = append(ids, orphanPackages(l, outs)...)
 			}
 			return ids
 		})
@@ -1023,11 +1040,6 @@ func permitStop(s *core.Store, args []string) {
 	}
 	fmt.Println("A stop cannot reach what left. A package that a host still holds can be fetched until the host deletes it: take it back with your delivery tool. A reader who fetched a package keeps it.")
 	fmt.Println("The share records stay in your log: they are your record of what you shared.")
-}
-
-func fileIs(path string) bool {
-	info, err := os.Lstat(path)
-	return err == nil && info.Mode().IsRegular()
 }
 
 // permitWaitLines are the lines that bean import ends with: one for each
@@ -1387,8 +1399,7 @@ func cmdSharePermit(s *core.Store, label, again, note string, pos []string, give
 	err = s.FinishPermitShare(p.Series, p.Last, check, begin, shareID, shareBytes, part, data, final)
 	var after *core.PermitWriteError
 	switch {
-	case errors.As(err, &after) && fileIs(final):
-		os.Remove(partPath)
+	case errors.As(err, &after) && after.InPlace:
 		fail(fmt.Errorf("the package is in place, %s, and the share record is in your log: %s. Its folder may not be synced to the disk", final, after.Err))
 	case errors.As(err, &after):
 		gone := "bean removed the file"
@@ -1413,8 +1424,8 @@ func cmdSharePermit(s *core.Store, label, again, note string, pos []string, give
 	fmt.Println("The package waits in the folder of the permission. Its name is the id of its share record: your delivery tool sends it.")
 	fmt.Println("\nYour identity words, which are not a secret:\n  " + core.IDWords(l.ID))
 	fmt.Println("Your identity id in full, which -signer also takes, and which no other identity shares:\n  " + l.ID)
-	fmt.Println("The key that signed, which the reader's check shows:\n  " + l.Local.Signer.Public() + "\nTell the reader to note it once. A package that another key signed means that you changed your key, or that someone holds an old one: then the reader asks you. If you change your key because it was stolen, tell the reader the new key by another way: until then a package of the stolen key looks right to them.")
+	fmt.Println("The key that signed, which the reader's check shows:\n  " + l.Local.Signer.Public() + "\nTell the reader to note it once, by another way than the package or the assistant that carries it. A package that another key signed means that you changed your key, or that someone holds an old one: then the reader asks you. If you change your key because it was stolen, tell the reader the new key by another way: until then a package of the stolen key looks right to them.")
 	fmt.Println("The reader checks the package with bean check-bundle -key <their key file> -signer \"<your identity words>\" <the file>, with no share id.")
-	fmt.Println("To pin one share, send the reader its whole id by another way: then -share <id> refuses any other.")
+	fmt.Println("To pin one share, send the reader its whole id yourself, by another way than the package or the assistant that carries it: then -share <id> refuses any other.")
 	fmt.Println("That check shows that your identity signed, and not which share it is. It passes any share that you ever signed: an older one, and one for another reader. It also passes one that someone who holds a key that you retired makes today, with values that you never wrote.")
 }

@@ -283,7 +283,7 @@ func cmdRotate(s *core.Store, args []string, restore bool) {
 		}
 	}
 	if ended > 0 {
-		fmt.Printf("standing permissions not in force now: %d. Run bean permit make for each that you want to keep, with the address words. Tell each reader your new key, by another way than a package.\n", ended)
+		fmt.Printf("standing permissions not in force now: %d. Run bean permit make for each that you want to keep, with the address words. Tell each reader your new key, by another way than a package. A package that waits was signed by your old key: bean permit show names it, and bean permit stop moves it aside.\n", ended)
 	}
 	if *export != "" {
 		// The keys are back, so the export's files can be encrypted again.

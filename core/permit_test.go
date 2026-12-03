@@ -251,9 +251,24 @@ func TestFinishPermitShare(t *testing.T) {
 	if _, err := os.Stat(final2 + ".part"); err == nil {
 		t.Error("the part is left")
 	}
+	// A file that someone put at the package's name is never taken for the
+	// package: bean says that it did not write it, and replaces nothing.
+	id3, data3 := sign()
+	final3 := filepath.Join(terms.Out, "e3.bean")
+	os.WriteFile(final3, []byte("planted"), 0o600)
+	f = open("e3.bean")
+	err := s.FinishPermitShare(series, last, ok, func() {}, id3, data3, f, []byte("sealed"), final3)
+	if !errors.As(err, &after) || after.InPlace || !strings.Contains(err.Error(), "which bean did not write") {
+		t.Errorf("a planted file at the package's name: %v", err)
+	}
+	if got, _ := os.ReadFile(final3); string(got) != "planted" {
+		t.Errorf("the planted file was replaced: %q", got)
+	}
+	os.Remove(final3)
+	os.Remove(final3 + ".part")
 	// A stop: the series' package moves into stopped, and nothing else.
 	os.WriteFile(filepath.Join(terms.Out, "c.bean"), []byte("x"), 0o600)
-	res, err := s.StopPermit(series, func(*Loaded) []string { return []string{"sha256:b"} })
+	res, err := s.StopPermit(series, func(*Loaded, []string) []string { return []string{"sha256:b"} })
 	if err != nil || !res.Added || res.Moved != 1 {
 		t.Fatalf("stop: %+v %v", res, err)
 	}
@@ -266,7 +281,7 @@ func TestFinishPermitShare(t *testing.T) {
 	// A folder or a link of a package's name is no package: it stays.
 	os.Mkdir(filepath.Join(terms.Out, "h.bean"), 0o700)
 	os.Symlink(filepath.Join(terms.Out, "c.bean"), filepath.Join(terms.Out, "i.bean"))
-	if res, err := s.StopPermit(series, func(*Loaded) []string { return []string{"sha256:h", "sha256:i"} }); err != nil || res.Moved != 0 {
+	if res, err := s.StopPermit(series, func(*Loaded, []string) []string { return []string{"sha256:h", "sha256:i"} }); err != nil || res.Moved != 0 {
 		t.Errorf("a folder or a link was moved: %+v %v", res, err)
 	}
 	// A file of the same name in stopped does not stop the move.
@@ -274,7 +289,7 @@ func TestFinishPermitShare(t *testing.T) {
 	os.WriteFile(filepath.Join(terms.Out, "stopped", "e.bean"), []byte("y"), 0o600)
 	os.WriteFile(filepath.Join(terms.Out, "e.bean"), []byte("z"), 0o600)
 	os.WriteFile(filepath.Join(terms.Out, "g.bean"), []byte("w"), 0o600)
-	res, err = s.StopPermit(series, func(*Loaded) []string { return []string{"sha256:e", "sha256:g"} })
+	res, err = s.StopPermit(series, func(*Loaded, []string) []string { return []string{"sha256:e", "sha256:g"} })
 	if err != nil || res.Moved != 2 || res.Added {
 		t.Errorf("a stop past a name that is there: %+v %v", res, err)
 	}

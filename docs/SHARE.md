@@ -270,7 +270,8 @@ A file whose name ends in `.bean` is whole. Its name is the id of its share reco
 - A stop counts also after a change of key. Then `show` says `stopped`, and does not show terms whose tag does not pass.
 - `make` on a file that does not pass its tag says so, and names the folders that its lines gave. It signs none of those lines: it keeps the file beside the new one, as `<series>.unchecked-<time>`, and starts the new file with the new terms. It shows the old terms, marked as unchecked. A stop and `show` still look in the folders of a kept file.
 - `make` on a stopped permission says so, with the time of the stop: the new terms resume it.
-- The tag tells bean only that this machine's key signed these terms. A program that runs as you can read the key and make a tag. It is no proof to anyone else.
+- New terms do not recall a package that waits. `make` names each one, and `show` warns of a package made under earlier terms. `bean permit stop` moves them aside.
+- The tag tells bean only that your personal key of today signed these terms. A program that runs as you can read the key and make a tag. It is no proof to anyone else.
 
 **What went is in the log.** Each share under a permission has `context.series`, the name of its file. The log is the list of what went: nothing is written twice.
 - Only `bean share` writes a share record. `bean append` and `bean add` refuse the type `share`, as an importer's records do.
@@ -301,10 +302,10 @@ A file whose name ends in `.bean` is whole. Its name is the id of its share reco
 - With `-signer` alone, `check-bundle` does not ask the reader for a share id: it says what the check shows instead.
 - `bean check-bundle` says so, when `-signer` is given with no `-share`. The sender's own lines after each share say it too.
 - The share record that the reader holds names the series: one random number, the same in each share to them. It names no reader, and gives no order. `bean check-bundle` does not print it.
-- To pin one share, send the reader its whole id by another way. Then `-share <id>` refuses any other.
+- To pin one share, send the reader its whole id yourself, by another way than the package or the assistant that carries it. Then `-share <id>` refuses any other.
 - So `bundle ok` and exit 0 mean that a key that the bundle's chain of keys names signed this share. That key can be one that the signer retired. They do not mean that the share is the latest.
 - Whoever carries or holds the file can put an older package of the signer in its place. bean keeps no digest of a package that it sealed, so `show` does not see such a swap.
-- The check shows the key that signed, and the sender's lines print it. Note it once. A package that another key signed means that the signer changed their key, or that someone holds an old one: then ask the signer.
+- The check shows the key that signed, and the sender's lines print it. Note it once, from the signer, by another way than the package or the assistant that carries it. A package that another key signed means that the signer changed their key, or that someone holds an old one: then ask the signer.
 - Noting the key does not help when the noted key itself was stolen. Then a package of it looks right. A signer who changes their key because it was stolen tells the reader the new key, by another way.
 - The time of a share is the signer's clock. A holder of the key can set it.
 - Whoever reads your log sees which shares belong to one series. They cannot tell who the reader is.

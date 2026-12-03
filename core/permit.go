@@ -25,7 +25,7 @@ import (
 // no record: it never syncs and is never exported, so no importer, agent
 // key or sync can plant one, and the reader's address is in no record.
 //
-// The tag tells bean one thing: this machine's key signed these terms. A program that runs as the person
+// The tag tells bean one thing: the personal key of today signed these terms. A program that runs as the person
 // can read the key and make a tag. It is no proof to anyone else.
 
 const dirPermits = "local/permits"
@@ -517,7 +517,10 @@ type StopResult struct {
 // terms ever named is one: a package can wait in the folder of older terms. shares names the ids of the series' shares in
 // the log. It deletes nothing. It needs no key and works on a frozen
 // identity: a stop only takes a word back.
-func (s *Store) StopPermit(series string, shares func(*Loaded) []string) (StopResult, error) {
+//
+// shares gets the log and the folders of the file as it reads under the
+// lock, and gives the ids of the packages to move.
+func (s *Store) StopPermit(series string, shares func(*Loaded, []string) []string) (StopResult, error) {
 	var res StopResult
 	if !IsSeries(series) {
 		return res, errors.New("not a series")
@@ -548,7 +551,7 @@ func (s *Store) StopPermit(series string, shares func(*Loaded) []string) (StopRe
 	if err != nil {
 		return res, fmt.Errorf("the permission is stopped, and the waiting packages were not moved: %w", err)
 	}
-	for _, id := range shares(l) {
+	for _, id := range shares(l, p.Outs) {
 		for _, out := range append(slices.Clone(p.Outs), p.KeptOuts...) {
 			if err := moveStopped(out, strings.TrimPrefix(id, "sha256:")+".bean", &res); err != nil {
 				return res, err
@@ -586,7 +589,11 @@ func moveStopped(out, name string, res *StopResult) error {
 }
 
 // PermitWriteError is a failure after the share record went into the log.
-type PermitWriteError struct{ Err error }
+// InPlace says that the whole package that bean wrote has its name.
+type PermitWriteError struct {
+	Err     error
+	InPlace bool
+}
 
 func (e *PermitWriteError) Error() string { return e.Err.Error() }
 func (e *PermitWriteError) Unwrap() error { return e.Err }
@@ -641,16 +648,26 @@ func (s *Store) FinishPermitShare(series, last string, check func(*Loaded) error
 		err = cerr
 	}
 	if err != nil {
-		return &PermitWriteError{err}
+		return &PermitWriteError{Err: err}
 	}
-	if _, err := os.Lstat(final); err == nil {
-		return &PermitWriteError{fmt.Errorf("%s is there already", final)}
-	}
-	if err := os.Rename(part.Name(), final); err != nil {
-		return &PermitWriteError{err}
+	// A hard link gives the package its name, and fails when a file of that
+	// name is there: a file that someone else put there is never taken for
+	// the package. A file system with no links gets a rename after a check.
+	if err := os.Link(part.Name(), final); err != nil {
+		if errors.Is(err, os.ErrExist) {
+			return &PermitWriteError{Err: fmt.Errorf("a file named %s was there already, which bean did not write", final)}
+		}
+		if _, lerr := os.Lstat(final); lerr == nil {
+			return &PermitWriteError{Err: fmt.Errorf("a file named %s was there already, which bean did not write", final)}
+		}
+		if err := os.Rename(part.Name(), final); err != nil {
+			return &PermitWriteError{Err: err}
+		}
+	} else {
+		os.Remove(part.Name())
 	}
 	if err := syncDir(filepath.Dir(final)); err != nil {
-		return &PermitWriteError{err}
+		return &PermitWriteError{Err: err, InPlace: true}
 	}
 	return nil
 }
