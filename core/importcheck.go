@@ -118,6 +118,11 @@ func (s *Store) AddSigned(id string, data []byte) error {
 	if err != nil {
 		return err
 	}
+	return s.addSigned(l, id, data)
+}
+
+// addSigned is AddSigned for a caller that holds the lock and loaded l.
+func (s *Store) addSigned(l *Loaded, id string, data []byte) error {
 	w, err := s.writerFor(l, false)
 	if err != nil {
 		return err

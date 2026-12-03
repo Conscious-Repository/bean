@@ -1,0 +1,798 @@
+package main
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Conscious-Repository/bean/core"
+)
+
+// The tests of a standing permission (DECISIONS 370). Each runs on a
+// throwaway log with made-up readings.
+
+const (
+	permitGateLine = "Type the eight address words that the reader gave you, then Enter:"
+	permitAsk      = "? [y/N] "
+	permitStart    = "2026-12-01T00:00:00Z"
+)
+
+// permitSetup is a log with a reader's address and a folder for packages.
+type permitSetup struct {
+	log, out, key, address, words, initWords string
+}
+
+func newPermitSetup(t *testing.T) permitSetup {
+	t.Helper()
+	p := permitSetup{log: t.TempDir(), out: t.TempDir()}
+	out, errs, code := run(t, p.log, "", "init")
+	if code != 0 {
+		t.Fatalf("init: %s", errs)
+	}
+	p.initWords = wordsFrom(out)
+	p.key, p.address, p.words = newAddress(t, "reader.key")
+	return p
+}
+
+func (p permitSetup) add(t *testing.T, args ...string) string {
+	t.Helper()
+	out, errs, code := run(t, p.log, "", append([]string{"add"}, args...)...)
+	if code != 0 {
+		t.Fatalf("add %v: %s", args, errs)
+	}
+	return strings.TrimSpace(out)
+}
+
+// makeArgs are the flags of a permission for Ana.
+func (p permitSetup) makeArgs(extra ...string) []string {
+	return append([]string{"permit", "make", "-for", p.address, "-label", "Ana", "-type", "lab.*", "-type", "person.*", "-since", permitStart, "-out", p.out}, extra...)
+}
+
+func (p permitSetup) make(t *testing.T, extra ...string) string {
+	t.Helper()
+	seen, code := onTerminal(t, p.log, [][2]string{{permitGateLine, p.words}, {permitAsk, "y"}}, p.makeArgs(extra...)...)
+	if code != 0 || !strings.Contains(seen, "in force: your permission for Ana") {
+		t.Fatalf("permit make: %d\n%s", code, seen)
+	}
+	return seen
+}
+
+func (p permitSetup) share(t *testing.T, extra ...string) (string, int) {
+	t.Helper()
+	return onTerminal(t, p.log, [][2]string{{permitAsk, "y"}}, append([]string{"share", "-permit", "Ana"}, extra...)...)
+}
+
+func (p permitSetup) show(t *testing.T, label string) (permitView, int) {
+	t.Helper()
+	out, errs, code := run(t, p.log, "", "permit", "show", "-json", label)
+	var v permitView
+	if err := json.Unmarshal([]byte(out), &v); err != nil {
+		t.Fatalf("show -json: %d %v\n%s\n%s", code, err, out, errs)
+	}
+	return v, code
+}
+
+func waitingIDs(v permitView) map[string]bool {
+	ids := map[string]bool{}
+	for _, r := range v.Waiting {
+		ids[r.ID] = true
+	}
+	return ids
+}
+
+var sharedPath = regexp.MustCompile(`shared \d+ records in (\S+)`)
+
+func packageOf(t *testing.T, seen string) string {
+	t.Helper()
+	m := sharedPath.FindStringSubmatch(seen)
+	if m == nil {
+		t.Fatalf("no package was written:\n%s", seen)
+	}
+	return m[1]
+}
+
+func permitFiles(t *testing.T, log string) []string {
+	t.Helper()
+	entries, _ := os.ReadDir(filepath.Join(log, "local", "permits"))
+	var names []string
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	return names
+}
+
+// TestPermitMake: bean permit make writes terms only after the address
+// words and the person's yes, at a terminal. It refuses a permission with
+// no start and a pattern of * alone. One label is one reader.
+func TestPermitMake(t *testing.T) {
+	p := newPermitSetup(t)
+	args := p.makeArgs()
+	for name, bad := range map[string][]string{
+		"no start":   {"permit", "make", "-for", p.address, "-label", "Ana", "-type", "lab.*", "-out", p.out},
+		"* alone":    {"permit", "make", "-for", p.address, "-label", "Ana", "-type", "*", "-since", permitStart, "-out", p.out},
+		"bad type":   {"permit", "make", "-for", p.address, "-label", "Ana", "-type", "Lab", "-since", permitStart, "-out", p.out},
+		"empty type": {"permit", "make", "-for", p.address, "-label", "Ana", "-type", "", "-since", permitStart, "-out", p.out},
+		"yes":        append(args, "-yes"),
+		"words":      append(args, "-address-words", p.words),
+		"bad word":   {"permit", "fly"},
+	} {
+		if _, errs, code := run(t, p.log, "", bad...); code != 2 || len(permitFiles(t, p.log)) != 0 {
+			t.Errorf("%s: exit %d, want 2\n%s", name, code, errs)
+		}
+	}
+	// No terminal: nothing is written.
+	if _, errs, code := run(t, p.log, "", args...); code != 1 || !strings.Contains(errs, "needs a terminal") || len(permitFiles(t, p.log)) != 0 {
+		t.Errorf("make with no terminal: %d %s", code, errs)
+	}
+	// A missing folder stops it.
+	gone := append(p.makeArgs()[:len(args)-1], filepath.Join(p.out, "nope"))
+	if _, errs, code := run(t, p.log, "", gone...); code != 1 || !strings.Contains(errs, "is not there") {
+		t.Errorf("make with a missing folder: %d %s", code, errs)
+	}
+	// A folder that is a link into the log is inside it.
+	link := filepath.Join(t.TempDir(), "link")
+	os.Symlink(filepath.Join(p.log, "local"), link)
+	linked := append(p.makeArgs()[:len(args)-1], link)
+	if _, errs, code := run(t, p.log, "", linked...); code != 1 || !strings.Contains(errs, "inside your log") {
+		t.Errorf("make with a folder that links into the log: %d %s", code, errs)
+	}
+	// Wrong address words write nothing.
+	seen, code := onTerminal(t, p.log, [][2]string{{permitGateLine, "abandon ability able about above absent absorb abstract"}}, args...)
+	if code != 1 || !strings.Contains(seen, "not the address words") || len(permitFiles(t, p.log)) != 0 {
+		t.Fatalf("wrong words: %d\n%s", code, seen)
+	}
+	if v, code := p.show(t, "Ana"); code != 1 || v.State != "absent" {
+		t.Errorf("show before make: %d %+v", code, v)
+	}
+	// The words, the meaning, and the answer n: nothing.
+	seen, code = onTerminal(t, p.log, [][2]string{{permitGateLine, p.words}, {permitAsk, "n"}}, args...)
+	if code != 1 || len(permitFiles(t, p.log)) != 0 {
+		t.Fatalf("answer n: %d\n%s", code, seen)
+	}
+	for _, line := range permitMeaning {
+		if !strings.Contains(seen, line) {
+			t.Errorf("make does not say: %s", line)
+		}
+	}
+	seen = p.make(t)
+	if strings.Index(seen, permitGateLine) > strings.Index(seen, "What this means") {
+		t.Errorf("the words do not come first:\n%s", seen)
+	}
+	files := permitFiles(t, p.log)
+	if len(files) != 1 || !core.IsSeries(files[0]) {
+		t.Fatalf("the file is not named by a series: %v", files)
+	}
+	v, code := p.show(t, "ana")
+	if code != 0 || v.State != "in-force" || v.Address != p.address || v.Series != files[0] || v.Since != permitStart {
+		t.Errorf("show: %d %+v", code, v)
+	}
+	if out, _, code := run(t, p.log, "", "permit", "show", "Ana"); code != 0 || !strings.HasPrefix(out, "in-force\n") {
+		t.Errorf("show: %d\n%s", code, out)
+	}
+	if _, _, code := run(t, p.log, "", "permit", "show", "-bogus", "Ana"); code != 2 {
+		t.Errorf("a wrong flag of show: exit %d, want 2", code)
+	}
+	// The same label in other capitals, and another address: refused.
+	_, other, _ := newAddress(t, "other.key")
+	seen, code = onTerminal(t, p.log, nil, "permit", "make", "-for", other, "-label", "ANA", "-type", "lab.*", "-since", permitStart, "-out", p.out)
+	if code != 1 || !strings.Contains(seen, "your label for another address") {
+		t.Errorf("a label for another address: %d\n%s", code, seen)
+	}
+	// The same label and address: new terms in the same series.
+	seen, code = onTerminal(t, p.log, [][2]string{{permitGateLine, p.words}, {permitAsk, "y"}}, "permit", "make", "-for", p.address, "-label", "ANA", "-type", "lab.*", "-since", "2026-12-02T00:00:00Z", "-out", p.out)
+	if code != 0 {
+		t.Fatalf("make again: %d\n%s", code, seen)
+	}
+	data, _ := os.ReadFile(filepath.Join(p.log, "local", "permits", files[0]))
+	if got := permitFiles(t, p.log); len(got) != 1 || strings.Count(string(data), "terms\t") != 2 {
+		t.Errorf("make again did not add terms to the same file: %v\n%s", got, data)
+	}
+	if v, _ := p.show(t, "Ana"); v.Since != "2026-12-02T00:00:00Z" || v.Label != "ANA" {
+		t.Errorf("the last terms do not count: %+v", v)
+	}
+	// A date is read in the zone of the machine, and kept as an instant.
+	t.Setenv("TZ", "America/Chicago")
+	seen, code = onTerminal(t, p.log, [][2]string{{permitGateLine, p.words}, {permitAsk, "y"}}, "permit", "make", "-for", p.address, "-label", "Ana", "-type", "lab.*", "-since", "2026-12-02", "-out", p.out)
+	t.Setenv("TZ", "")
+	if v, _ := p.show(t, "Ana"); code != 0 || v.Since != "2026-12-02T00:00:00-06:00" {
+		t.Errorf("a date: %d %s\n%s", code, v.Since, seen)
+	}
+	// A label of .. is a label, and no path.
+	seen, code = onTerminal(t, p.log, [][2]string{{permitGateLine, p.words}, {permitAsk, "y"}}, "permit", "make", "-for", p.address, "-label", "..", "-type", "lab.*", "-since", permitStart, "-out", p.out)
+	if code != 0 || len(permitFiles(t, p.log)) != 2 {
+		t.Fatalf("label ..: %d %v\n%s", code, permitFiles(t, p.log), seen)
+	}
+	for _, name := range []string{"identity", "signing-key", "identity-secret"} {
+		if _, err := os.Stat(filepath.Join(p.log, "local", name)); err != nil {
+			t.Errorf("local/%s is gone: %v", name, err)
+		}
+	}
+	if out, _, code := run(t, p.log, "", "verify"); code != 0 {
+		t.Errorf("verify after make: %d\n%s", code, out)
+	}
+}
+
+// TestPermitPicks: what a permission covers, as bean permit show names it.
+func TestPermitPicks(t *testing.T) {
+	p := newPermitSetup(t)
+	run(t, p.log, "", "agent", "init", "-label", "assistant")
+	late := p.add(t, "lab.ldl", "120", "-unit", "mg/dL", "-at", "2026-12-02T09:00:00Z")
+	early := p.add(t, "lab.ldl", "130", "-unit", "mg/dL", "-at", "2026-11-30T09:00:00Z")
+	agent := p.add(t, "lab.hdl", "50", "-unit", "mg/dL", "-at", "2026-12-02T09:00:00Z", "-agent")
+	other := p.add(t, "weight", "81", "-unit", "kg", "-at", "2026-12-02T09:00:00Z")
+	sex := p.add(t, "person.sex", "female", "-at", "2026-12-02T09:00:00Z")
+	note := p.add(t, "note", "private name", "-at", "2026-12-02T09:00:00Z")
+	about := p.add(t, "lab.tsh", "2.1", "-unit", "mIU/L", "-at", "2026-12-02T10:00:00Z", "-about", note, "-agent")
+	png := filepath.Join(t.TempDir(), "r.png")
+	os.WriteFile(png, []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00\x90wS\xde\x00\x00\x00\x0cIDATx\x9cc\xf8\x0f\x00\x00\x01\x01\x00\x05\x18\xd8N\x00\x00\x00\x00IEND\xaeB`\x82"), 0o600)
+	photo := p.add(t, "lab.photo", "a report", "-at", "2026-12-02T09:00:00Z", "-photo", png)
+	undated, errs, code := run(t, p.log, `{"type":"lab.glucose","value":{"n":90,"unit":"mg/dL"},"times":{"observed":null},"source":{"system":"s","adapter":"t@1","ref_input":["bean/v0/ref","id","s","1",0]}}`+"\n", "append")
+	if code != 0 {
+		t.Fatalf("append: %s", errs)
+	}
+	ls, _, _ := run(t, p.log, "", "ls", "-json", "-type", "lab.glucose")
+	var g struct{ ID string }
+	json.Unmarshal([]byte(strings.Split(ls, "\n")[0]), &g)
+	_ = undated
+	// A planted record of any type is no permission.
+	planted := `{"type":"permit","value":{"n":1,"unit":"{permit}"},"times":{"observed":null},"source":{"system":"s","adapter":"t@1","ref":null},"context":{"label":"Ana","address":"` + p.address + `","types":["*"],"since":"2000-01-01T00:00:00Z","out":"` + p.out + `"}}` + "\n"
+	if _, errs, code := run(t, p.log, planted, "append"); code != 0 {
+		t.Fatalf("append a planted record: %s", errs)
+	}
+	if v, code := p.show(t, "Ana"); code != 1 || v.State != "absent" {
+		t.Errorf("a planted record is a permission: %d %+v", code, v)
+	}
+	p.make(t)
+	v, code := p.show(t, "Ana")
+	if code != 0 {
+		t.Fatalf("show: %d %+v", code, v)
+	}
+	w := waitingIDs(v)
+	for name, c := range map[string]struct {
+		id   string
+		want bool
+	}{
+		"a reading after the start": {late, true}, "a reading before the start": {early, false},
+		"an agent's reading": {agent, true}, "another type": {other, false},
+		"person.sex under person.*": {sex, false}, "the note that a reading is about": {note, false},
+		"the agent's reading about the note": {about, true}, "a record that keeps a file": {photo, false},
+		"an undated reading": {g.ID, false},
+	} {
+		if w[c.id] != c.want {
+			t.Errorf("%s: waits %v, want %v", name, w[c.id], c.want)
+		}
+	}
+	var sawUndated, sawNote bool
+	for _, r := range v.NotShared {
+		sawUndated = sawUndated || (r.ID == g.ID && strings.Contains(r.Reason, "no observed time"))
+		sawNote = sawNote || (strings.Contains(r.Reason, note[7:19]) && strings.Contains(r.Reason, "no pattern of the permission picks it"))
+	}
+	if !sawUndated || !sawNote || v.KeepsFile != 1 {
+		t.Errorf("not shared: undated %v, note %v, keeps a file %d\n%+v", sawUndated, sawNote, v.KeepsFile, v.NotShared)
+	}
+	// A key that the person unpaired since is no paired agent's.
+	if _, errs, code := run(t, p.log, "", "unpair", "assistant"); code != 0 {
+		t.Fatalf("unpair: %s", errs)
+	}
+	v, _ = p.show(t, "Ana")
+	for _, r := range append(v.Waiting, v.NotShared...) {
+		if r.ID == agent {
+			t.Errorf("a reading of an unpaired key is covered: %+v", r)
+		}
+	}
+	// person.sex goes when a pattern names it in full.
+	seen, code := onTerminal(t, p.log, [][2]string{{permitGateLine, p.words}, {permitAsk, "y"}}, "permit", "make", "-for", p.address, "-label", "Ana", "-type", "person.sex", "-since", permitStart, "-out", p.out)
+	if code != 0 {
+		t.Fatalf("make: %d\n%s", code, seen)
+	}
+	if v, _ := p.show(t, "Ana"); !waitingIDs(v)[sex] || len(v.Waiting) != 1 {
+		t.Errorf("person.sex named in full: %+v", v.Waiting)
+	}
+}
+
+// TestSharePermit: bean share -permit shares what waits, after the review
+// and the person's yes. The package is named by its share record, sealed
+// to the address of the terms, and passes the reader's check with -signer
+// alone. The share record carries the series.
+func TestSharePermit(t *testing.T) {
+	p := newPermitSetup(t)
+	first := p.add(t, "lab.ldl", "120", "-unit", "mg/dL", "-at", "2026-12-02T09:00:00Z")
+	early := p.add(t, "lab.ldl", "130", "-unit", "mg/dL", "-at", "2026-11-30T09:00:00Z")
+	p.make(t)
+	// Refused flags, and no terminal.
+	for name, bad := range map[string][]string{
+		"-yes":           {"share", "-permit", "Ana", "-yes"},
+		"-address-words": {"share", "-permit", "Ana", "-address-words", p.words},
+		"-for":           {"share", "-permit", "Ana", "-for", p.address},
+		"-type":          {"share", "-permit", "Ana", "-type", "lab.*"},
+		"-out":           {"share", "-permit", "Ana", "-out", p.out},
+		"-files":         {"share", "-permit", "Ana", "-files"},
+		"-again alone":   {"share", "-again", first},
+		"empty":          {"share", "-permit", ""},
+	} {
+		if _, errs, code := run(t, p.log, "", bad...); code != 2 || shares(t, p.log) != 0 {
+			t.Errorf("%s: exit %d, want 2\n%s", name, code, errs)
+		}
+	}
+	if _, errs, code := run(t, p.log, "", "share", "-permit", "Ana"); code != 1 || !strings.Contains(errs, "bean share -permit needs a terminal") || shares(t, p.log) != 0 {
+		t.Errorf("no terminal: %d %s", code, errs)
+	}
+	if entries, _ := os.ReadDir(p.out); len(entries) != 0 {
+		t.Errorf("a refused share left a file: %v", entries)
+	}
+	// The review asks for no address words.
+	seen, code := p.share(t)
+	if code != 0 || strings.Contains(seen, permitGateLine) {
+		t.Fatalf("share -permit: %d\n%s", code, seen)
+	}
+	for _, want := range []string{"Under your permission for Ana", "The address words of its address, for you to know: " + p.words, "By type: lab.ldl 1."} {
+		if !strings.Contains(seen, want) {
+			t.Errorf("the review does not say %q:\n%s", want, seen)
+		}
+	}
+	if strings.Contains(seen, early[7:19]) {
+		t.Errorf("a reading before the start is in the review:\n%s", seen)
+	}
+	path := packageOf(t, seen)
+	id := "sha256:" + strings.TrimSuffix(filepath.Base(path), ".bean")
+	if filepath.Dir(path) != p.out || !core.IsID(id) || !strings.Contains(seen, "share record "+id) {
+		t.Fatalf("the package is not named by its share record: %s\n%s", path, seen)
+	}
+	rec, _, _ := run(t, p.log, "", "ls", "-json", "-type", "share")
+	series := permitFiles(t, p.log)[0]
+	if !strings.Contains(rec, `"series":"`+series+`"`) || !strings.Contains(rec, `"seal":"recipient"`) {
+		t.Errorf("the share record does not carry the series:\n%s", rec)
+	}
+	idOut, _, _ := run(t, p.log, "", "whoami")
+	signer := core.IDWords(lineAfter(idOut, "identity "))
+	out, errs, code := run(t, t.TempDir(), "", "check-bundle", "-key", p.key, "-signer", signer, path)
+	if code != 0 || !strings.Contains(out, "bundle ok") || !strings.Contains(out, first[7:19]) || strings.Contains(out, early[7:19]) || strings.Contains(out, "series") {
+		t.Errorf("the reader's check: %d\n%s\n%s", code, out, errs)
+	}
+	// Nothing new: nothing is written, exit 0.
+	if out, errs, code := run(t, p.log, "", "share", "-permit", "Ana"); code != 0 || !strings.Contains(out, "nothing new for Ana") || shares(t, p.log) != 1 {
+		t.Errorf("nothing new: %d\n%s%s", code, out, errs)
+	}
+	// A late import: a reading observed after the start goes with the next
+	// share, whatever its import time. A correction goes, marked.
+	late := p.add(t, "lab.ldl", "118", "-unit", "mg/dL", "-at", "2026-12-01T12:00:00Z")
+	fixed := p.add(t, "lab.ldl", "121", "-unit", "mg/dL", "-at", "2026-12-02T09:00:00Z", "-corrects", first)
+	p.add(t, "weight", "80", "-unit", "kg", "-at", "2026-12-02T09:00:00Z")
+	seen, code = p.share(t)
+	if code != 0 {
+		t.Fatalf("second share: %d\n%s", code, seen)
+	}
+	if !strings.Contains(seen, late[7:19]) || !strings.Contains(seen, fixed[7:19]+"  (corrects "+first[7:19]+", which went under this permission)") || strings.Contains(seen, " weight ") {
+		t.Errorf("the second review:\n%s", seen)
+	}
+	// -again names the records of an earlier share of the series that are
+	// still current, and refuses a share of another series.
+	id2 := lineAfter(seen, "share record ")
+	seen, code = p.share(t, "-again", id2)
+	if code != 0 || !strings.Contains(seen, late[7:19]) || !strings.Contains(seen, "shared 2 records") {
+		t.Errorf("-again: %d\n%s", code, seen)
+	}
+	out, _, code = run(t, p.log, "", "share", "-permit", "Ana", "-again", id[7:19])
+	if code != 0 || !strings.Contains(out, "nothing new for Ana") || !strings.Contains(out, "not shared: lab.ldl "+first[7:19]) {
+		t.Errorf("-again with a record that is no longer current: %d\n%s", code, out)
+	}
+	plain := filepath.Join(t.TempDir(), "plain")
+	if _, errs, code := run(t, p.log, "", "share", "-yes", "-out", plain, early); code != 0 {
+		t.Fatalf("a plain share: %s", errs)
+	}
+	ls, _, _ := run(t, p.log, "", "ls", "-type", "share")
+	var plainID string
+	for _, line := range strings.Split(strings.TrimSpace(ls), "\n") {
+		f := strings.Fields(line)
+		recID := f[len(f)-1]
+		if out, _, _ := run(t, p.log, "", "show", recID); !strings.Contains(out, "series") {
+			plainID = recID
+		}
+	}
+	if seen, code := p.share(t, "-again", plainID); code != 1 || !strings.Contains(seen, "is not one") {
+		t.Errorf("-again with a share of no series: %d\n%s", code, seen)
+	}
+}
+
+// TestSharePermitNamed: a record that is not shared goes when the person
+// names it: an undated reading, and the record that a reading is about. A
+// record that keeps a file never goes.
+func TestSharePermitNamed(t *testing.T) {
+	p := newPermitSetup(t)
+	note := p.add(t, "note", "private name", "-at", "2026-12-02T09:00:00Z")
+	reading := p.add(t, "lab.tsh", "2.1", "-unit", "mIU/L", "-at", "2026-12-02T10:00:00Z", "-about", note)
+	p.make(t)
+	seen, code := onTerminal(t, p.log, [][2]string{{permitAsk, "n"}}, "share", "-permit", "Ana")
+	if code != 1 || !strings.Contains(seen, "not shared: note "+note[7:19]) || strings.Contains(seen, "private name") || strings.Contains(seen, "comes along") {
+		t.Errorf("the note comes along, or is not named: %d\n%s", code, seen)
+	}
+	seen, code = p.share(t, note)
+	if code != 0 || !strings.Contains(seen, "private name") {
+		t.Fatalf("a named note: %d\n%s", code, seen)
+	}
+	_ = reading
+	png := filepath.Join(t.TempDir(), "r.png")
+	os.WriteFile(png, []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00\x90wS\xde\x00\x00\x00\x0cIDATx\x9cc\xf8\x0f\x00\x00\x01\x01\x00\x05\x18\xd8N\x00\x00\x00\x00IEND\xaeB`\x82"), 0o600)
+	photo := p.add(t, "lab.photo", "a report", "-at", "2026-12-02T09:00:00Z", "-photo", png)
+	if seen, code := p.share(t, photo); code != 1 || !strings.Contains(seen, "a file goes under no permission") {
+		t.Errorf("a record that keeps a file: %d\n%s", code, seen)
+	}
+}
+
+// TestPermitTagged: an editor's change of any member of the terms breaks
+// the tag. Then bean seals nothing, and show says unreadable. A stop needs
+// no tag.
+func TestPermitTagged(t *testing.T) {
+	p := newPermitSetup(t)
+	p.add(t, "lab.ldl", "120", "-unit", "mg/dL", "-at", "2026-12-02T09:00:00Z")
+	p.make(t)
+	series := permitFiles(t, p.log)[0]
+	file := filepath.Join(p.log, "local", "permits", series)
+	good, _ := os.ReadFile(file)
+	_, other, _ := newAddress(t, "thief.key")
+	elsewhere := t.TempDir()
+	for name, edit := range map[string][2]string{
+		"address": {p.address, other},
+		"types":   {`"lab.*"`, `"lab.ldl"`},
+		"start":   {permitStart, "2000-01-01T00:00:00Z"},
+		"folder":  {`"out":"` + p.out, `"out":"` + elsewhere},
+		"label":   {`"label":"Ana"`, `"label":"Bob"`},
+		"time":    {"terms\t2", "terms\t1"},
+	} {
+		changed := strings.Replace(string(good), edit[0], edit[1], 1)
+		if changed == string(good) {
+			t.Fatalf("%s: the edit changed nothing", name)
+		}
+		os.WriteFile(file, []byte(changed), 0o600)
+		label := "Ana"
+		if name == "label" {
+			label = "Bob"
+		}
+		if v, code := p.show(t, label); code != 1 || v.State != "unreadable" || v.Address != "" {
+			t.Errorf("%s changed: show %d %+v", name, code, v)
+		}
+		if seen, code := onTerminal(t, p.log, [][2]string{{permitAsk, "y"}}, "share", "-permit", label); code != 1 || !strings.Contains(seen, "not in force") || shares(t, p.log) != 0 {
+			t.Errorf("%s changed: share %d\n%s", name, code, seen)
+		}
+	}
+	// The series is in the tag too: a file renamed to another series breaks it.
+	os.WriteFile(file, good, 0o600)
+	moved := filepath.Join(p.log, "local", "permits", strings.Repeat("0", 32))
+	os.Rename(file, moved)
+	if v, code := p.show(t, "Ana"); code != 1 || v.State != "unreadable" {
+		t.Errorf("a renamed file: %d %+v", code, v)
+	}
+	os.Rename(moved, file)
+	// A line that is neither terms nor a stop.
+	os.WriteFile(file, append(append([]byte{}, good...), "go\n"...), 0o600)
+	if out, _, code := run(t, p.log, "", "permit", "show"); code != 0 || !strings.Contains(out, "unreadable\nseries "+series) {
+		t.Errorf("a stray line: %d\n%s", code, out)
+	}
+	// A stop with no tag stops.
+	os.WriteFile(file, append(append([]byte{}, good...), "stop\t2026-12-03T00:00:00Z\n"...), 0o600)
+	if v, code := p.show(t, "Ana"); code != 1 || v.State != "stopped" {
+		t.Errorf("a stop by hand: %d %+v", code, v)
+	}
+	os.WriteFile(file, good, 0o600)
+	if v, code := p.show(t, "Ana"); code != 0 || v.State != "in-force" {
+		t.Errorf("the file put back: %d %+v", code, v)
+	}
+}
+
+// TestPermitAfterRotate: after a change of key no permission is in force,
+// until bean permit make passes the gate again.
+func TestPermitAfterRotate(t *testing.T) {
+	p := newPermitSetup(t)
+	p.add(t, "lab.ldl", "120", "-unit", "mg/dL", "-at", "2026-12-02T09:00:00Z")
+	p.make(t)
+	if out, errs, code := run(t, p.log, p.initWords, "rotate", "-seal-all"); code != 0 {
+		t.Fatalf("rotate: %s%s", out, errs)
+	}
+	if v, code := p.show(t, "Ana"); code != 1 || v.State != "unreadable" {
+		t.Errorf("after a change of key: %d %+v", code, v)
+	}
+	p.make(t)
+	if v, code := p.show(t, "Ana"); code != 0 || v.State != "in-force" || len(permitFiles(t, p.log)) != 1 {
+		t.Errorf("after make: %d %+v", code, v)
+	}
+}
+
+// TestPermitStop: a stop moves each waiting package of the series into
+// stopped, and no other file. It deletes nothing, and it needs no terminal.
+// After it, bean seals nothing under the permission.
+func TestPermitStop(t *testing.T) {
+	p := newPermitSetup(t)
+	p.add(t, "lab.ldl", "120", "-unit", "mg/dL", "-at", "2026-12-02T09:00:00Z")
+	p.make(t)
+	seen, _ := p.share(t)
+	path := packageOf(t, seen)
+	keep := map[string]string{"notes.txt": "mine", strings.Repeat("a", 64) + ".bean": "another package"}
+	for name, text := range keep {
+		os.WriteFile(filepath.Join(p.out, name), []byte(text), 0o600)
+	}
+	out, errs, code := run(t, p.log, "", "permit", "stop", "Ana")
+	if code != 0 || !strings.Contains(out, "1 waiting packages moved") || !strings.Contains(out, "bean deleted nothing") {
+		t.Fatalf("stop: %d\n%s%s", code, out, errs)
+	}
+	stopped := filepath.Join(p.out, "stopped", filepath.Base(path))
+	if _, err := os.Stat(stopped); err != nil {
+		t.Errorf("the package is not in stopped: %v", err)
+	}
+	for name := range keep {
+		if _, err := os.Stat(filepath.Join(p.out, name)); err != nil {
+			t.Errorf("stop moved or deleted %s", name)
+		}
+	}
+	if v, code := p.show(t, "Ana"); code != 1 || v.State != "stopped" || len(v.Shares) != 1 || v.Shares[0].File != "stopped" {
+		t.Errorf("show after stop: %d %+v", code, v)
+	}
+	p.add(t, "lab.ldl", "119", "-unit", "mg/dL", "-at", "2026-12-03T09:00:00Z")
+	if seen, code := p.share(t); code != 1 || !strings.Contains(seen, "not in force") || shares(t, p.log) != 1 {
+		t.Errorf("share after stop: %d\n%s", code, seen)
+	}
+	// A second stop adds no line, and an absent label exits 1.
+	run(t, p.log, "", "permit", "stop", "ana")
+	data, _ := os.ReadFile(filepath.Join(p.log, "local", "permits", permitFiles(t, p.log)[0]))
+	if strings.Count(string(data), "stop\t") != 1 {
+		t.Errorf("a second stop added a line:\n%s", data)
+	}
+	if _, _, code := run(t, p.log, "", "permit", "stop", "Bob"); code != 1 {
+		t.Errorf("stop of an absent label: exit %d", code)
+	}
+	// To resume: make again. The series goes on.
+	p.make(t)
+	if v, code := p.show(t, "Ana"); code != 0 || len(v.Shares) != 1 || len(v.Waiting) != 1 {
+		t.Errorf("after resume: %d %+v", code, v)
+	}
+}
+
+// TestPermitWhileDeciding: the log and the terms are read again under the
+// lock before anything is written. A stop, or another share of the series,
+// while the person reads the review: nothing is written.
+func TestPermitWhileDeciding(t *testing.T) {
+	p := newPermitSetup(t)
+	p.add(t, "lab.ldl", "120", "-unit", "mg/dL", "-at", "2026-12-02T09:00:00Z")
+	p.make(t)
+	flag := filepath.Join(t.TempDir(), "go")
+	type result struct {
+		seen string
+		code int
+	}
+	done := make(chan result)
+	go func() {
+		seen, code := onTerminal(t, p.log, [][2]string{{permitAsk, "<WAIT>" + flag + "|y"}}, "share", "-permit", "Ana")
+		done <- result{seen, code}
+	}()
+	// The second run makes its share while the first waits at its question.
+	waitFor(t, func() bool { _, err := os.Stat(flag + ".reached"); return err == nil })
+	second, code := p.share(t)
+	if code != 0 {
+		t.Fatalf("the second run: %d\n%s", code, second)
+	}
+	os.WriteFile(flag, nil, 0o600)
+	r := <-done
+	if r.code != 1 || !strings.Contains(r.seen, "another share under this permission was made while you decided") || shares(t, p.log) != 1 {
+		t.Errorf("two runs at once: %d\n%s", r.code, r.seen)
+	}
+	assertNoPart(t, p.out)
+	// A stop while the person decides.
+	p.add(t, "lab.ldl", "119", "-unit", "mg/dL", "-at", "2026-12-03T09:00:00Z")
+	flag2 := filepath.Join(t.TempDir(), "go")
+	go func() {
+		seen, code := onTerminal(t, p.log, [][2]string{{permitAsk, "<WAIT>" + flag2 + "|y"}}, "share", "-permit", "Ana")
+		done <- result{seen, code}
+	}()
+	waitFor(t, func() bool { _, err := os.Stat(flag2 + ".reached"); return err == nil })
+	run(t, p.log, "", "permit", "stop", "Ana")
+	os.WriteFile(flag2, nil, 0o600)
+	r = <-done
+	if r.code != 1 || !strings.Contains(r.seen, "the permission changed while you decided") || shares(t, p.log) != 1 {
+		t.Errorf("a stop while deciding: %d\n%s", r.code, r.seen)
+	}
+	assertNoPart(t, p.out)
+}
+
+func waitFor(t *testing.T, ok func() bool) {
+	t.Helper()
+	for range 400 {
+		if ok() {
+			return
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Fatal("waited too long")
+}
+
+func assertNoPart(t *testing.T, dir string) {
+	t.Helper()
+	entries, _ := os.ReadDir(dir)
+	for _, e := range entries {
+		if strings.HasSuffix(e.Name(), ".part") {
+			t.Errorf("a part is left: %s", e.Name())
+		}
+	}
+}
+
+// TestPermitShowsParts: show names the state that a kill leaves after each
+// step of a share: a part with no record, a part with its record, and a
+// whole package.
+func TestPermitShowsParts(t *testing.T) {
+	p := newPermitSetup(t)
+	p.add(t, "lab.ldl", "120", "-unit", "mg/dL", "-at", "2026-12-02T09:00:00Z")
+	p.make(t)
+	stray := filepath.Join(p.out, strings.Repeat("b", 64)+".bean.part")
+	os.WriteFile(stray, nil, 0o600)
+	seen, _ := p.share(t)
+	path := packageOf(t, seen)
+	v, _ := p.show(t, "Ana")
+	if len(v.Shares) != 1 || v.Shares[0].File != "waiting" || v.Shares[0].Path != path || len(v.Stray) != 1 || v.Stray[0] != stray {
+		t.Errorf("a whole package and a stray part: %+v", v)
+	}
+	os.Rename(path, path+".part")
+	if v, _ := p.show(t, "Ana"); v.Shares[0].File != "not-whole" {
+		t.Errorf("a part with its record: %+v", v.Shares)
+	}
+	os.Remove(path + ".part")
+	if v, _ := p.show(t, "Ana"); v.Shares[0].File != "not-there" || len(v.Waiting) != 0 {
+		t.Errorf("a package that is gone: %+v", v)
+	}
+	// The mend: -again makes the package again, with a review.
+	if seen, code := p.share(t, "-again", v.Shares[0].ID); code != 0 || !strings.Contains(seen, "shared 1 records") {
+		t.Errorf("-again: %d\n%s", code, seen)
+	}
+}
+
+// TestPermitNewMachine: the terms do not travel, and the log knows what
+// went. On a copy with no local/permits, make -continue picks nothing that
+// went. Without it, make names the series and the count shows what goes
+// again.
+func TestPermitNewMachine(t *testing.T) {
+	p := newPermitSetup(t)
+	p.add(t, "lab.ldl", "120", "-unit", "mg/dL", "-at", "2026-12-02T09:00:00Z")
+	p.make(t)
+	seen, _ := p.share(t)
+	id := lineAfter(seen, "share record ")
+	exp := filepath.Join(t.TempDir(), "exp")
+	if _, errs, code := run(t, p.log, "", "export", exp); code != 0 {
+		t.Fatalf("export: %s", errs)
+	}
+	if _, err := os.Stat(filepath.Join(exp, "local", "permits")); err == nil {
+		t.Error("an export holds local/permits")
+	}
+	// A copy of the log with its key and without its permissions.
+	laptop := t.TempDir()
+	copyDir(t, p.log, laptop)
+	os.RemoveAll(filepath.Join(laptop, "local", "permits"))
+	q := p
+	q.log = laptop
+	answers := [][2]string{{permitGateLine, p.words}, {permitAsk, "n"}}
+	seen, _ = onTerminal(t, laptop, answers, q.makeArgs()...)
+	if !strings.Contains(seen, id) || !strings.Contains(seen, "lab.ldl: 1, of which 0 went") {
+		t.Errorf("make on a new machine does not name the series:\n%s", seen)
+	}
+	q.make(t, "-continue", id)
+	if v, _ := q.show(t, "Ana"); len(v.Waiting) != 0 || len(v.Shares) != 1 {
+		t.Errorf("-continue: %+v", v)
+	}
+}
+
+func copyDir(t *testing.T, from, to string) {
+	t.Helper()
+	err := filepath.Walk(from, func(path string, info os.FileInfo, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(from, path)
+		dst := filepath.Join(to, rel)
+		if info.IsDir() {
+			return os.MkdirAll(dst, 0o700)
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(dst, data, 0o600)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.Remove(filepath.Join(to, "local", "lock"))
+}
+
+// TestPermitFrozen: on a frozen identity bean makes no permission and
+// shares nothing, before it asks for anything. A stop still works.
+func TestPermitFrozen(t *testing.T) {
+	p := newPermitSetup(t)
+	p.add(t, "lab.ldl", "120", "-unit", "mg/dL", "-at", "2026-12-02T09:00:00Z")
+	p.make(t)
+	// Two rotations from one head freeze the identity.
+	b := t.TempDir()
+	run(t, b, "", "sync", p.log)
+	if _, errs, code := run(t, p.log, p.initWords, "rotate", "-seal-all"); code != 0 {
+		t.Fatalf("rotate: %s", errs)
+	}
+	if _, errs, code := run(t, b, p.initWords, "restore", "-seal-all"); code != 0 {
+		t.Fatalf("restore: %s", errs)
+	}
+	run(t, p.log, "", "sync", b)
+	if _, errs, code := run(t, p.log, "", p.makeArgs()...); code != 4 || strings.Contains(errs, "terminal") {
+		t.Errorf("make on a frozen log: %d %s", code, errs)
+	}
+	if _, errs, code := run(t, p.log, "", "share", "-permit", "Ana"); code != 4 {
+		t.Errorf("share -permit on a frozen log: %d %s", code, errs)
+	}
+	if out, errs, code := run(t, p.log, "", "permit", "stop", "Ana"); code != 0 {
+		t.Errorf("stop on a frozen log: %d %s%s", code, out, errs)
+	}
+}
+
+// TestMaxPermitIDs: the ids that fit one share record, beside the proof.
+func TestMaxPermitIDs(t *testing.T) {
+	n := maxPermitIDs(10, "a note")
+	ids := make([]any, n+10)
+	for i := range ids {
+		ids[i] = "sha256:" + strings.Repeat("a", 64)
+	}
+	line := core.Canonical(map[string]any{"records": ids[:n], "proof": ids[n:], "note": "a note"})
+	if len(line) > core.MaxRecordSize-4096 {
+		t.Errorf("%d ids do not fit: %d bytes", n, len(line))
+	}
+	if n < 13000 {
+		t.Errorf("only %d ids fit", n)
+	}
+}
+
+// TestPermitImportLine: bean import ends with one line for each permission
+// in force under which records wait. With none in force it adds nothing.
+func TestPermitImportLine(t *testing.T) {
+	path := importerOnPath(t)
+	p := newPermitSetup(t)
+	csv := func(name, rows string) string {
+		f := filepath.Join(t.TempDir(), name)
+		os.WriteFile(f, []byte("time,value\n"+rows), 0o600)
+		return f
+	}
+	const line = "wait under your permission"
+	out, errs, code := runPath(t, p.log, path, "import", "-yes", "csv", "-type", "lab.ldl", csv("a.csv", "2026-12-02T09:00:00Z,120\n"))
+	if code != 0 || strings.Contains(out, line) {
+		t.Fatalf("import with no permission: %d\n%s%s", code, out, errs)
+	}
+	p.make(t)
+	out, _, _ = runPath(t, p.log, path, "import", "-yes", "csv", "-type", "lab.ldl", csv("b.csv", "2026-12-03T09:00:00Z,118\n"))
+	if !strings.HasSuffix(out, "2 records wait under your permission for Ana: run bean share -permit Ana to read them and decide\n") {
+		t.Errorf("import with a permission:\n%s", out)
+	}
+	if last := out[strings.LastIndex(strings.TrimSuffix(out, "\n"), "\n")+1:]; strings.Contains(last, "118") {
+		t.Errorf("the line shows a value: %s", last)
+	}
+	run(t, p.log, "", "permit", "stop", "Ana")
+	out, _, _ = runPath(t, p.log, path, "import", "-yes", "csv", "-type", "lab.ldl", csv("c.csv", "2026-12-04T09:00:00Z,117\n"))
+	if strings.Contains(out, line) {
+		t.Errorf("import with a stopped permission:\n%s", out)
+	}
+}
+
+// TestPermitReply: a reply to a share under a permission is accepted as
+// today.
+func TestPermitReply(t *testing.T) {
+	p := newPermitSetup(t)
+	id := p.add(t, "lab.ldl", "120", "-unit", "mg/dL", "-at", "2026-12-02T09:00:00Z")
+	p.make(t)
+	seen, _ := p.share(t)
+	pkg := packageOf(t, seen)
+	ana := t.TempDir()
+	run(t, ana, "", "init")
+	stdout, errs, code := run(t, ana, "", "reply", "-to", pkg, "-key", p.key, "-out", filepath.Join(t.TempDir(), "r.bean"), id, "Looks fine.")
+	if code != 0 {
+		t.Fatalf("reply: %d\n%s%s", code, stdout, errs)
+	}
+	rep := lineAfter(stdout, "wrote 1 notes in ")
+	out, errs, code := run(t, p.log, firstWords(stdout)+"\n", "accept", "-yes", "-label", "Ana", "-words", idWords(t, ana), rep)
+	if code != 0 || !strings.Contains(out, "took 1 notes") {
+		t.Errorf("accept: %d\n%s%s", code, out, errs)
+	}
+}

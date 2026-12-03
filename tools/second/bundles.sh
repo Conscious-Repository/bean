@@ -216,6 +216,48 @@ open(sys.argv[2], "wb").write(d)' "$T/forkey.bean" "$T/v.bean" "$change"
   if [ "$change" = grease ] && ! grep -q 'has 2 stanzas' "$T/go.txt"; then echo "DIFFER: a stanza for a key with one more is not said to be two stanzas"; rc=1; fi
 done
 grep -aq "$(echo "$R1" | cut -c8-30)" "$T/forkey.bean" && { echo "DIFFER: a package for a key shows a record's id in the clear"; rc=1; }
+# A package under a standing permission carries context.series, which no
+# rule of a bundle reads. bean, the Python opener and checker, and release
+# 0.8.9 must each pass it. bean permit make and bean share -permit need a
+# terminal: tty.py gives them one and answers each prompt.
+cat >"$T/tty.py" <<'PY'
+import os, pty, select, sys
+# tty.py <prompt> <answer> ... -- <command>: answer each prompt in turn.
+i = sys.argv.index("--")
+pairs = [(sys.argv[k].encode(), sys.argv[k + 1].encode()) for k in range(1, i, 2)]
+pid, fd = pty.fork()
+if pid == 0:
+    os.execvp(sys.argv[i + 1], sys.argv[i + 1:])
+seen = b""
+while True:
+    if not select.select([fd], [], [], 20)[0]:
+        os.kill(pid, 9)
+        break
+    try:
+        got = os.read(fd, 4096)
+    except OSError:
+        break
+    if not got:
+        break
+    seen += got
+    if pairs and pairs[0][0] in seen:
+        seen = seen[seen.index(pairs[0][0]) + len(pairs[0][0]):]
+        os.write(fd, pairs.pop(0)[1] + b"\n")
+sys.exit(os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]))
+PY
+PL=$T/permitlog; mkdir -p "$PL" "$T/outbox"
+bean -dir "$PL" init >/dev/null 2>&1 && bean -dir "$PL" add lab.ldl 120 -unit mg/dL -at 2026-11-08 >/dev/null 2>&1 || { echo "the log for a permission failed"; exit 1; }
+"$PY" -I "$T/tty.py" "reader gave you, then Enter:" "$AW" "? [y/N] " y -- bean -dir "$PL" permit make -for "$ADDR" -label Ana -type 'lab.*' -since 2026-11-01 -out "$T/outbox" >"$T/err" 2>&1 || { echo "permit make failed: $(cat "$T/err")"; exit 1; }
+"$PY" -I "$T/tty.py" "? [y/N] " y -- bean -dir "$PL" share -permit Ana >"$T/err" 2>&1 || { echo "share -permit failed: $(cat "$T/err")"; exit 1; }
+PK=$(ls "$T/outbox"/*.bean)
+keyopens "a package under a standing permission, with its key" "$PK" "$T/reader.key" ok
+"$PY" -I "$HERE/unseal.py" -key "$T/reader.key" "$PK" "$T/opened" >/dev/null 2>&1
+grep -lq '"series":"[0-9a-f]\{32\}"' "$T"/opened/objects/*/*.json || { echo "DIFFER: the share under a permission carries no series"; rc=1; }
+if git -C "$ROOT" rev-parse -q --verify v0.8.9 >/dev/null; then
+  git -C "$ROOT" worktree add -q --detach "$T/v089" v0.8.9 && (cd "$T/v089" && go build -o "$T/v089bin/" ./cmd/bean) || { echo "the build of 0.8.9 failed"; exit 1; }
+  git -C "$ROOT" worktree remove --force "$T/v089"
+  n=$((n + 1)); "$T/v089bin/bean" check-bundle -key "$T/reader.key" "$PK" >"$T/old.txt" 2>&1 </dev/null || { echo "DIFFER: release 0.8.9 refuses a package under a permission"; tail -2 "$T/old.txt"; rc=1; }
+fi
 # Key files of many shapes: bean and the Python opener read the same ones
 # as a key, and refuse the same ones.
 for shape in good crlf comment-first vt-after ff-after fs-after cr-in-comment cr-cr-lf lower two none space-after blank-lines other-letters long-after second-late; do

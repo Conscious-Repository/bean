@@ -120,7 +120,20 @@ func cmdShare(s *core.Store, args []string) {
 	seal := fs.Bool("seal", false, "write one file that only its reader can open, with six words")
 	forFlag := fs.String("for", "", "seal to this address of the reader: one file that the key file of that address opens")
 	wordsFlag := fs.String("address-words", "", "with -for: the eight address words that the reader gave you")
+	permit := fs.String("permit", "", "share what waits under the standing permission of this label")
+	again := fs.String("again", "", "with -permit: also the records that this earlier share of the permission listed")
 	pos, err := parseInterspersed(fs, args)
+	if err == nil {
+		shareGiven := map[string]bool{}
+		fs.Visit(func(f *flag.Flag) { shareGiven[f.Name] = true })
+		switch {
+		case shareGiven["permit"]:
+			cmdSharePermit(s, *permit, *again, *note, pos, shareGiven)
+			return
+		case shareGiven["again"]:
+			badArg(errors.New("-again goes with -permit <label>"))
+		}
+	}
 	if err != nil || *outFlag == "" || (len(pos) == 0 && *typ == "") || (*typ == "" && (*since != "" || *until != "")) {
 		usage()
 	}
@@ -218,13 +231,7 @@ func cmdShare(s *core.Store, args []string) {
 	case *seal:
 		ctx["seal"] = bundle.SealPassphrase
 	}
-	line := core.Canonical(map[string]any{
-		"type":    bundle.ShareType,
-		"value":   map[string]any{"n": float64(len(shared)), "unit": "{record}"},
-		"times":   map[string]any{"observed": map[string]any{"start": s.Now().Truncate(time.Minute).Format(time.RFC3339), "precision": "minute"}},
-		"source":  map[string]any{"system": shareSystem, "adapter": core.Adapter, "ref": nil},
-		"context": ctx,
-	})
+	line := shareRecordLine(s, len(shared), ctx)
 	if len(line) > core.MaxRecordSize-4096 {
 		fail(fmt.Errorf("%d records are too many for one share: its list would not fit one record. Share fewer at a time, for example by -since and -until", len(shared)))
 	}
@@ -393,6 +400,8 @@ type shareChoice struct {
 	proof     []*core.Record          // identity records and pairings
 	pairings  int                     // how many of proof are pairings
 	keepsFile int                     // records that a type did not pick: they keep a file
+	marks     map[string]string       // under a permission: what a row says after it
+	hint      string                  // under a permission: the line before the question
 }
 
 // chooseForShare decides what a share holds: the records that the person
@@ -528,6 +537,13 @@ func chooseForShare(s *core.Store, l *core.Loaded, recs []*core.Record, pos []st
 	// The records that show which keys speak for the person, and which
 	// agents the person paired, for the readings an agent signed. The share
 	// record lists them too, so that none can be taken out or put in.
+	proof, pairings := shareProof(l, shared)
+	return shareChoice{deleted: deleted, chosen: chosen, broughtBy: broughtBy, leftOut: leftOut, shared: shared, kept: kept, distinct: distinct, proof: proof, pairings: pairings, keepsFile: keepsFile}
+}
+
+// shareProof returns the identity records of the person, and the pairings
+// of the agents that signed a shared record, with the count of pairings.
+func shareProof(l *core.Loaded, shared []*core.Record) ([]*core.Record, int) {
 	authors := map[string]bool{}
 	for _, r := range shared {
 		authors[r.Author] = true
@@ -545,7 +561,18 @@ func chooseForShare(s *core.Store, l *core.Loaded, recs []*core.Record, pos []st
 			pairings++
 		}
 	}
-	return shareChoice{deleted, chosen, broughtBy, leftOut, shared, kept, distinct, proof, pairings, keepsFile}
+	return proof, pairings
+}
+
+// shareRecordLine is the partial line of a share record: what bean signs.
+func shareRecordLine(s *core.Store, n int, ctx map[string]any) []byte {
+	return core.Canonical(map[string]any{
+		"type":    bundle.ShareType,
+		"value":   map[string]any{"n": float64(n), "unit": "{record}"},
+		"times":   map[string]any{"observed": map[string]any{"start": s.Now().Truncate(time.Minute).Format(time.RFC3339), "precision": "minute"}},
+		"source":  map[string]any{"system": shareSystem, "adapter": core.Adapter, "ref": nil},
+		"context": ctx,
+	})
 }
 
 // reviewShare says what stays home, shows the person what leaves, and asks.
@@ -623,7 +650,7 @@ func reviewShare(s *core.Store, l *core.Loaded, c shareChoice, out string, files
 		fmt.Fprintf(w, "To share, into %s:\n", out)
 		// What the person chose comes first, then what comes along with it.
 		row := func(r *core.Record) string {
-			return fmt.Sprintf("  %s  %s  %s  %s", whenText(r), r.Type, safe(strings.TrimSpace(recordText(r, currentRecord(l))+"  "+byText(r, l.ID, labels))), r.ID[7:19])
+			return fmt.Sprintf("  %s  %s  %s  %s", whenText(r), r.Type, safe(strings.TrimSpace(recordText(r, currentRecord(l))+"  "+byText(r, l.ID, labels))), r.ID[7:19]) + c.marks[r.ID]
 		}
 		for _, r := range shared {
 			if broughtBy[r.ID] == "" {
@@ -676,7 +703,11 @@ func reviewShare(s *core.Store, l *core.Loaded, c shareChoice, out string, files
 				fmt.Fprintln(w, line)
 			}
 		}
-		fmt.Fprintln(w, "To leave a record out, answer n. Then share again with only the records that you want: name them by their ids, or narrow -type with -since and -until.")
+		if c.hint != "" {
+			fmt.Fprintln(w, c.hint)
+		} else {
+			fmt.Fprintln(w, "To leave a record out, answer n. Then share again with only the records that you want: name them by their ids, or narrow -type with -since and -until.")
+		}
 		fmt.Fprintf(w, "Share %d records? [y/N] ", len(shared))
 		if !confirmed(stdin) {
 			fail(errors.New("nothing was written: not shared"))

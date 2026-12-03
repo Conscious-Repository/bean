@@ -88,6 +88,8 @@ The error says what was written. A failure in step 6 can leave some readings; ru
 
 On success the first line is `kept <type> <record id>: file sha256 <hash>, stored as <blob id>`, or `already kept ...` when the file was kept before. `purge <record id>` erases the file. The hash is what `shasum -a 256` gives for your file. `blob get <blob id>` reads the encrypted copy back.
 
+After a successful import, bean prints one more line for each standing permission in force under which records now wait. The line gives the count, the label and the command: `<n> records wait under your permission for <label>: run bean share -permit <label> to read them and decide`. It shows no value. With no permission in force, nothing is added.
+
 Readings name the file by its SHA-256 (`context.report_sha256`, `export_sha256`, `file_sha256`), not as a blob. So `purge` of the record that keeps the file erases the file. Readings from importers before `bean-import-lab@0.2.0`, `bean-import-apple-health@0.2.0` and `bean-import-csv@0.6.0` still name the blob, and the file stays until you purge them too.
 
 ## Read
@@ -206,6 +208,47 @@ Writes chosen records into a new or empty folder, a bundle, that anyone can chec
 - The folder must be new or empty, and not inside your log.
 
 It builds the bundle beside its place, checks it as its reader will, and moves it there. Then it adds one `share` record to your log: the signed list of what the bundle holds, which is in the bundle too. A share that fails leaves neither. A bundle is not encrypted, and once sent it cannot be taken back. It prints `shared <n> records and <m> files in <folder>`, then `share record <id>`.
+
+### `share -permit <label> [-again <share id>] [-note <text>] [<id>...]`
+
+Shares what waits under a standing permission ([SHARE.md](SHARE.md#a-standing-permission)). The address, the types, the start and the folder come from the terms that `bean permit make` wrote. It asks for no address words.
+
+- It takes ids, `-note` and `-again`, and no other flag of `bean share`. Another flag is an error of use, exit 2. `-yes` does not go with `-permit`.
+- It stops on a frozen identity first, exit 4. Then on a folder that is not there, then on terms that are not in force, exit 1.
+- What waits is each record that the terms cover and that no share of the permission lists. Nothing comes along: the review names each record that does not go, with the reason.
+- A named id goes on the path of a share by id. A record that keeps a file is refused.
+- `-again <share id>` also names each record of that earlier share of the permission that is still current. A share of no permission, or of another, is refused.
+- When nothing waits and nothing is named, it prints `nothing new for <label>`, writes nothing, and exits 0.
+- It needs a terminal. It shows the review and asks `Share <n> records? [y/N]`.
+- On yes it writes `<64 hex digits of the share id>.bean` into the folder. It prints `shared <n> records in <file>`, then `share record <id>`.
+- The share record holds `context.series`. The reader checks the package with `-key` and `-signer` alone.
+
+### `permit make -for <address> -label <name> -type <type>... -since <time> -out <folder> [-continue <share id>]`
+
+States a standing permission: to whom later results of these types go. The person runs it at a terminal.
+
+- Each flag but `-continue` is required. `-type` may repeat. Each is a type, or a prefix that ends in `*`. A `*` alone is refused, exit 2.
+- `-since` is the start. A date is read in the zone of the machine. Without it, exit 2.
+- `-out` is a folder that is there, outside the log.
+- It stops on a frozen identity, exit 4, before it asks for anything. Then it asks for the eight address words. Wrong words write nothing.
+- It shows the terms, what the permission means, and how many current records the terms cover today, by type, and asks.
+- A label that is there, compared without regard to case, with the same address adds new terms to that permission. With another address it is refused.
+- `-continue <share id>` goes on with the series of that share, on a new machine. Without it, `make` names each series of the log that has no terms here.
+- After a change of key no permission is in force. Run `make` again.
+
+### `permit show [-json] [<label>]`
+
+Shows each permission, or one. It needs no terminal and shows no value. An assistant may run it.
+
+- The first line is one word: `in-force`, `stopped`, `unreadable` or `absent`. With a label, the exit is 0 for `in-force` and 1 for the others. A wrong flag exits 2.
+- Then the label, the series, the address, the types, the start and the folder.
+- Each share of the permission: its id, its time, its count of records, and where its file is. That is `waiting`, `sent`, `stopped`, `not-whole` or `not-there`.
+- Each record that waits, by id and type. Each record that is not shared, with the reason. A `.bean.part` file with no share in the log.
+- `-json` prints the same as one object, or an array of them with no label.
+
+### `permit stop <label>`
+
+Takes a permission back. It adds a stop line, and moves each whole package of the permission that waits in its folder into `stopped`. It deletes nothing. It needs no key and no terminal, and works on a frozen identity. An assistant may run it on the person's word. A label with no permission exits 1.
 
 ### `address -out <new file> [-plain] | -key <file>`
 
@@ -472,3 +515,4 @@ Without `-blob` it keeps its older behaviour for those two: an unread time goes 
 | `local/hidden/`, `local/holds.json` | Deletion state of this copy. A lost `holds.json` starts each wait again. | No. |
 | `local/purged-refs.jsonl` | The import refs of purged records. Without it, a new import of the same data brings them back. | Back it up; do not sync it. |
 | `local/cache/` | Caches. Safe to delete. | No. |
+| `local/permits/` | The terms of each standing permission, one file for each series. A new machine needs `bean permit make -continue`. | No. |

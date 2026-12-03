@@ -1,0 +1,979 @@
+package main
+
+import (
+	"bufio"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"maps"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"slices"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/Conscious-Repository/bean/core"
+	"github.com/Conscious-Repository/bean/internal/bundle"
+	"github.com/Conscious-Repository/bean/internal/pack"
+)
+
+// A standing permission (DECISIONS 370, docs/SHARE.md "A standing
+// permission"). The person states once to whom later results go, and
+// which: an address, type patterns and a start. bean prepares each later
+// share from it. The person reads each package and answers, and an
+// assistant delivers the file. The terms are a file of local/permits
+// (core/permit.go). What went under a permission is each share record of
+// the log whose context.series is its series: the log is the list.
+
+func cmdPermit(s *core.Store, args []string) {
+	if len(args) == 0 {
+		usage()
+	}
+	switch args[0] {
+	case "make":
+		permitMake(s, args[1:])
+	case "show":
+		permitShow(s, args[1:])
+	case "stop":
+		permitStop(s, args[1:])
+	default:
+		usage()
+	}
+}
+
+// findPermit returns the permissions whose label is label, compared
+// without regard to case. Two files with one label are an editor's work.
+func findPermit(permits []*core.Permit, label string) []*core.Permit {
+	var found []*core.Permit
+	for _, p := range permits {
+		if p.Terms != nil && strings.EqualFold(p.Terms.Label, label) {
+			found = append(found, p)
+		}
+	}
+	return found
+}
+
+func readPermits(s *core.Store) []*core.Permit {
+	permits, err := s.ReadPermits()
+	if err != nil {
+		fail(err)
+	}
+	return permits
+}
+
+// seriesShares returns the person's share records of a series in the log,
+// oldest first.
+func seriesShares(l *core.Loaded, series string) []*core.Record {
+	var out []*core.Record
+	for id, r := range l.Report.Records {
+		if r.Type != bundle.ShareType || r.Author != l.ID || r.Subject != l.ID || !l.Report.Valid[id] || !l.Visible(id) {
+			continue
+		}
+		if s, _ := r.Context["series"].(string); s == series {
+			out = append(out, r)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		wi, wj := core.When(out[i]), core.When(out[j])
+		if !wi.Equal(wj) {
+			return wi.Before(wj)
+		}
+		return out[i].ID < out[j].ID
+	})
+	return out
+}
+
+// listedBy is what context.records of a share lists.
+func listedBy(r *core.Record) []string {
+	var ids []string
+	list, _ := r.Context["records"].([]any)
+	for _, x := range list {
+		if id, ok := x.(string); ok {
+			ids = append(ids, id)
+		}
+	}
+	return ids
+}
+
+// observedTime is the observed start of a record. The import time never
+// stands in for it.
+func observedTime(r *core.Record) (time.Time, bool) {
+	obs, ok := r.Observed.(map[string]any)
+	if !ok {
+		return time.Time{}, false
+	}
+	s, _ := obs["start"].(string)
+	return core.ParseTime(s)
+}
+
+// permitPick is what the terms of a permission pick in the log. It is a
+// function of the terms and the log, and writes nothing: bean permit show,
+// bean import and bean share -permit all call it.
+type permitPick struct {
+	shares    []*core.Record    // the shares of the series in the log, oldest first
+	held      map[string]string // a record id -> the share of the series that lists it
+	covered   []*core.Record    // covered today, also when a share of the series lists it
+	waiting   []*core.Record    // covered, and in no share of the series: oldest first
+	undated   []*core.Record    // matches a pattern, and has no observed start
+	keepsFile int               // covered, and keeps a file
+}
+
+// pickForPermit picks the records that a permission covers. A record is
+// covered when it is current and about the person, the person or a paired
+// agent signed it, its type matches a pattern, and its observed start is
+// at or after the start of the terms. A person.sex or person.birth record
+// is covered only when a pattern names that type in full. Nothing comes
+// along: a record that a picked record is about goes only when it is
+// picked itself, or named.
+func pickForPermit(l *core.Loaded, deleted map[string]bool, t *core.PermitTerms, series string) permitPick {
+	pk := permitPick{held: map[string]string{}}
+	pk.shares = seriesShares(l, series)
+	for _, sh := range pk.shares {
+		for _, id := range listedBy(sh) {
+			if pk.held[id] == "" {
+				pk.held[id] = sh.ID
+			}
+		}
+	}
+	since, ok := core.ParseTime(t.Since)
+	if !ok {
+		return pk
+	}
+	mine := l.FileLabels()
+	for _, id := range slices.Sorted(maps.Keys(l.Report.Records)) {
+		r := l.Report.Records[id]
+		if notShareable(l, deleted, r) != "" || (r.Author != l.ID && mine[r.Author] == "") || !matchesAny(t.Types, r.Type) {
+			continue
+		}
+		if (r.Type == pack.SexType || r.Type == pack.BirthType) && !slices.Contains(t.Types, r.Type) {
+			continue
+		}
+		start, dated := observedTime(r)
+		switch {
+		case dated && start.Before(since):
+		case pk.held[id] != "":
+			pk.covered = append(pk.covered, r)
+		case len(r.Blobs) > 0:
+			pk.keepsFile++
+		case !dated:
+			pk.undated = append(pk.undated, r)
+		default:
+			pk.covered = append(pk.covered, r)
+			pk.waiting = append(pk.waiting, r)
+		}
+	}
+	sort.SliceStable(pk.waiting, func(i, j int) bool {
+		wi, _ := observedTime(pk.waiting[i])
+		wj, _ := observedTime(pk.waiting[j])
+		return wi.Before(wj)
+	})
+	return pk
+}
+
+func matchesAny(patterns []string, typ string) bool {
+	for _, p := range patterns {
+		if core.MatchesType(p, typ) {
+			return true
+		}
+	}
+	return false
+}
+
+// notSharedLine names a record that does not go, with its reason, and no
+// value: its type, the start of its id, who signed it, and its import.
+func notSharedLine(l *core.Loaded, r *core.Record, why string) string {
+	return fmt.Sprintf("  not shared: %s %s, signed by %s, imported %s: %s", r.Type, r.ID[7:19], signerText(l, r), r.Imported, why)
+}
+
+func signerText(l *core.Loaded, r *core.Record) string {
+	if r.Author == l.ID {
+		return "you"
+	}
+	if label := l.FileLabels()[r.Author]; label != "" {
+		return "agent " + core.ShownLabel(label)
+	}
+	return "another key"
+}
+
+// aboutNotShared names each record that a going record is about, and that
+// does not go with it: nothing comes along under a permission.
+func aboutNotShared(l *core.Loaded, deleted map[string]bool, going map[string]*core.Record, held map[string]string) []string {
+	var lines []string
+	seen := map[string]bool{}
+	for _, id := range slices.Sorted(maps.Keys(going)) {
+		for _, target := range going[id].Targets("about") {
+			if going[target] != nil || held[target] != "" || seen[target] {
+				continue
+			}
+			seen[target] = true
+			t := l.Report.Records[target]
+			switch {
+			case t == nil:
+				lines = append(lines, fmt.Sprintf("  not shared: %s, which %s is about: it is not in this log", target[7:19], id[7:19]))
+			case notShareable(l, deleted, t) != "":
+				lines = append(lines, notSharedLine(l, t, fmt.Sprintf("%s is about it, and it cannot be shared: %s", id[7:19], notShareable(l, deleted, t))))
+			default:
+				lines = append(lines, notSharedLine(l, t, fmt.Sprintf("%s is about it, and no pattern of the permission picks it. Name it by its id to share it", id[7:19])))
+			}
+		}
+	}
+	return lines
+}
+
+// undatedLines name each covered record that has no observed start.
+func undatedLines(l *core.Loaded, pk permitPick) []string {
+	var lines []string
+	for _, r := range pk.undated {
+		lines = append(lines, notSharedLine(l, r, "it has no observed time, so no start covers it. Name it by its id to share it"))
+	}
+	return lines
+}
+
+// permitFolder checks the folder of a permission: it is there, it is a
+// folder, and it lies outside the log.
+func permitFolder(out string) error {
+	info, err := os.Stat(out)
+	if err != nil {
+		return fmt.Errorf("the folder %s is not there: make it, or make the permission again with another -out", out)
+	}
+	if !info.IsDir() {
+		return fmt.Errorf("%s is not a folder", out)
+	}
+	// A file in the folder is what bean writes: so a folder that is a link
+	// into the log is inside it too.
+	if insideLog(out) || insideLog(filepath.Join(out, "x.bean")) {
+		return fmt.Errorf("%s is inside your log: a package goes somewhere else", out)
+	}
+	return nil
+}
+
+// shellWord quotes a label for a command line.
+func shellWord(s string) string {
+	if !strings.ContainsAny(s, " '") {
+		return s
+	}
+	if !strings.Contains(s, "'") {
+		return "'" + s + "'"
+	}
+	return `"` + s + `"`
+}
+
+var permitGate = gateWords{"bean permit make", "the reader", "the reader's", "The reader"}
+
+func permitMake(s *core.Store, args []string) {
+	fs := flag.NewFlagSet("permit make", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	forFlag := fs.String("for", "", "the reader's address")
+	label := fs.String("label", "", "your name for the reader")
+	var types multiFlag
+	fs.Var(&types, "type", "a type, or a prefix that ends in *; may repeat")
+	since := fs.String("since", "", "the start: a record is covered when its observed start is at or after it")
+	outFlag := fs.String("out", "", "the folder where bean writes each package")
+	cont := fs.String("continue", "", "on a new machine: go on with the series of this share")
+	pos, err := parseInterspersed(fs, args)
+	if err != nil || len(pos) != 0 {
+		usage()
+	}
+	given := map[string]bool{}
+	fs.Visit(func(f *flag.Flag) { given[f.Name] = true })
+	rejectEmpty(fs, map[string]string{
+		"for":      "-for takes the reader's address",
+		"label":    "-label takes your name for the reader",
+		"since":    "-since takes the start: a time or a date",
+		"out":      "-out names the folder for the packages",
+		"continue": "-continue takes the id of a share of the series",
+	})
+	rejectEmptySlice(types, "-type names a record type, or a prefix ending in *")
+	switch {
+	case !given["for"] || !given["label"] || len(types) == 0 || !given["out"]:
+		usage()
+	case !given["since"]:
+		badArg(errors.New("-since is required: a permission covers records from a start, and never a whole history by an omission"))
+	}
+	if err := core.CheckLabel(*label); err != nil {
+		badArg(err)
+	}
+	for i, p := range types {
+		switch {
+		case p == "*":
+			badArg(errors.New("-type '*' alone is refused: it would pick every type, also one that an importer made up. Name the types, or prefixes such as lab.*"))
+		case !core.IsTypePattern(p):
+			badArg(fmt.Errorf("-type %q is not a type, or a prefix ending in *", p))
+		case slices.Contains(types[:i], p):
+			badArg(fmt.Errorf("-type %q is given twice", p))
+		}
+	}
+	start, err := parseBound(*since)
+	if err != nil {
+		badArg(err)
+	}
+	to, err := bundle.ParseAddress(*forFlag)
+	if err != nil {
+		fail(fmt.Errorf("nothing was written: %w", err))
+	}
+	out, err := filepath.Abs(*outFlag)
+	if err != nil {
+		fail(err)
+	}
+	terms := core.PermitTerms{Label: *label, Address: to.String(), Types: types, Since: start.Format(time.RFC3339Nano), Out: out}
+	l, err := s.Load()
+	if err != nil {
+		fail(err)
+	}
+	if l.ID == "" || l.Local == nil {
+		fail(errors.New("only the person makes a permission: this copy has no personal key"))
+	}
+	if l.IsFrozen() {
+		warnFrozen(l)
+		os.Exit(4)
+	}
+	if err := permitFolder(out); err != nil {
+		fail(fmt.Errorf("nothing was written: %w", err))
+	}
+	if err := core.CheckTerms(terms); err != nil {
+		fail(fmt.Errorf("nothing was written: these terms do not read back: %w", err))
+	}
+	permits := readPermits(s)
+	for _, p := range permits {
+		if p.Terms == nil {
+			fail(fmt.Errorf("nothing was written: local/permits/%s cannot be read (%s), so bean cannot tell whose it is. Move it out of local/permits, then run bean permit make again", p.Series, p.Problem))
+		}
+	}
+	// One label is one reader on this machine. The same label and address
+	// add new terms to that series: so the person changes or resumes one.
+	series, last := "", ""
+	switch found := findPermit(permits, *label); {
+	case len(found) > 1:
+		fail(fmt.Errorf("nothing was written: two permissions have the label %s. Stop them, or move one out of local/permits", *label))
+	case len(found) == 1 && found[0].Terms.Address != terms.Address:
+		fail(fmt.Errorf("nothing was written: %s is your label for another address. Choose another label for this one", found[0].Terms.Label))
+	case len(found) == 1:
+		series, last = found[0].Series, found[0].Last
+	}
+	deleted := deletedByPerson(l)
+	if given["continue"] {
+		r, err := l.Resolve(*cont)
+		if err != nil {
+			fail(err)
+		}
+		cs, _ := r.Context["series"].(string)
+		switch {
+		case r.Type != bundle.ShareType || r.Author != l.ID || !l.Report.Valid[r.ID]:
+			fail(fmt.Errorf("nothing was written: %s is not a share of yours", r.ID[7:19]))
+		case !core.IsSeries(cs):
+			fail(fmt.Errorf("nothing was written: %s is a share under no permission", r.ID[7:19]))
+		case series != "" && series != cs:
+			fail(fmt.Errorf("nothing was written: %s goes on with another series than the one of %s", *label, r.ID[7:19]))
+		}
+		for _, p := range permits {
+			if p.Series == cs && !strings.EqualFold(p.Terms.Label, *label) {
+				fail(fmt.Errorf("nothing was written: the series of %s goes on under your label %s", r.ID[7:19], p.Terms.Label))
+			}
+		}
+		series = cs
+	}
+	if series == "" {
+		series = core.NewSeries()
+	}
+	stdin := bufio.NewReader(os.Stdin)
+	if !isTerminal(os.Stdin) || !isTerminal(os.Stderr) {
+		fail(errors.New("nothing was written: bean permit make needs a terminal. Run it yourself: it asks for the address words, and you read what the permission means"))
+	}
+	askAddressWords(to, "", false, stdin, permitGate)
+	w := os.Stderr
+	fmt.Fprintf(w, "A standing permission for %s:\n", terms.Label)
+	fmt.Fprintf(w, "  sealed to the address that you checked: %s\n", terms.Address)
+	fmt.Fprintf(w, "  records of the types %s\n", strings.Join(terms.Types, ", "))
+	fmt.Fprintf(w, "  whose observed time is at or after %s\n", terms.Since)
+	fmt.Fprintf(w, "  each package written into %s\n", terms.Out)
+	for _, line := range permitMeaning {
+		fmt.Fprintln(w, line)
+	}
+	pk := pickForPermit(l, deleted, &terms, series)
+	byType, went := map[string]int{}, map[string]int{}
+	for _, r := range pk.covered {
+		byType[r.Type]++
+		if pk.held[r.ID] != "" {
+			went[r.Type]++
+		}
+	}
+	if len(byType) == 0 {
+		fmt.Fprintln(w, "Today these terms cover no current record.")
+	} else {
+		fmt.Fprintln(w, "Today these terms cover these current records. No value is shown:")
+		for _, typ := range slices.Sorted(maps.Keys(byType)) {
+			fmt.Fprintf(w, "  %s: %d, of which %d went under this permission before\n", typ, byType[typ], went[typ])
+		}
+	}
+	if n := len(pk.undated); n > 0 {
+		fmt.Fprintf(w, "  %d more match a pattern and have no observed time. They go only when you name them.\n", n)
+	}
+	if last == "" && !given["continue"] {
+		for _, line := range orphanSeries(l, permits) {
+			fmt.Fprintln(w, line)
+		}
+	}
+	fmt.Fprint(w, "Make this permission? [y/N] ")
+	if !confirmed(stdin) {
+		fail(errors.New("nothing was written: no permission was made"))
+	}
+	if err := s.AddPermitTerms(series, last, terms); err != nil {
+		fail(fmt.Errorf("nothing was written: %w", err))
+	}
+	fmt.Printf("in force: your permission for %s, series %s\n", terms.Label, series)
+	fmt.Printf("Run bean share -permit %s after an import to read what waits, and decide.\n", shellWord(terms.Label))
+}
+
+// permitMeaning is what bean says before it asks, at bean permit make.
+var permitMeaning = []string{
+	"What this means:",
+	"  It sends nothing by itself. Each later share shows you its list, and asks.",
+	"  Results of these types that come later go into that list, also ones that you did not foresee. You read each before it leaves.",
+	"  It saves you the address, its eight words and the choice of records. You gave the words once, now.",
+	"  It is a file on this machine. A new laptop does not have it. Make it again there, with -continue and the id of the last share.",
+	"  A reader who opened a package holds a copy for good. A stop ends the next share, not the last one.",
+	"  It holds while your key stays. After a change of key, make it again.",
+}
+
+// orphanSeries names each series of the log that has no terms on this
+// machine, with its last share: the person may want -continue.
+func orphanSeries(l *core.Loaded, permits []*core.Permit) []string {
+	here := map[string]bool{}
+	for _, p := range permits {
+		here[p.Series] = true
+	}
+	last := map[string]*core.Record{}
+	for id, r := range l.Report.Records {
+		cs, _ := r.Context["series"].(string)
+		if r.Type != bundle.ShareType || r.Author != l.ID || !l.Report.Valid[id] || !l.Visible(id) || !core.IsSeries(cs) || here[cs] {
+			continue
+		}
+		if p := last[cs]; p == nil || core.When(p).Before(core.When(r)) || (core.When(p).Equal(core.When(r)) && p.ID < r.ID) {
+			last[cs] = r
+		}
+	}
+	if len(last) == 0 {
+		return nil
+	}
+	lines := []string{"Your log holds shares under permissions that are not on this machine. To go on with one, answer n and run make again with -continue <id>. The last share of each:"}
+	for _, cs := range slices.Sorted(maps.Keys(last)) {
+		lines = append(lines, fmt.Sprintf("  %s, made %s", last[cs].ID, whenText(last[cs])))
+	}
+	return append(lines, "Without -continue, this is a new series: each covered record goes again.")
+}
+
+// permitView is what bean permit show prints of one permission.
+type permitView struct {
+	State     string       `json:"state"`
+	Label     string       `json:"label,omitempty"`
+	Series    string       `json:"series,omitempty"`
+	Problem   string       `json:"problem,omitempty"`
+	Address   string       `json:"address,omitempty"`
+	Types     []string     `json:"types,omitempty"`
+	Since     string       `json:"since,omitempty"`
+	Out       string       `json:"out,omitempty"`
+	Shares    []shareView  `json:"shares"`
+	Waiting   []recordView `json:"waiting"`
+	NotShared []recordView `json:"not_shared"`
+	KeepsFile int          `json:"keeps_file"`
+	Stray     []string     `json:"stray"`
+}
+
+type shareView struct {
+	ID      string `json:"id"`
+	Made    string `json:"made"`
+	Records int    `json:"records"`
+	File    string `json:"file"`
+	Path    string `json:"path,omitempty"`
+}
+
+type recordView struct {
+	ID     string `json:"id"`
+	Type   string `json:"type"`
+	Signer string `json:"signer,omitempty"`
+	Reason string `json:"reason,omitempty"`
+}
+
+// fileState says where the package of a share is: waiting in the folder,
+// in sent or in stopped, not whole, or not there.
+func fileState(out, id string) (string, string) {
+	name := strings.TrimPrefix(id, "sha256:") + ".bean"
+	for _, c := range []struct{ state, path string }{
+		{"waiting", filepath.Join(out, name)},
+		{"sent", filepath.Join(out, "sent", name)},
+		{"stopped", filepath.Join(out, "stopped", name)},
+		{"not-whole", filepath.Join(out, name+".part")},
+	} {
+		if info, err := os.Lstat(c.path); err == nil && info.Mode().IsRegular() {
+			return c.state, c.path
+		}
+	}
+	return "not-there", ""
+}
+
+func viewPermit(l *core.Loaded, deleted map[string]bool, p *core.Permit) permitView {
+	v := permitView{State: p.State(), Series: p.Series, Problem: p.Problem, Shares: []shareView{}, Waiting: []recordView{}, NotShared: []recordView{}, Stray: []string{}}
+	if p.Terms == nil {
+		return v
+	}
+	v.Label = p.Terms.Label
+	if v.State == "unreadable" {
+		return v
+	}
+	t := p.Terms
+	v.Address, v.Types, v.Since, v.Out = t.Address, t.Types, t.Since, t.Out
+	pk := pickForPermit(l, deleted, t, p.Series)
+	ids := map[string]bool{}
+	for _, sh := range pk.shares {
+		state, path := fileState(t.Out, sh.ID)
+		n := len(listedBy(sh))
+		v.Shares = append(v.Shares, shareView{ID: sh.ID, Made: whenText(sh), Records: n, File: state, Path: path})
+		ids[strings.TrimPrefix(sh.ID, "sha256:")] = true
+	}
+	// A part whose name is no share of the series: a kill after bean made
+	// the empty file and before the record. Nothing of it left.
+	if entries, err := os.ReadDir(t.Out); err == nil {
+		for _, e := range entries {
+			if hex, ok := strings.CutSuffix(e.Name(), ".bean.part"); ok && !ids[hex] {
+				v.Stray = append(v.Stray, filepath.Join(t.Out, e.Name()))
+			}
+		}
+	}
+	if v.State != "in-force" {
+		return v
+	}
+	going := map[string]*core.Record{}
+	for _, r := range pk.waiting {
+		v.Waiting = append(v.Waiting, recordView{ID: r.ID, Type: r.Type, Signer: signerText(l, r)})
+		going[r.ID] = r
+	}
+	for _, r := range pk.undated {
+		v.NotShared = append(v.NotShared, recordView{ID: r.ID, Type: r.Type, Signer: signerText(l, r), Reason: "it has no observed time"})
+	}
+	for _, line := range aboutNotShared(l, deleted, going, pk.held) {
+		v.NotShared = append(v.NotShared, recordView{Reason: strings.TrimPrefix(line, "  not shared: ")})
+	}
+	v.KeepsFile = pk.keepsFile
+	return v
+}
+
+func printView(v permitView) {
+	fmt.Println(v.State)
+	if v.Label != "" {
+		fmt.Println("label " + v.Label)
+	}
+	if v.Series != "" {
+		fmt.Println("series " + v.Series)
+	}
+	if v.Problem != "" {
+		fmt.Println("why " + v.Problem)
+	}
+	if v.Address == "" {
+		return
+	}
+	fmt.Println("address " + v.Address)
+	fmt.Println("types " + strings.Join(v.Types, " "))
+	fmt.Println("since " + v.Since)
+	fmt.Println("out " + safe(v.Out))
+	for _, sh := range v.Shares {
+		fmt.Printf("share %s made %s records %d file %s %s\n", sh.ID, sh.Made, sh.Records, sh.File, sh.Path)
+	}
+	for _, p := range v.Stray {
+		fmt.Printf("stray %s: a part with no share in the log. Nothing of it left: delete it\n", p)
+	}
+	for _, r := range v.Waiting {
+		fmt.Printf("waits %s %s %s\n", r.ID, r.Type, r.Signer)
+	}
+	for _, r := range v.NotShared {
+		if r.ID == "" {
+			fmt.Printf("not shared: %s\n", r.Reason)
+		} else {
+			fmt.Printf("not shared: %s %s %s: %s\n", r.ID, r.Type, r.Signer, r.Reason)
+		}
+	}
+	if v.KeepsFile > 0 {
+		fmt.Printf("not shared: %d records that keep a file. A file goes under no permission\n", v.KeepsFile)
+	}
+}
+
+func permitShow(s *core.Store, args []string) {
+	fs := flag.NewFlagSet("permit show", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	asJSON := fs.Bool("json", false, "print one JSON object")
+	pos, err := parseInterspersed(fs, args)
+	if err != nil || len(pos) > 1 {
+		usage()
+	}
+	permits := readPermits(s)
+	l, err := s.Load()
+	if err != nil {
+		fail(err)
+	}
+	deleted := deletedByPerson(l)
+	emit := func(v any) {
+		data, _ := json.Marshal(v)
+		fmt.Println(string(data))
+	}
+	if len(pos) == 0 {
+		views := []permitView{}
+		for _, p := range permits {
+			views = append(views, viewPermit(l, deleted, p))
+		}
+		if *asJSON {
+			emit(views)
+			return
+		}
+		for i, v := range views {
+			if i > 0 {
+				fmt.Println()
+			}
+			printView(v)
+		}
+		if len(views) == 0 {
+			fmt.Fprintln(os.Stderr, "bean: no permission on this machine")
+		}
+		return
+	}
+	var v permitView
+	switch found := findPermit(permits, pos[0]); len(found) {
+	case 0:
+		v = permitView{State: "absent", Label: pos[0], Shares: []shareView{}, Waiting: []recordView{}, NotShared: []recordView{}, Stray: []string{}}
+	case 1:
+		v = viewPermit(l, deleted, found[0])
+	default:
+		v = permitView{State: "unreadable", Label: pos[0], Problem: "two permissions have this label", Shares: []shareView{}, Waiting: []recordView{}, NotShared: []recordView{}, Stray: []string{}}
+	}
+	if *asJSON {
+		emit(v)
+	} else {
+		printView(v)
+	}
+	if v.State != "in-force" {
+		os.Exit(1)
+	}
+}
+
+func permitStop(s *core.Store, args []string) {
+	if len(args) != 1 || strings.HasPrefix(args[0], "-") {
+		usage()
+	}
+	found := findPermit(readPermits(s), args[0])
+	if len(found) == 0 {
+		fmt.Println("absent")
+		fmt.Fprintf(os.Stderr, "bean: no permission has the label %s\n", args[0])
+		os.Exit(1)
+	}
+	for _, p := range found {
+		res, err := s.StopPermit(p.Series, func(l *core.Loaded) []string {
+			var ids []string
+			for _, r := range seriesShares(l, p.Series) {
+				ids = append(ids, r.ID)
+			}
+			return ids
+		})
+		if err != nil {
+			fail(err)
+		}
+		fmt.Printf("stopped: your permission for %s, series %s\n", p.Terms.Label, p.Series)
+		fmt.Printf("%d waiting packages moved into %s. bean deleted nothing.\n", res.Moved, filepath.Join(p.Terms.Out, "stopped"))
+		if l, err := s.Load(); err == nil {
+			shares := seriesShares(l, p.Series)
+			if n := len(shares); n > 0 {
+				fmt.Printf("The series has %d shares in your log. The last was made %s. bean does not know which were sent.\n", n, whenText(shares[n-1]))
+			}
+		}
+	}
+	fmt.Println("A stop cannot reach what left. A package that a host still holds can be fetched until the host deletes it: take it back with your delivery tool. A reader who fetched a package keeps it.")
+	fmt.Println("The share records stay in your log: they are your record of what you shared.")
+}
+
+// permitWaitLines are the lines that bean import ends with: one for each
+// permission in force under which records wait. With none, there are none.
+func permitWaitLines(s *core.Store) []string {
+	permits, err := s.ReadPermits()
+	if err != nil || len(permits) == 0 {
+		return nil
+	}
+	l, err := s.Load()
+	if err != nil {
+		return nil
+	}
+	deleted := deletedByPerson(l)
+	var lines []string
+	for _, p := range permits {
+		if !p.InForce() {
+			continue
+		}
+		if n := len(pickForPermit(l, deleted, p.Terms, p.Series).waiting); n > 0 {
+			lines = append(lines, fmt.Sprintf("%d records wait under your permission for %s: run bean share -permit %s to read them and decide", n, p.Terms.Label, shellWord(p.Terms.Label)))
+		}
+	}
+	return lines
+}
+
+// maxPermitIDs is how many listed ids fit one share record, beside the
+// proof and the note.
+func maxPermitIDs(proof int, note string) int {
+	const perID = len(`"sha256:",`) + 64
+	budget := core.MaxRecordSize - 8192 - len(note) - proof*perID
+	return max(1, budget/perID)
+}
+
+// cmdSharePermit is bean share -permit: it shares what waits under a
+// permission, and the records that the person names. The address, the
+// types, the start and the folder come from the terms. It asks for no
+// address words: they passed the gate at bean permit make, and the tag of
+// the terms stands in their place. A terminal must be there: -yes does
+// not go with -permit.
+func cmdSharePermit(s *core.Store, label, again, note string, pos []string, given map[string]bool) {
+	for name := range given {
+		switch name {
+		case "permit", "again", "note":
+		case "yes":
+			badArg(errors.New("-yes does not go with -permit: you read each package before it leaves"))
+		default:
+			badArg(fmt.Errorf("-permit takes ids, -note and -again, and no -%s: the permission holds the rest", name))
+		}
+	}
+	rejectEmptySlice([]string{label}, "-permit takes the label of a permission")
+	if given["again"] {
+		rejectEmptySlice([]string{again}, "-again takes the id of an earlier share of the permission")
+	}
+	sweepComparisons(s)
+	l, err := s.Load()
+	if err != nil {
+		fail(err)
+	}
+	if l.ID == "" || l.Local == nil {
+		fail(errors.New("only the person shares: this copy has no personal key"))
+	}
+	// The order: a frozen identity, then a missing folder, then terms that
+	// are not in force.
+	if l.IsFrozen() {
+		warnFrozen(l)
+		os.Exit(4)
+	}
+	var p *core.Permit
+	switch found := findPermit(readPermits(s), label); len(found) {
+	case 0:
+		fail(fmt.Errorf("nothing was shared: no permission has the label %s. bean permit show lists them", label))
+	case 1:
+		p = found[0]
+	default:
+		fail(fmt.Errorf("nothing was shared: two permissions have the label %s", label))
+	}
+	t := p.Terms
+	if err := permitFolder(t.Out); err != nil {
+		fail(fmt.Errorf("nothing was shared: %w", err))
+	}
+	if !p.InForce() {
+		why := "it is stopped. Make it again to resume it"
+		if p.Problem != "" {
+			why = "it is unreadable: " + p.Problem
+		}
+		fail(fmt.Errorf("nothing was shared: your permission for %s is not in force: %s", t.Label, why))
+	}
+	to, err := bundle.ParseAddress(t.Address)
+	if err != nil {
+		fail(fmt.Errorf("nothing was shared: the address of the permission does not read: %w", err))
+	}
+	deleted := deletedByPerson(l)
+	pk := pickForPermit(l, deleted, t, p.Series)
+	// What the person named, and what an earlier share of this series
+	// listed. A named record goes on the path of a share by id.
+	named := map[string]*core.Record{}
+	var leftOut []string
+	name := func(r *core.Record) {
+		if why := notShareable(l, deleted, r); why != "" {
+			fail(fmt.Errorf("nothing was shared: %s cannot be shared: %s", r.ID[7:19], why))
+		}
+		if len(r.Blobs) > 0 {
+			fail(fmt.Errorf("nothing was shared: %s keeps a file, and a file goes under no permission. Share it with bean share and its id", r.ID[7:19]))
+		}
+		named[r.ID] = r
+	}
+	for _, id := range pos {
+		r, err := l.Resolve(id)
+		if err != nil {
+			fail(err)
+		}
+		name(r)
+	}
+	if given["again"] {
+		r, err := l.Resolve(again)
+		if err != nil {
+			fail(err)
+		}
+		if cs, _ := r.Context["series"].(string); r.Type != bundle.ShareType || r.Author != l.ID || cs != p.Series {
+			fail(fmt.Errorf("nothing was shared: -again takes a share of your permission for %s, and %s is not one", t.Label, r.ID[7:19]))
+		}
+		for _, id := range listedBy(r) {
+			rec := l.Report.Records[id]
+			switch {
+			case rec == nil:
+				leftOut = append(leftOut, fmt.Sprintf("  not shared: %s of that share: it is not in this log", id[7:19]))
+			case notShareable(l, deleted, rec) != "":
+				leftOut = append(leftOut, notSharedLine(l, rec, "that share listed it, and it cannot be shared now: "+notShareable(l, deleted, rec)))
+			case len(rec.Blobs) > 0:
+				leftOut = append(leftOut, notSharedLine(l, rec, "it keeps a file, and a file goes under no permission"))
+			default:
+				named[id] = rec
+			}
+		}
+	}
+	// The oldest that fit one share record go now. The rest wait.
+	going := maps.Clone(named)
+	var all []*core.Record
+	for _, r := range pk.waiting {
+		if named[r.ID] == nil {
+			all = append(all, r)
+		}
+	}
+	proofAll, _ := shareProof(l, append(slices.Collect(maps.Values(named)), all...))
+	room := max(0, maxPermitIDs(len(proofAll), note)-len(named))
+	later := 0
+	if len(all) > room {
+		all, later = all[:room], len(all)-room
+	}
+	for _, r := range all {
+		going[r.ID] = r
+	}
+	if len(going) == 0 {
+		fmt.Printf("nothing new for %s: no record waits under the permission, and you named none\n", t.Label)
+		for _, line := range append(leftOut, undatedLines(l, pk)...) {
+			fmt.Println(strings.TrimSpace(line))
+		}
+		return
+	}
+	if !isTerminal(os.Stdin) || !isTerminal(os.Stderr) {
+		fail(errors.New("nothing was shared: bean share -permit needs a terminal. Run it yourself: you read each package before it leaves, and -yes does not go with -permit"))
+	}
+	leftOut = append(leftOut, undatedLines(l, pk)...)
+	leftOut = append(leftOut, aboutNotShared(l, deleted, going, pk.held)...)
+	if pk.keepsFile > 0 {
+		leftOut = append(leftOut, fmt.Sprintf("  not shared: %d records of these types that keep a file. A file goes under no permission: share such a record with bean share and its id.", pk.keepsFile))
+	}
+	if later > 0 {
+		leftOut = append(leftOut, fmt.Sprintf("  not shared now: %d more records, which do not fit one share record. They wait for the next run.", later))
+	}
+	shared := slices.Collect(maps.Values(going))
+	sort.Slice(shared, func(i, j int) bool {
+		wi, wj := core.When(shared[i]), core.When(shared[j])
+		if !wi.Equal(wj) {
+			return wi.Before(wj)
+		}
+		return shared[i].ID < shared[j].ID
+	})
+	marks := map[string]string{}
+	for _, r := range shared {
+		for _, target := range r.Targets("supersedes") {
+			if pk.held[target] != "" {
+				marks[r.ID] = "  (corrects " + target[7:19] + ", which went under this permission)"
+			}
+		}
+	}
+	proof, pairings := shareProof(l, shared)
+	stdin := bufio.NewReader(os.Stdin)
+	w := os.Stderr
+	fmt.Fprintf(w, "Under your permission for %s: records of the types %s, observed at or after %s.\n", t.Label, strings.Join(t.Types, ", "), t.Since)
+	fmt.Fprintf(w, "The address words of its address, for you to know: %s\n", bundle.AddressWords(t.Address))
+	counts, agents := map[string]int{}, map[string]int{}
+	for _, r := range shared {
+		counts[r.Type]++
+		if r.Author != l.ID {
+			agents[signerText(l, r)]++
+		}
+	}
+	var parts []string
+	for _, typ := range slices.Sorted(maps.Keys(counts)) {
+		parts = append(parts, fmt.Sprintf("%s %d", typ, counts[typ]))
+	}
+	fmt.Fprintf(w, "By type: %s.\n", strings.Join(parts, ", "))
+	for _, who := range slices.Sorted(maps.Keys(agents)) {
+		fmt.Fprintf(w, "Signed by %s: %d of them.\n", who, agents[who])
+	}
+	c := shareChoice{deleted: deleted, chosen: going, broughtBy: map[string]string{}, leftOut: leftOut, shared: shared, distinct: map[string]bool{}, proof: proof, pairings: pairings, marks: marks,
+		hint: "To leave a record out, answer n. Nothing is remembered: what you leave out waits for the next run. To change what the permission covers, make it again, or stop it."}
+	before := map[string]bool{}
+	for _, sh := range pk.shares {
+		before[sh.ID] = true
+	}
+	l = reviewShare(s, l, c, t.Out, false, true, true, false, note, stdin)
+	var ids, proofIDs []any
+	for _, r := range shared {
+		ids = append(ids, r.ID)
+	}
+	for _, r := range proof {
+		proofIDs = append(proofIDs, r.ID)
+	}
+	ctx := map[string]any{"records": ids, "proof": proofIDs, "seal": bundle.SealRecipient, "series": p.Series}
+	if note != "" {
+		ctx["note"] = note
+	}
+	line := shareRecordLine(s, len(shared), ctx)
+	if len(line) > core.MaxRecordSize-4096 {
+		fail(fmt.Errorf("nothing was shared: %d records are too many for one share", len(shared)))
+	}
+	shareID, shareBytes, err := s.SignPartial(line)
+	if err != nil {
+		fail(err)
+	}
+	final := filepath.Join(t.Out, strings.TrimPrefix(shareID, "sha256:")+".bean")
+	bundleFiles := map[string][]byte{core.PathOf(shareID): shareBytes, "README.txt": []byte(bundleReadme)}
+	for _, r := range append(slices.Clone(shared), proof...) {
+		bundleFiles[core.PathOf(r.ID)] = r.Bytes
+	}
+	data, err := sealPackageTo(final, bundleFiles, to, func(in bundle.Input) bool { return bundle.Check(in).OK })
+	if err != nil {
+		fail(fmt.Errorf("nothing was shared: %w", err))
+	}
+	// From here a signal waits: the share runs to its end, or stops at a
+	// check under the lock and leaves nothing.
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, importSignals...)
+	defer signal.Stop(sig)
+	partPath := final + ".part"
+	part, err := os.OpenFile(partPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		fail(fmt.Errorf("nothing was shared: %w", err))
+	}
+	check := func(now *core.Loaded) error {
+		for _, sh := range seriesShares(now, p.Series) {
+			if !before[sh.ID] {
+				return errors.New("another share under this permission was made while you decided")
+			}
+		}
+		for _, r := range shared {
+			if rec := now.Report.Records[r.ID]; rec == nil || notShareable(now, deleted, rec) != "" {
+				return fmt.Errorf("%s changed while you decided", r.ID[7:19])
+			}
+		}
+		return nil
+	}
+	err = s.FinishPermitShare(p.Series, p.Last, check, shareID, shareBytes, part, data, final)
+	var after *core.PermitWriteError
+	switch {
+	case errors.As(err, &after):
+		gone := "bean removed the file"
+		if os.Remove(partPath) != nil {
+			gone = "bean could not remove it: delete " + partPath
+		}
+		fail(fmt.Errorf("the package was not written whole: %s. Your log holds its share record, %s. A part of such a file can open with the reader's key, and %s. To make the package again, run bean share -permit %s -again %s", after.Err, shareID, gone, shellWord(t.Label), shareID[7:19]))
+	case err != nil:
+		part.Close()
+		os.Remove(partPath)
+		fail(fmt.Errorf("nothing was shared: %w", err))
+	}
+	fmt.Printf("shared %d records in %s\n", len(shared), final)
+	fmt.Printf("share record %s\n", shareID)
+	if later > 0 {
+		fmt.Printf("%d more records wait: run bean share -permit %s again\n", later, shellWord(t.Label))
+	}
+	fmt.Println("The package waits in the folder of the permission. Its name is the id of its share record: your delivery tool sends it.")
+	fmt.Println("\nYour identity words, which are not a secret:\n  " + core.IDWords(l.ID))
+	fmt.Println("The reader checks the package with bean check-bundle -key <their key file> -signer \"<your identity words>\" <the file>. Under a standing permission no share id needs to go by another way.")
+}

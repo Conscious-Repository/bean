@@ -194,6 +194,99 @@ For a key file with a passphrase, bean says the lines that differ in other words
 - **The call is gone in which the sender said which share this is.** An older share that someone sealed again opens like a new one. Whoever holds any key of the sender, also a retired one, can deliver a share that they signed.
 - **It is not closed for good.** Such a package is closed until the reader's key file leaks or the cipher breaks. On a host that keeps files for good, that matters.
 
+## A standing permission
+
+To send later results to one reader, state the terms once. bean then prepares each later share from them. You read each package and answer, and your assistant delivers the file ([DECISIONS 370](DECISIONS.md)).
+
+```
+# you, once, at your terminal
+$ bean permit make -for age1c66cfc86n0mk5kf3lsq8twsqlfyvahd3wvf50wwdzulm66y6pvqsu7l2az \
+    -label Ana -type 'lab.*' -type 'comparison.*' -since 2026-12-01 -out ~/bean-outbox/ana
+
+# you, after each import that bean import says has records for Ana
+$ bean share -permit Ana
+
+# your assistant
+$ bean permit show Ana
+$ bean-deliver send ana ~/bean-outbox/ana/<64 hex digits>.bean sha256:<the same digits>
+
+# the reader
+$ bean check-bundle -key ~/keys/bean-reader.key -signer "<your eight identity words>" <the file>
+```
+
+**What you permit.**
+
+- **The address and its words.** bean asks for the eight address words once, at `make`. It does not ask for them again for each package.
+- **The types.** Each `-type` is a type, or a prefix that ends in `*`. A `*` alone is refused: it would pick every type, also one that an importer made up.
+- **The start.** It is required. A record is covered when its observed time is at or after it. A date is read in the zone of the machine, and bean shows the instant.
+- **The folder.** bean writes each package there. It must be there, and outside the log.
+- **The label.** It is your name for the reader. One label is one reader on this machine. bean compares labels without regard to letter case.
+
+**What it does not do.**
+
+- **It sends nothing by itself.** `bean share -permit` shows its list, and asks. It needs a terminal, and `-yes` does not go with it.
+- **It shares no file that a record keeps.** Name such a record in a share of its own.
+- **It has no end date.** Stop it when you want it to end.
+
+**What a share under a permission holds.** A record goes when all of these are true.
+
+- It is current and about you, and you or a paired agent signed it. It keeps no file.
+- Its type matches a pattern. A `person.sex` or `person.birth` record goes only when a pattern names that type in full.
+- Its observed time is at or after the start. The time of its import never stands in for it.
+- No earlier share of this permission lists it.
+
+**Nothing comes along.** In a share by id or type, a record brings the record that it is about. Under a permission it does not.
+
+- A record that a picked record is about goes only when a pattern picks it too, or when you name it.
+- A record with no observed time is not covered.
+- The review names each such record as `not shared`, with its type, the start of its id, who signed it, its import time and the reason. It shows no value.
+- To send one, name it by its id: `bean share -permit Ana <id>`.
+
+**The review.** It is the review of `bean share`, with more lines before it. They give the terms and the address words of the stored address. They count the records by type and by agent. A correction of a record that went under this permission says so. Then bean asks.
+
+**How bean writes the package.**
+
+1. It makes the file `<64 hex digits of the share id>.bean.part` in the folder, new and empty.
+2. Under the lock of the log, it reads the terms and the log again. If a new share of the permission is there, or the terms changed, it stops. It then removes the empty file.
+3. Still under the lock, it adds the share record. Then it writes the bytes.
+4. Still under the lock, it renames the file to `<share id>.bean`.
+
+A file whose name ends in `.bean` is whole. Its name is the id of its share record. A kill can leave a file that ends in `.bean.part`: `bean permit show` names it.
+
+**The terms are a file of this machine.** `local/permits/` holds one file for each permission, named by its series: 32 hex digits that bean drew at random. It never syncs, and an export does not hold it.
+
+- Each line is the terms or a stop. Each has its time, in UTC. The last line counts. bean adds lines, and never changes one.
+- A line of terms is `terms`, the time, the terms as canonical JSON and the tag, with a tab between each. The JSON has exactly `label`, `address`, `types`, `since` and `out`.
+- The tag is a signature of your personal key over a SHA-256. It is the SHA-256 of `bean-permit-tag`, a line end, the series, a line end, and the line up to its tag.
+- A stop is `stop` and the time. It has no tag. Whoever can write the file can only stop a permission by it.
+- **In force** means: the file reads strictly, its last line is terms, and their tag holds under your personal key of today.
+- After a change of your key, no permission is in force. Run `bean permit make` again, with the address words.
+- An editor that changes the address, the types, the start, the folder, the label or the series breaks the tag. bean then seals nothing.
+- The tag tells bean only that this machine's key signed these terms. A program that runs as you can read the key and make a tag. It is no proof to anyone else.
+
+**What went is in the log.** Each share under a permission has `context.series`, the name of its file. The log is the list of what went: nothing is written twice.
+
+- On a new laptop the terms are not there. Make the permission again with `-continue <the id of its last share>`, and the series goes on.
+- `bean permit make` names the series of the log that have no terms on this machine, with the last share of each.
+- Without `-continue`, a new permission is a new series. Every covered record goes again, and the count at `make` shows it.
+
+**A stop.** `bean permit stop Ana` adds a stop line under the lock. It moves each whole package of the series that waits in the folder into `stopped`, beside it. It deletes nothing, and needs no key and no terminal.
+
+- A package that a host still holds can be fetched until the host deletes it. Take it back with your delivery tool.
+- A reader who fetched a package keeps it. A stop ends the next share, not the last one.
+- To resume, run `make` again for the same label and address.
+
+**When a package is lost.** A host deletes a package after 7 days, or nobody sent it. The reader must tell you.
+
+- Your assistant sends the kept file again, from the folder or from `sent`, after `bean permit show` says `in-force`.
+- When the file is gone, or was never whole, run `bean share -permit Ana -again <share id>`. It names each record of that share that is still current, and makes a new share with a review.
+
+**What the reader can tell.** The reader checks with `-signer` alone. No share id comes by another way.
+
+- That check passes any share that the signer ever made. It passes an older one again, and one that a key the signer retired signed.
+- The reader sees the series in each share record: one random number, the same in each share to them. It names no reader, and gives no order.
+- Whoever reads your log sees which shares belong to one series. They cannot tell who the reader is.
+
 ## What goes in
 
 - **The records you name**, by id or by `-type` (with `-since` and `-until`). Only current records about you: not a corrected one and not a deleted one. A record that another identity signed does not go either, since a bundle carries only your identity records. A type picks your own records and your agents' only. A record that another key signed, such as a peer's note, goes when you name it by its id.
@@ -467,6 +560,7 @@ The share record is an ordinary record:
 | `context.files` | absent, or one entry per file in `files/`. An entry has `blob` (the id by which a listed record names the file) and `record` (that record). It also has `sha256` (64 hex digits) and `bytes` (a whole number) of the plaintext. A stored file that stays home has no entry: its own record names it. |
 | `context.note` | the `-note`, if any |
 | `context.seal` | `"passphrase"` when the share left sealed with six words. `"recipient"` when it left sealed to an address: the record names no address, and no hash of one. Absent for a folder. No rule of a bundle reads it. `bean check-bundle` reads it once, for a package that a key opened ([above](#seal-it-to-a-readers-address)). |
+| `context.series` | absent, or 32 hex digits in lower case: the series of the standing permission that the share was made under. It names no reader and no address, and gives no order. No rule of a bundle reads it, and `bean check-bundle` does not print it. Optional. |
 
 A bundle passes when all of this holds. A list in the share record that is not as the table says fails the check; it is never read in a kinder way.
 

@@ -1,0 +1,468 @@
+package core
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+	"unicode/utf8"
+)
+
+// A standing permission (DECISIONS 370, docs/SHARE.md "A standing
+// permission"). Its terms are a file in local/permits/, named by its
+// series: 32 hex digits that bean drew at random. bean adds a line to the
+// file and never changes one. A line is the terms or a stop, each with its
+// time, and the last line counts. Each line of terms ends in a tag: a
+// signature of the personal key over the series and that line. The file is
+// no record: it never syncs and is never exported, so no importer, agent
+// key or sync can plant one, and the reader's address is in no record.
+//
+// The tag tells bean one thing: this machine's key signed these terms,
+// after the gate of the address words. A program that runs as the person
+// can read the key and make a tag. It is no proof to anyone else.
+
+const dirPermits = "local/permits"
+
+// permitTagWord begins the bytes whose SHA-256 a tag signs. A record's
+// signature is over the SHA-256 of its canonical JSON, which begins with
+// "{". So a tag never verifies as the signature of a record, nor a record's
+// signature as a tag.
+const permitTagWord = "bean-permit-tag\n"
+
+// maxPermitFile is the largest permission file that bean reads.
+const maxPermitFile = 1 << 20
+
+var (
+	seriesPattern  = regexp.MustCompile(`^[0-9a-f]{32}$`)
+	addressPattern = regexp.MustCompile(`^age1[0-9a-z]{58}$`)
+	utcPattern     = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$`)
+)
+
+// ErrPermitChanged says that a permission changed between what the person
+// saw and the write.
+var ErrPermitChanged = errors.New("the permission changed while you decided: nothing was written. Run the command again")
+
+// PermitTerms are what the person permits: whom a share is sealed to, which
+// records it covers, and where bean writes each package.
+type PermitTerms struct {
+	Label   string   // the person's name for the reader
+	Address string   // the reader's address, as it passed the gate of the address words
+	Types   []string // each a type, or a prefix that ends in *
+	Since   string   // a time with its offset: a record is covered when its observed start is at or after it
+	Out     string   // the folder, an absolute path
+}
+
+func (t PermitTerms) canonical() []byte {
+	types := make([]any, len(t.Types))
+	for i, p := range t.Types {
+		types[i] = p
+	}
+	return Canonical(map[string]any{"label": t.Label, "address": t.Address, "types": types, "since": t.Since, "out": t.Out})
+}
+
+// Permit is one file of local/permits, as bean read it.
+type Permit struct {
+	Series  string
+	Terms   *PermitTerms // the last terms; nil when the file does not read
+	Made    string       // the time of the last terms
+	Last    string       // the last line, as it is in the file
+	Stopped bool         // the last line is a stop
+	Problem string       // why the permission is unreadable, or ""
+}
+
+// State is one word: in-force, stopped or unreadable.
+func (p *Permit) State() string {
+	switch {
+	case p.Problem != "":
+		return "unreadable"
+	case p.Stopped:
+		return "stopped"
+	}
+	return "in-force"
+}
+
+// InForce reports a permission under which bean seals.
+func (p *Permit) InForce() bool { return p.State() == "in-force" }
+
+// IsSeries reports a name that bean draws for a series.
+func IsSeries(s string) bool { return seriesPattern.MatchString(s) }
+
+// NewSeries draws a new series.
+func NewSeries() string { return NewNonce() }
+
+// IsTypePattern reports a type, or a prefix that ends in *. A * alone is
+// not one: it would pick every type, also one that an importer made up.
+func IsTypePattern(p string) bool {
+	if len(p) > 128 {
+		return false
+	}
+	if prefix, ok := strings.CutSuffix(p, "*"); ok {
+		return prefix != "" && typePattern.MatchString(prefix+"x")
+	}
+	return typePattern.MatchString(p)
+}
+
+// MatchesType reports whether a type matches a pattern of IsTypePattern.
+func MatchesType(pattern, typ string) bool {
+	if prefix, ok := strings.CutSuffix(pattern, "*"); ok {
+		return strings.HasPrefix(typ, prefix)
+	}
+	return typ == pattern
+}
+
+// permitTagID is the id-form SHA-256 that a tag signs.
+func permitTagID(msg []byte) string {
+	h := sha256.Sum256(append([]byte(permitTagWord), msg...))
+	return "sha256:" + hex.EncodeToString(h[:])
+}
+
+func signPermitTag(sg Signer, msg []byte) (string, error) { return sg.Sign(permitTagID(msg)) }
+
+func verifyPermitTag(key string, msg []byte, tag string) error {
+	return Verify(key, permitTagID(msg), tag)
+}
+
+// tagged is what the tag of a line of terms signs.
+func tagged(series, line string) []byte { return []byte(series + "\n" + line) }
+
+func (s *Store) permitPath(series string) string {
+	return s.path(dirPermits + "/" + series)
+}
+
+// ReadPermits reads each file of local/permits whose name is a series. A
+// name that is no series is not read.
+func (s *Store) ReadPermits() ([]*Permit, error) {
+	entries, err := os.ReadDir(s.path(dirPermits))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	key := ""
+	if local, err := s.ReadLocal(); err == nil {
+		key = local.Signer.Public()
+	}
+	var out []*Permit
+	for _, e := range entries {
+		if IsSeries(e.Name()) {
+			out = append(out, s.readPermit(e.Name(), key))
+		}
+	}
+	return out, nil
+}
+
+// ReadPermit reads the permission of one series.
+func (s *Store) ReadPermit(series string) *Permit {
+	key := ""
+	if local, err := s.ReadLocal(); err == nil {
+		key = local.Signer.Public()
+	}
+	return s.readPermit(series, key)
+}
+
+// readPermit reads one file strictly. key is the personal key of today,
+// under which the tag of the last terms must hold.
+func (s *Store) readPermit(series, key string) *Permit {
+	p := &Permit{Series: series}
+	data, err := readPlain(s.permitPath(series))
+	if err != nil {
+		p.Problem = err.Error()
+		return p
+	}
+	parsePermit(p, data, key)
+	return p
+}
+
+// readPlain reads a plain file of at most maxPermitFile bytes. A link, a
+// folder or a device is not read.
+func readPlain(path string) ([]byte, error) {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, errors.New("it is not a plain file")
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, maxPermitFile+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > maxPermitFile {
+		return nil, errors.New("it is larger than 1 MiB")
+	}
+	return data, nil
+}
+
+// parsePermit reads the lines of a permission. Only the tag of the last
+// terms is checked: an older line can carry the tag of a key that the
+// person retired since.
+func parsePermit(p *Permit, data []byte, key string) {
+	bad := func(format string, a ...any) {
+		p.Terms, p.Problem = nil, fmt.Sprintf(format, a...)
+	}
+	switch {
+	case len(data) == 0:
+		bad("the file is empty")
+		return
+	case !utf8.Valid(data):
+		bad("the file is not text")
+		return
+	case data[len(data)-1] != '\n':
+		bad("its last line has no end")
+		return
+	}
+	lines := strings.Split(string(data[:len(data)-1]), "\n")
+	tag := ""
+	for i, line := range lines {
+		f := strings.Split(line, "\t")
+		switch {
+		case f[0] == "terms" && len(f) == 4:
+			t, err := parseTerms(f[2])
+			if err != nil || !utcPattern.MatchString(f[1]) {
+				bad("line %d does not read as terms", i+1)
+				return
+			}
+			if _, err := time.Parse(time.RFC3339, f[1]); err != nil {
+				bad("line %d does not read as terms", i+1)
+				return
+			}
+			p.Terms, p.Made, tag = t, f[1], f[3]
+		case f[0] == "stop" && len(f) == 2 && i > 0:
+			if _, err := time.Parse(time.RFC3339, f[1]); err != nil || !utcPattern.MatchString(f[1]) {
+				bad("line %d does not read as a stop", i+1)
+				return
+			}
+		default:
+			bad("line %d is neither terms nor a stop", i+1)
+			return
+		}
+	}
+	p.Last = lines[len(lines)-1]
+	if strings.HasPrefix(p.Last, "stop\t") {
+		p.Stopped = true
+		return
+	}
+	body := p.Last[:strings.LastIndexByte(p.Last, '\t')]
+	if key == "" || verifyPermitTag(key, tagged(p.Series, body), tag) != nil {
+		// The terms are kept: bean names them, and seals nothing.
+		p.Problem = "the tag of its terms does not hold under your personal key of today: the file was changed, or your key changed since the permission was made"
+	}
+}
+
+// parseTerms reads the terms of one line: canonical JSON with exactly the
+// five members, each in its form.
+func parseTerms(js string) (*PermitTerms, error) {
+	v, err := Parse([]byte(js))
+	if err != nil {
+		return nil, err
+	}
+	m, ok := v.(map[string]any)
+	if !ok || len(m) != 5 || !bytes.Equal(Canonical(m), []byte(js)) {
+		return nil, errors.New("not the terms")
+	}
+	t := &PermitTerms{}
+	var types []any
+	t.Label, _ = m["label"].(string)
+	t.Address, _ = m["address"].(string)
+	t.Since, _ = m["since"].(string)
+	t.Out, _ = m["out"].(string)
+	types, _ = m["types"].([]any)
+	for _, x := range types {
+		p, _ := x.(string)
+		if !IsTypePattern(p) || slices.Contains(t.Types, p) {
+			return nil, errors.New("not a pattern")
+		}
+		t.Types = append(t.Types, p)
+	}
+	if _, ok := ParseTime(t.Since); !ok || len(t.Types) == 0 || CheckLabel(t.Label) != nil || !addressPattern.MatchString(t.Address) || !filepath.IsAbs(t.Out) || filepath.Clean(t.Out) != t.Out || strings.ContainsAny(t.Out, "\t\n") {
+		return nil, errors.New("not the terms")
+	}
+	return t, nil
+}
+
+// CheckTerms refuses terms that bean would not read back.
+func CheckTerms(t PermitTerms) error {
+	_, err := parseTerms(string(t.canonical()))
+	return err
+}
+
+// AddPermitTerms adds terms, with their tag, to the permission of series.
+// last is the last line of the file that the person saw, or "" for a new
+// series: when the file is not so now, nothing is written. It runs under
+// the lock, and only for a log that takes the person's records now.
+func (s *Store) AddPermitTerms(series, last string, t PermitTerms) error {
+	if !IsSeries(series) {
+		return errors.New("not a series")
+	}
+	if err := CheckTerms(t); err != nil {
+		return err
+	}
+	unlock, err := s.lock()
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	l, err := s.load(false)
+	if err != nil {
+		return err
+	}
+	w, err := s.writerFor(l, false)
+	if err != nil {
+		return err
+	}
+	if err := l.canWrite(w); err != nil {
+		return err
+	}
+	path := s.permitPath(series)
+	old, err := readPlain(path)
+	switch {
+	case last == "" && !errors.Is(err, os.ErrNotExist):
+		return ErrPermitChanged
+	case last != "" && err != nil:
+		return ErrPermitChanged
+	case last != "" && !bytes.HasSuffix(old, []byte("\n"+last+"\n")) && string(old) != last+"\n":
+		return ErrPermitChanged
+	}
+	line := "terms\t" + s.nowString() + "\t" + string(t.canonical())
+	tag, err := signPermitTag(w.signer, tagged(series, line))
+	if err != nil {
+		return err
+	}
+	return writeFileAtomic(path, append(old, line+"\t"+tag+"\n"...), 0o600)
+}
+
+// StopResult says what a stop did.
+type StopResult struct {
+	Added bool // a stop line was added; false when the last line was one
+	Moved int  // whole packages moved into stopped
+}
+
+// StopPermit adds a stop to the permission of series, under the lock, and
+// moves each whole package of the series that waits in its folder into the
+// folder stopped beside it. shares names the ids of the series' shares in
+// the log. It deletes nothing. It needs no key and works on a frozen
+// identity: a stop only takes a word back.
+func (s *Store) StopPermit(series string, shares func(*Loaded) []string) (StopResult, error) {
+	var res StopResult
+	if !IsSeries(series) {
+		return res, errors.New("not a series")
+	}
+	unlock, err := s.lock()
+	if err != nil {
+		return res, err
+	}
+	defer unlock()
+	path := s.permitPath(series)
+	old, err := readPlain(path)
+	if err != nil {
+		return res, err
+	}
+	p := &Permit{Series: series}
+	parsePermit(p, old, "")
+	if p.Terms == nil {
+		return res, fmt.Errorf("local/permits/%s cannot be read: %s", series, p.Problem)
+	}
+	if !p.Stopped {
+		if err := writeFileAtomic(path, append(old, "stop\t"+s.nowString()+"\n"...), 0o600); err != nil {
+			return res, err
+		}
+		res.Added = true
+	}
+	l, err := s.load(false)
+	if err != nil {
+		return res, fmt.Errorf("the permission is stopped, and the waiting packages were not moved: %w", err)
+	}
+	for _, id := range shares(l) {
+		name := strings.TrimPrefix(id, "sha256:") + ".bean"
+		from := filepath.Join(p.Terms.Out, name)
+		if info, err := os.Lstat(from); err != nil || !info.Mode().IsRegular() {
+			continue
+		}
+		dir := filepath.Join(p.Terms.Out, "stopped")
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return res, fmt.Errorf("the permission is stopped, and %s was not moved: %w", from, err)
+		}
+		to := filepath.Join(dir, name)
+		if _, err := os.Lstat(to); err == nil {
+			return res, fmt.Errorf("the permission is stopped, and %s was not moved: %s is there already", from, to)
+		}
+		if err := os.Rename(from, to); err != nil {
+			return res, fmt.Errorf("the permission is stopped, and %s was not moved: %w", from, err)
+		}
+		res.Moved++
+	}
+	return res, nil
+}
+
+// PermitWriteError is a failure after the share record went into the log.
+type PermitWriteError struct{ Err error }
+
+func (e *PermitWriteError) Error() string { return e.Err.Error() }
+func (e *PermitWriteError) Unwrap() error { return e.Err }
+
+// FinishPermitShare writes a share under a permission, under one hold of
+// the lock: it reads the permission and the log again, adds the share
+// record, writes the sealed bytes into part, and renames part to final.
+// last is the last line of the permission that the person saw. check
+// refuses a log that changed since the review: a new share of the series,
+// or a record that is no longer as it was. Before the record is added an
+// error leaves the log as it was. After it, the error is a
+// *PermitWriteError, and the log knows of the share.
+func (s *Store) FinishPermitShare(series, last string, check func(*Loaded) error, id string, record []byte, part *os.File, data []byte, final string) error {
+	unlock, err := s.lock()
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	key := ""
+	if local, err := s.ReadLocal(); err == nil {
+		key = local.Signer.Public()
+	}
+	if p := s.readPermit(series, key); p.Last != last || !p.InForce() {
+		return ErrPermitChanged
+	}
+	l, err := s.load(false)
+	if err != nil {
+		return err
+	}
+	if err := check(l); err != nil {
+		return err
+	}
+	if err := s.addSigned(l, id, record); err != nil {
+		return err
+	}
+	_, err = part.Write(data)
+	if err == nil {
+		err = syncFile(part)
+	}
+	if cerr := part.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return &PermitWriteError{err}
+	}
+	if _, err := os.Lstat(final); err == nil {
+		return &PermitWriteError{fmt.Errorf("%s is there already", final)}
+	}
+	if err := os.Rename(part.Name(), final); err != nil {
+		return &PermitWriteError{err}
+	}
+	if err := syncDir(filepath.Dir(final)); err != nil {
+		return &PermitWriteError{err}
+	}
+	return nil
+}
