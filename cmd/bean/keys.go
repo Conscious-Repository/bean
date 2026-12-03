@@ -295,7 +295,10 @@ func cmdRotate(s *core.Store, args []string, restore bool) {
 	}
 	// The terms of a standing permission stay with the machine (DECISIONS
 	// 370). With no share under one, this prints nothing.
-	if n := seriesWithoutTerms(s); restore && n > 0 {
+	if !restore {
+		return
+	}
+	if n := seriesWithoutTerms(s); n > 0 {
 		fmt.Printf("standing permissions with shares in this log and no terms on this machine: %d. To go on with one, run bean permit make with -continue and the id of its last share.\n", n)
 	}
 }

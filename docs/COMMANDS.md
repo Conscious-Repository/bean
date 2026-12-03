@@ -250,8 +250,11 @@ Shows each permission, or one. It needs no terminal and shows no value. It shows
 - `orphan` lines name a package in the folder whose share record is not in the log. Do not send it.
 - When a permission is not in force and a package of it still waits in its folder, a `warning` line says so. Run `stop` again, and send nothing.
 - When the folder of a permission in force is not there, a `warning` line says so: `share -permit` refuses until it is.
-- A `warning` line also names a part of a package, which can open with the reader's key. Another names a share with no package on this machine. Another names a file in the folder with no share record. Another names a package made under earlier terms, which the terms of today do not recall.
-- An assistant sends only a file that a `share` line lists, and nothing while a `warning` line shows.
+- A `warning` line also names a part of a package, which can open with the reader's key. Another names a file in the folder with no share record. Another names a package made under earlier terms, which the terms of today do not recall.
+- An assistant sends only a file that a `share` line lists as `waiting`, and nothing while a `warning` line shows.
+- A `lost` line names a share with no package on this machine, and how to make it again. It is no warning: the package can have been sent and deleted since.
+- A package in the `sent` of a folder of a kept file counts as sent. A file name that bean does not make is counted, and not printed.
+- `make` and `share -permit` drop what was typed before their review shows.
 - `made` is the time of the terms that are in force. For terms that do not pass their tag, `show` gives no terms, and an `unchecked label` line. In `-json` the warnings are a list.
 - Then the label, the series, the address, the types, the start and the folder.
 - Each share of the permission: its id, its time, its count of records, and where its file is. That is `waiting`, `sent`, `stopped`, `not-whole` or `not-there`.

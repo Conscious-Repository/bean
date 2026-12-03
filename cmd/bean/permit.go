@@ -478,6 +478,9 @@ func permitMake(s *core.Store, args []string) {
 		fail(errors.New("nothing was written: bean permit make needs a terminal. Run it yourself: it asks for the address words, and you read what the permission means"))
 	}
 	askAddressWords(to, "", false, stdin, permitGate)
+	// An answer typed before the person saw the terms does not count.
+	flushInput(os.Stdin.Fd())
+	stdin = bufio.NewReader(os.Stdin)
 	w := os.Stderr
 	fmt.Fprintf(w, "A standing permission for %s:\n", terms.Label)
 	fmt.Fprintf(w, "  sealed to the address whose words passed the gate: %s\n", terms.Address)
@@ -496,6 +499,9 @@ func permitMake(s *core.Store, args []string) {
 		}
 		if prev.Stopped {
 			fmt.Fprintf(w, "You stopped this permission on %s. These terms resume it.\n", strings.TrimPrefix(prev.Last, "stop\t"))
+		}
+		if wider(was, &terms) {
+			fmt.Fprintln(w, "These terms cover more than before: more types, or an earlier start.")
 		}
 		if was.Label != terms.Label {
 			fmt.Fprintf(w, "The label changes from %s to %s.\n", was.Label, terms.Label)
@@ -595,6 +601,26 @@ var permitMeaning = []string{
 	"  A terminal is no wall: a program that runs as you can answer here, and at each share. The rules for an assistant are words.",
 }
 
+// wider reports terms that cover more than the terms of before: a pattern
+// that no pattern of before matched, or an earlier start.
+func wider(was, now *core.PermitTerms) bool {
+	a, _ := core.ParseTime(was.Since)
+	b, _ := core.ParseTime(now.Since)
+	if b.Before(a) {
+		return true
+	}
+	for _, p := range now.Types {
+		covered := false
+		for _, q := range was.Types {
+			covered = covered || p == q || (strings.HasSuffix(q, "*") && strings.HasPrefix(strings.TrimSuffix(p, "*"), strings.TrimSuffix(q, "*")))
+		}
+		if !covered {
+			return true
+		}
+	}
+	return false
+}
+
 // orphanSeries names each series of the log that has no terms on this
 // machine, with its last share: the person may want -continue.
 // seriesWithoutTerms counts the series of the log that have no terms on
@@ -663,6 +689,9 @@ type permitView struct {
 	KeepsFile      int          `json:"keeps_file"`
 	Stray          []string     `json:"stray"`
 	Orphans        []string     `json:"orphans"`
+	// Lost names each share with no package on this machine, and how to
+	// make it again. It can have been sent, and deleted since.
+	Lost []string `json:"lost"`
 }
 
 type shareView struct {
@@ -787,7 +816,7 @@ func settledBy(l *core.Loaded, deleted map[string]bool, t *core.PermitTerms) fun
 }
 
 func viewPermit(l *core.Loaded, deleted map[string]bool, p *core.Permit) permitView {
-	v := permitView{State: p.State(), Series: p.Series, Problem: p.Problem, Shares: []shareView{}, Waiting: []recordView{}, NotShared: []recordView{}, Stray: []string{}, Orphans: []string{}, Warnings: []string{}}
+	v := permitView{State: p.State(), Series: p.Series, Problem: p.Problem, Shares: []shareView{}, Waiting: []recordView{}, NotShared: []recordView{}, Stray: []string{}, Orphans: []string{}, Warnings: []string{}, Lost: []string{}}
 	// On a frozen identity bean seals nothing: no permission is in force.
 	if v.State == "in-force" && l.IsFrozen() {
 		v.State, v.Problem = "unreadable", "your identity is frozen, and bean seals nothing under a permission. bean verify says more"
@@ -816,7 +845,11 @@ func viewPermit(l *core.Loaded, deleted map[string]bool, p *core.Permit) permitV
 		// kept, unchecked file points to is shown apart (DECISIONS 370).
 		state, path := fileState(p.Outs, sh.ID)
 		if state == "not-there" {
-			if kstate, kpath := fileState(p.KeptOuts, sh.ID); kstate != "not-there" {
+			// A package that left needs no check: one in the sent of a
+			// kept folder counts as sent.
+			if kstate, kpath := fileState(p.KeptOuts, sh.ID); kstate == "sent" || kstate == "stopped" {
+				state, path = kstate, kpath
+			} else if kstate != "not-there" {
 				state, path = "unchecked-folder", kpath
 			}
 		}
@@ -828,7 +861,9 @@ func viewPermit(l *core.Loaded, deleted map[string]bool, p *core.Permit) permitV
 	for _, out := range append(slices.Clone(p.Outs), p.KeptOuts...) {
 		entries, _ := os.ReadDir(out)
 		for _, e := range entries {
-			if hex, ok := strings.CutSuffix(e.Name(), ".bean.part"); ok && !ids[hex] {
+			// Only a name that bean makes is printed: any other name is
+			// text that someone put in front of an assistant.
+			if hex, ok := strings.CutSuffix(e.Name(), ".bean.part"); ok && !ids[hex] && core.IsID("sha256:"+hex) {
 				v.Stray = append(v.Stray, filepath.Join(out, e.Name()))
 			}
 		}
@@ -906,8 +941,11 @@ func viewPermit(l *core.Loaded, deleted map[string]bool, p *core.Permit) permitV
 	// A share made before the first terms of this file is of another file:
 	// on another machine, before -continue. A share record can carry any
 	// time, so one that came from elsewhere can hide here (DECISIONS 370).
-	if len(undelivered(lost, outs, t.Label, p.First, settledBy(l, deleted, t))) > 0 {
-		warn("a share of this permission has no package on this machine, and its records count as gone. It was lost, or made on another machine, or a share record came from elsewhere. If you made it here, make the package again with -again. If it was sent and you removed it from sent, tell the assistant so: the warning stays until a package holds those records again")
+	// A share with no package is named, and is no warning: a package that
+	// left and was deleted since is one too, and an assistant must not be
+	// stopped for good by it. The person decides whether to make it again.
+	for _, line := range undelivered(lost, outs, t.Label, p.First, settledBy(l, deleted, t)) {
+		v.Lost = append(v.Lost, strings.TrimSpace(line))
 	}
 	pk := pickForPermit(l, deleted, t, p.Series)
 	going := map[string]*core.Record{}
@@ -956,6 +994,9 @@ func printView(v permitView) {
 	}
 	for _, p := range v.Orphans {
 		fmt.Printf("orphan %s: a package whose share record is not in your log. Do not send it\n", safe(p))
+	}
+	for _, line := range v.Lost {
+		fmt.Printf("lost %s If it was sent and deleted since, nothing is to be done.\n", line)
 	}
 	for _, r := range v.Waiting {
 		fmt.Printf("waits %s %s %s\n", r.ID, r.Type, r.Signer)
@@ -1013,7 +1054,7 @@ func permitShow(s *core.Store, args []string) {
 	var v permitView
 	switch found := findPermit(permits, pos[0]); len(found) {
 	case 0:
-		v = permitView{State: "absent", Label: pos[0], Shares: []shareView{}, Waiting: []recordView{}, NotShared: []recordView{}, Stray: []string{}, Orphans: []string{}, Warnings: []string{}}
+		v = permitView{State: "absent", Label: pos[0], Shares: []shareView{}, Waiting: []recordView{}, NotShared: []recordView{}, Stray: []string{}, Orphans: []string{}, Warnings: []string{}, Lost: []string{}}
 		if why := unreadableFile(permits); why != "" {
 			v.State, v.Problem = "unreadable", why
 		} else {
@@ -1022,7 +1063,7 @@ func permitShow(s *core.Store, args []string) {
 	case 1:
 		v = viewPermit(l, deleted, found[0])
 	default:
-		v = permitView{State: "unreadable", Label: pos[0], Problem: "two permissions have this label", Shares: []shareView{}, Waiting: []recordView{}, NotShared: []recordView{}, Stray: []string{}, Orphans: []string{}, Warnings: []string{}}
+		v = permitView{State: "unreadable", Label: pos[0], Problem: "two permissions have this label", Shares: []shareView{}, Waiting: []recordView{}, NotShared: []recordView{}, Stray: []string{}, Orphans: []string{}, Warnings: []string{}, Lost: []string{}}
 	}
 	if *asJSON {
 		emit(v)
@@ -1084,6 +1125,11 @@ func permitStop(s *core.Store, args []string) {
 			fmt.Println("bean looked only in the folders that the file names, which may not be the real ones: look in yours.")
 		}
 		folders := append(slices.Clone(p.Outs), p.KeptOuts...)
+		for _, out := range folders {
+			if info, err := os.Stat(out); err != nil || !info.IsDir() {
+				fmt.Printf("the folder %s is not there: bean moved nothing from it. A package can still wait there when it comes back.\n", safe(out))
+			}
+		}
 		fmt.Printf("%d waiting packages moved into the folder stopped beside them, in %s. bean deleted nothing.\n", res.Moved, safe(strings.Join(folders, ", ")))
 		for _, out := range folders {
 			entries, _ := os.ReadDir(out)
@@ -1139,17 +1185,6 @@ func permitWaitLines(s *core.Store) []string {
 			continue
 		}
 		pk := pickForPermit(l, deleted, p.Terms, p.Series)
-		outs := p.Outs
-		var lost []*core.Record
-		for _, sh := range pk.shares {
-			kstate, _ := fileState(p.KeptOuts, sh.ID)
-			if state, _ := fileState(outs, sh.ID); state != "stopped" && kstate == "not-there" {
-				lost = append(lost, sh)
-			}
-		}
-		if len(undelivered(lost, outs, p.Terms.Label, p.First, settledBy(l, deleted, p.Terms))) > 0 {
-			lines = append(lines, fmt.Sprintf("a share under your permission for %s has no package: run bean permit show %s", p.Terms.Label, shellWord(p.Terms.Label)))
-		}
 		if n := len(pk.waiting); n > 0 {
 			lines = append(lines, fmt.Sprintf("%d records wait under your permission for %s: run bean share -permit %s to read them and decide", n, p.Terms.Label, shellWord(p.Terms.Label)))
 		}
@@ -1344,6 +1379,9 @@ func cmdSharePermit(s *core.Store, label, again, note string, pos []string, give
 		}
 	}
 	proof, pairings := shareProof(l, shared)
+	// An answer typed before the person saw the list does not count: the
+	// review is their one look at each field.
+	flushInput(os.Stdin.Fd())
 	stdin := bufio.NewReader(os.Stdin)
 	w := os.Stderr
 	fmt.Fprintf(w, "Under your permission for %s: records of the types %s, observed at or after %s.\n", t.Label, strings.Join(t.Types, ", "), t.Since)
@@ -1493,7 +1531,7 @@ func cmdSharePermit(s *core.Store, label, again, note string, pos []string, give
 		fmt.Printf("%d more records wait: run bean share -permit %s again\n", later, shellWord(t.Label))
 	}
 	fmt.Println("The package waits in the folder of the permission. Its name is the id of its share record: your delivery tool sends it.")
-	fmt.Println("\nYour identity words, which are not a secret:\n  " + core.IDWords(l.ID))
+	fmt.Println("\nYour identity words, which are not a secret. Give them to the reader yourself, by another way than the package or the assistant that carries it:\n  " + core.IDWords(l.ID))
 	fmt.Println("Your identity id in full, which -signer also takes, and which no other identity shares:\n  " + l.ID)
 	fmt.Println("The key that signed, which the reader's check shows:\n  " + l.Local.Signer.Public() + "\nTell the reader to note it once, by another way than the package or the assistant that carries it. A package that another key signed means that you changed your key, or that someone holds an old one: then the reader asks you. If you change your key because it was stolen, tell the reader the new key by another way: until then a package of the stolen key looks right to them.")
 	fmt.Println("The reader checks the package with bean check-bundle -key <their key file> -signer \"<your identity words>\" <the file>, with no share id.")

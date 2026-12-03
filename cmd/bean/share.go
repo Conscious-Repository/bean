@@ -1028,7 +1028,7 @@ func cmdCheckBundle(args []string) {
 			// With -signer alone no share id comes by another way: the line
 			// that asks for one gives way to the line on what the check
 			// shows (DECISIONS 370).
-			if want.id == "" {
+			if want.id == "" && underPermit(in, res.Share) {
 				lines = slices.DeleteFunc(lines, func(l string) bool {
 					return strings.HasPrefix(l, "Ask the signer, by another way than this package came")
 				})
@@ -1261,9 +1261,23 @@ func (e expect) against(res bundle.Result) ([]string, bool) {
 	return e.againstWith(shareExpectSpec, res.Words, res.Identity, res.Share)
 }
 
+// underPermit reports a share record that names a series: a share under a
+// standing permission, for which no share id comes by another way.
+func underPermit(in bundle.Input, share string) bool {
+	data, ok := in.Records[core.PathOf(share)]
+	if !ok {
+		return false
+	}
+	v, err := core.Parse(data)
+	m, _ := v.(map[string]any)
+	ctx, _ := m["context"].(map[string]any)
+	_, has := ctx["series"]
+	return err == nil && has
+}
+
 // signerAloneLine is what -signer with no -share shows of a share: under a
 // standing permission no share id comes by another way (DECISIONS 370).
-const signerAloneLine = "-signer alone shows who signed. It does not show which share this is, whether it is the latest, or whether one is missing. An older share of this signer passes too, also one made for another reader, and one that is not sealed at all. So does one that someone who holds a key that the signer retired makes today, with values that the signer never wrote. A value that the signer corrected or deleted since can show here as current. The time of the share is the signer's clock. Note the key that signed, above: when another key shows, ask the signer. A key that the signer retired because it was stolen still shows as the noted one, until the signer tells you their new key. When it matters, ask them which share they sent, by another way than the package came."
+const signerAloneLine = "-signer alone shows who signed. It does not show which share this is, whether it is the latest, or whether one is missing. An older share of this signer passes too, also one made for another reader, and one that is not sealed at all. So does one that someone who holds a key that the signer retired makes today, with values that the signer never wrote. A value that the signer corrected or deleted since can show here as current. The time of the share is the signer's clock. The identity words and the key must come to you by another way than the package. Note the key that signed, above: when another key shows, ask the signer. A key that the signer retired because it was stolen still shows as the noted one, until the signer tells you their new key. When it matters, ask them for the whole id of the share, by another way than the package came: -share <id> then refuses any other."
 
 // againstWith compares a bundle or reply that passed its check with what
 // the reader expects. It gives a line for each part that the reader gave,

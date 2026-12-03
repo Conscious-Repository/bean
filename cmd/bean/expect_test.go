@@ -74,7 +74,7 @@ func TestCheckBundleExpect(t *testing.T) {
 		t.Errorf("the flags changed other lines:\n%s\nwithout them:\n%s", out, plain)
 	}
 	// The signer by the id in full, and the words as a person types them.
-	if out, code := check("-signer", identity); code != 0 || !strings.Contains(out, "\n"+idMatch+"\n"+signerAloneLine+"\n"+allItShows+"\nbundle ok\n") || strings.Contains(out, wordsMatch) {
+	if out, code := check("-signer", identity); code != 0 || !strings.Contains(out, "\n"+idMatch+"\n"+signerAloneLine+"\n"+allItShows+"\nbundle ok\n") || strings.Contains(out, wordsMatch) || !strings.Contains(out, "Ask the signer, by another way") {
 		t.Errorf("the signer by id: exit %d\n%s", code, out)
 	}
 	if out, code := check("-signer", " "+strings.ToUpper(strings.ReplaceAll(words, " ", ", "))+" "); code != 0 || !strings.Contains(out, wordsMatch) {

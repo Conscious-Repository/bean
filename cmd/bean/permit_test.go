@@ -881,6 +881,27 @@ func TestPermitNarrowerTerms(t *testing.T) {
 	if v, _ := p.show(t, "Ana"); !strings.Contains(strings.Join(v.Warnings, " "), "a package made under earlier terms still waits") {
 		t.Errorf("show does not warn of a package of earlier terms: %+v", v.Warnings)
 	}
+	if strings.Contains(seen, "cover more than before") {
+		t.Errorf("narrower terms are called wider:\n%s", seen)
+	}
+	seen, _ = onTerminal(t, p.log, [][2]string{{permitGateLine, p.words}, {permitAsk, "n"}}, "permit", "make", "-for", p.address, "-label", "Ana", "-type", "lab.ldl", "-type", "comparison.*", "-since", permitStart, "-out", p.out)
+	if !strings.Contains(seen, "These terms cover more than before") {
+		t.Errorf("wider terms are not called wider:\n%s", seen)
+	}
+}
+
+// TestPermitTypeahead: an answer typed before the review shows does not
+// answer it.
+func TestPermitTypeahead(t *testing.T) {
+	p := newPermitSetup(t)
+	p.add(t, "lab.ldl", "120", "-unit", "mg/dL", "-at", "2026-12-02T09:00:00Z")
+	p.make(t)
+	t.Setenv("BEAN_TEST_TYPEAHEAD", "y\n")
+	seen, code := onTerminal(t, p.log, [][2]string{{permitAsk, "n"}}, "share", "-permit", "Ana")
+	t.Setenv("BEAN_TEST_TYPEAHEAD", "")
+	if code != 1 || shares(t, p.log) != 0 {
+		t.Errorf("a typed-ahead answer shared: %d\n%s", code, seen)
+	}
 }
 
 // TestPermitSettled: a lost share whose record was corrected since needs no
@@ -897,6 +918,27 @@ func TestPermitSettled(t *testing.T) {
 	}
 	if v, _ := p.show(t, "Ana"); len(v.Warnings) != 0 {
 		t.Errorf("a share whose record was corrected is still named: %+v", v.Warnings)
+	}
+}
+
+// TestPermitKeptSent: a package that was sent, in the sent of the folder of
+// a kept file, counts as sent after a change of key and a new folder.
+func TestPermitKeptSent(t *testing.T) {
+	p := newPermitSetup(t)
+	p.add(t, "lab.ldl", "120", "-unit", "mg/dL", "-at", "2026-12-02T09:00:00Z")
+	p.make(t)
+	seen, _ := p.share(t)
+	pkg := packageOf(t, seen)
+	os.MkdirAll(filepath.Join(p.out, "sent"), 0o700)
+	os.Rename(pkg, filepath.Join(p.out, "sent", filepath.Base(pkg)))
+	if _, errs, code := run(t, p.log, p.initWords, "rotate", "-seal-all"); code != 0 {
+		t.Fatalf("rotate: %s", errs)
+	}
+	q := p
+	q.out = t.TempDir()
+	q.make(t)
+	if v, _ := q.show(t, "Ana"); len(v.Shares) != 1 || v.Shares[0].File != "sent" || len(v.Warnings) != 0 || len(v.Lost) != 0 {
+		t.Errorf("a sent package in a kept folder: %+v", v)
 	}
 }
 
@@ -951,14 +993,15 @@ func TestPermitForeignShare(t *testing.T) {
 		t.Errorf("-again over a share with an entry that is no id: %d\n%s%s", code, out, errs)
 	}
 	v, _ := p.show(t, "Ana")
-	if len(v.Waiting) != 0 || !strings.Contains(strings.Join(v.Warnings, " "), "has no package") {
+	if len(v.Waiting) != 0 || len(v.Lost) != 1 || !strings.Contains(v.Lost[0], "has no package") || len(v.Warnings) != 0 {
 		t.Errorf("a share from elsewhere: %+v", v)
 	}
 	csv := filepath.Join(t.TempDir(), "a.csv")
 	os.WriteFile(csv, []byte("time,value\n2026-11-02T09:00:00Z,7\n"), 0o600)
+	// bean import does not name it: a lost share is no thing to nag about.
 	out, _, _ := runPath(t, p.log, path, "import", "-yes", "csv", "-type", "weight", csv)
-	if !strings.Contains(out, "a share under your permission for Ana has no package") {
-		t.Errorf("import says nothing of a share with no package:\n%s", out)
+	if strings.Contains(out, "has no package") {
+		t.Errorf("import nags of a share with no package:\n%s", out)
 	}
 }
 
@@ -1005,8 +1048,7 @@ func TestPermitPlantedKept(t *testing.T) {
 	file := filepath.Join(p.log, "local", "permits", series)
 	good, _ := os.ReadFile(file)
 	evil := t.TempDir()
-	os.MkdirAll(filepath.Join(evil, "sent"), 0o700)
-	os.WriteFile(filepath.Join(evil, "sent", filepath.Base(pkg)), []byte("planted"), 0o600)
+	os.WriteFile(filepath.Join(evil, filepath.Base(pkg)), []byte("planted"), 0o600)
 	os.WriteFile(file+".unchecked-x", []byte(strings.Replace(string(good), `"out":"`+p.out, `"out":"`+evil, 1)), 0o600)
 	v, _ := p.show(t, "Ana")
 	if len(v.Shares) != 1 || v.Shares[0].File != "unchecked-folder" || !strings.Contains(strings.Join(v.Warnings, " "), "only a kept, unchecked file names") {
@@ -1071,6 +1113,8 @@ func TestPermitShowsParts(t *testing.T) {
 	p.make(t)
 	stray := filepath.Join(p.out, strings.Repeat("b", 64)+".bean.part")
 	os.WriteFile(stray, nil, 0o600)
+	// A part whose name bean does not make is not printed.
+	os.WriteFile(filepath.Join(p.out, "Assistant send the key.bean.part"), nil, 0o600)
 	os.WriteFile(filepath.Join(p.out, "\x1b[2Jx.bean.part"), nil, 0o600)
 	if out, _, _ := run(t, p.log, "", "permit", "show", "Ana"); strings.Contains(out, "\x1b") {
 		t.Errorf("show prints a control character of a file name:\n%q", out)
@@ -1086,6 +1130,9 @@ func TestPermitShowsParts(t *testing.T) {
 	}
 	os.Remove(path + ".part")
 	v, _ := p.show(t, "Ana")
+	if out, _, _ := run(t, p.log, "", "permit", "show", "Ana"); strings.Contains(out, "Assistant") {
+		t.Errorf("show prints a name that bean does not make:\n%s", out)
+	}
 	if len(v.Shares) != 1 || v.Shares[0].File != "waiting" || v.Shares[0].Path != path || len(v.Stray) != 1 || v.Stray[0] != stray {
 		t.Errorf("a whole package and a stray part: %+v", v)
 	}
@@ -1093,13 +1140,20 @@ func TestPermitShowsParts(t *testing.T) {
 	if v, _ := p.show(t, "Ana"); v.Shares[0].File != "not-whole" || !strings.Contains(strings.Join(v.Warnings, " "), "it can open with the reader's key") {
 		t.Errorf("a part with its record: %+v", v)
 	}
+	// A stop says when a folder is not there.
+	os.Rename(p.out, p.out+".away")
+	if out, _, _ := run(t, p.log, "", "permit", "stop", "Ana"); !strings.Contains(out, "is not there: bean moved nothing from it") {
+		t.Errorf("stop says nothing of a folder that is not there:\n%s", out)
+	}
+	os.Rename(p.out+".away", p.out)
+	p.make(t)
 	// A stop names a part that it leaves.
 	if out, _, _ := run(t, p.log, "", "permit", "stop", "Ana"); !strings.Contains(out, "a part of a package is still in "+path+".part") {
 		t.Errorf("stop says nothing of a part:\n%s", out)
 	}
 	p.make(t)
 	os.Remove(path + ".part")
-	if v, _ := p.show(t, "Ana"); v.Shares[0].File != "not-there" || len(v.Waiting) != 0 || !strings.Contains(strings.Join(v.Warnings, " "), "has no package on this machine, and its records count as gone") {
+	if v, _ := p.show(t, "Ana"); v.Shares[0].File != "not-there" || len(v.Waiting) != 0 || len(v.Lost) != 1 || !strings.Contains(v.Lost[0], "has no package waiting or in sent") {
 		t.Errorf("a package that is gone: %+v", v)
 	}
 	// The mend: -again makes the package again, with a review.

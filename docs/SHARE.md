@@ -293,7 +293,8 @@ A file whose name ends in `.bean` is whole. Its name is the id of its share reco
 **When a package is lost.** A host deletes a package after 7 days, or nobody sent it. The reader must tell you.
 
 - Your assistant sends the kept file again, from the folder or from `sent`, after `bean permit show` says `in-force`.
-- An assistant sends only a file that `show` lists on a `share` line, and nothing while `show` gives a `warning`. A file of the right name proves nothing of its bytes: bean keeps no digest of a package.
+- An assistant sends only a file that `show` lists on a `share` line as `waiting`, and nothing while `show` gives a `warning`. A file in `stopped` is one that you took back.
+- `show` names a share with no package on this machine on a `lost` line. That is no warning: a package that was sent and deleted since is one too. You decide whether to make it again. A file of the right name proves nothing of its bytes: bean keeps no digest of a package.
 - When the file is gone, or was never whole, run `bean share -permit Ana -again <share id>`. While the file waits or is in `sent`, bean refuses: send that file again. It names each record of that share that is still current and that the terms of today cover. It makes a new share, with a review.
 
 **What the reader can tell.** The reader checks with `-signer` alone. No share id comes by another way.
@@ -301,7 +302,7 @@ A file whose name ends in `.bean` is whole. Its name is the id of its share reco
 - That check passes any share that the signer ever made. It passes an older one again, and one made for another reader and sealed again to this one. With `-key`, it also passes a bundle that is not sealed at all.
 - It also passes a share that someone who holds a key that the signer retired makes today. Such a share can hold values that the signer never wrote. The reader sees the old key, and cannot tell that it was retired.
 - So the check does not show whether a share is the latest, or whether one is missing. A value that the signer corrected since can show as current.
-- With `-signer` alone, `check-bundle` does not ask the reader for a share id: it says what the check shows instead.
+- With `-signer` alone, `check-bundle` does not ask the reader for the id of a share under a permission: it says what the check shows instead. It still asks for the id of any other share.
 - `bean check-bundle` says so, when `-signer` is given with no `-share`. The sender's own lines after each share say it too.
 - A share made before a stop passes too: the reader cannot learn that a permission ended.
 - The share record that the reader holds names the series: one random number, the same in each share to them. It names no reader, and gives no order. `bean check-bundle` does not print it.
