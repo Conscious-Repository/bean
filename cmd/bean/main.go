@@ -70,7 +70,8 @@ Share
   permit make -for <address> -label <name> -type <type>... -since <time> -out <folder> [-continue <share id>]
                                 State once to whom later results of these
                                 types go. Asks for the address words.
-  permit show [-json] [<label>] Show a permission: exit 0 when it is in force.
+  permit show [-json] [<label>] Show permissions. With a label, the exit is 0
+                                when it is in force.
   permit stop <label>|<series>  Take a permission back. Deletes nothing.
   address -out <new file> [-plain] | -key <file>
                                 Make a key file and its address, for packages

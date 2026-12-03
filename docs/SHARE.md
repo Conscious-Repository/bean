@@ -244,7 +244,7 @@ $ bean check-bundle -key ~/keys/bean-reader.key -signer "<your eight identity wo
 - The review names each such record as `not shared`, with its type, the start of its id, who signed it, its import time and the reason. It shows no value.
 - To send one, name it by its id: `bean share -permit Ana <id>`.
 
-**The review.** It is the review of `bean share`, with more lines before it. They give the terms and the address words of the stored address. They count the records by type and by agent. A correction of a record that went under this permission says so. Then bean asks.
+**The review.** It is the review of `bean share`, with more lines before it. A row that you named, or that `-again` named, says so: it can lie outside the terms. They give the terms and the address words of the stored address. They count the records by type and by agent. A correction of a record that went under this permission says so. Then bean asks.
 
 **How bean writes the package.**
 
@@ -259,10 +259,10 @@ A file whose name ends in `.bean` is whole. Its name is the id of its share reco
 
 - Each line is the terms or a stop. Each has its time, in UTC. The last line counts. bean adds lines, and never changes one.
 - A line of terms is `terms`, the time, the terms as canonical JSON and the tag, with a tab between each. The JSON has exactly `label`, `address`, `types`, `since` and `out`.
-- The tag is a signature of your personal key over a SHA-256. It is the SHA-256 of `bean-permit-tag`, a line end, the series and a line end. Then come every byte of the file before the line, and the line up to the tab before its tag.
+- The tag is a signature of your personal key over a SHA-256. It is the SHA-256 of `bean-permit-tag`, a line end, the series and a line end. Then come every byte of the file before the line, and the line up to its tag, without the tab before the tag.
 - So an older line of terms that is copied to the end of the file, or into another file, does not pass.
 - A stop is `stop` and the time. It has no tag, so a stop needs no key.
-- **A stop can be taken back.** An editor can remove the last lines, and an older backup of `local/` can come back. Then the terms before them are in force again. They are terms that you made for the same reader. They can be wider than the terms that you made later, or name another folder. Each share still shows its list and asks.
+- **A stop can be taken back.** An editor can remove the last lines, and an older backup of `local/` can come back. Then the terms before them are in force again. They are terms that you made for the same reader. They can be wider than the terms that you made later, or name another folder. The same hand can move packages back out of `stopped`. Each share still shows its list and asks.
 - **In force** means: the file reads strictly, its last line is terms, and their tag holds under your personal key of today.
 - After a change of your key, no permission is in force. Run `bean permit make` again, with the address words.
 - An editor that changes the address, the types, the start, the folder, the label or the series breaks the tag. bean then seals nothing.
@@ -298,6 +298,8 @@ A file whose name ends in `.bean` is whole. Its name is the id of its share reco
 - The share record that the reader holds names the series: one random number, the same in each share to them. It names no reader, and gives no order. `bean check-bundle` does not print it.
 - To pin one share, send the reader its whole id by another way. Then `-share <id>` refuses any other.
 - So `bundle ok` and exit 0 mean that the signer signed this share. They do not mean that it is the latest.
+- Whoever carries or holds the file can put an older package of the signer in its place. bean keeps no digest of a package that it sealed, so `show` does not see such a swap.
+- The check shows the key that signed, and the sender's lines print it. Note it once. A package that another key signed means that the signer changed their key, or that someone holds an old one: then ask the signer.
 - Whoever reads your log sees which shares belong to one series. They cannot tell who the reader is.
 
 ## What goes in

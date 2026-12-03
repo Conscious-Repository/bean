@@ -80,7 +80,7 @@ func untrusted(permits []*core.Permit) string {
 func unreadableFile(permits []*core.Permit) string {
 	for _, p := range permits {
 		if p.Terms == nil {
-			return fmt.Sprintf("local/permits/%s does not read (%s), so bean cannot tell whose it is. Move it out of local/permits, or make the permission again", p.Series, p.Problem)
+			return fmt.Sprintf("local/permits/%s does not read (%s), so bean cannot tell whose it is, or see its folder: a package of it may still wait there. Send nothing from that folder. Move the file out of local/permits, or make the permission again", p.Series, p.Problem)
 		}
 	}
 	return ""
@@ -656,11 +656,36 @@ func fileOut(outs []string, id string) string {
 func undelivered(shares []*core.Record, outs []string, label string) []string {
 	var lines []string
 	for _, sh := range shares {
+		if mended(sh, shares, outs) {
+			continue // -again made it again
+		}
 		if state, _ := fileState(outs, sh.ID); state != "waiting" && state != "sent" {
 			lines = append(lines, fmt.Sprintf("  The share %s, made %s, has no package waiting or in sent: its file is %s. Its %d records count as gone. To make it again: bean share -permit %s -again %s", sh.ID[7:19], whenText(sh), state, len(listedBy(sh)), shellWord(label), sh.ID[7:19]))
 		}
 	}
 	return lines
+}
+
+// mended reports a share each of whose records another share lists, whose
+// package waits or was sent: -again made it again.
+func mended(sh *core.Record, shares []*core.Record, outs []string) bool {
+	ids := listedBy(sh)
+	for _, o := range shares {
+		if o.ID == sh.ID || len(ids) == 0 {
+			continue
+		}
+		if state, _ := fileState(outs, o.ID); state != "waiting" && state != "sent" {
+			continue
+		}
+		all := true
+		for _, id := range ids {
+			all = all && slices.Contains(listedBy(o), id)
+		}
+		if all {
+			return true
+		}
+	}
+	return false
 }
 
 func viewPermit(l *core.Loaded, deleted map[string]bool, p *core.Permit) permitView {
@@ -672,7 +697,10 @@ func viewPermit(l *core.Loaded, deleted map[string]bool, p *core.Permit) permitV
 	if p.Terms == nil {
 		return v
 	}
-	v.Label = p.Terms.Label
+	// The label of terms whose tag fails is no word of the person's.
+	if p.Problem == "" && !p.Unverified {
+		v.Label = p.Terms.Label
+	}
 	if p.Unverified {
 		v.Problem = "it is stopped, and its last terms do not pass their tag under your key of today, so they are not shown"
 	}
@@ -1007,6 +1035,7 @@ func cmdSharePermit(s *core.Store, label, again, note string, pos []string, give
 	// What the person named, and what an earlier share of this series
 	// listed. A named record goes on the path of a share by id.
 	named := map[string]*core.Record{}
+	origin := map[string]string{} // why a named record is in the list
 	var leftOut []string
 	name := func(r *core.Record) {
 		if why := notShareable(l, deleted, r); why != "" {
@@ -1016,6 +1045,7 @@ func cmdSharePermit(s *core.Store, label, again, note string, pos []string, give
 			fail(fmt.Errorf("nothing was shared: %s keeps a file, and a file goes under no permission. Share it with bean share and its id", r.ID[7:19]))
 		}
 		named[r.ID] = r
+		origin[r.ID] = "you named it"
 	}
 	for _, id := range pos {
 		r, err := l.Resolve(id)
@@ -1046,6 +1076,7 @@ func cmdSharePermit(s *core.Store, label, again, note string, pos []string, give
 				leftOut = append(leftOut, notSharedLine(l, rec, "it keeps a file, and a file goes under no permission"))
 			default:
 				named[id] = rec
+				origin[id] = "again, from " + r.ID[7:19]
 			}
 		}
 	}
@@ -1095,6 +1126,11 @@ func cmdSharePermit(s *core.Store, label, again, note string, pos []string, give
 		return shared[i].ID < shared[j].ID
 	})
 	marks := map[string]string{}
+	// A record that the person named, or that -again names, can lie outside
+	// the terms that the review states: its row says why it is there.
+	for id, why := range origin {
+		marks[id] = "  (" + why + ")"
+	}
 	for _, r := range shared {
 		for _, target := range r.Targets("supersedes") {
 			if pk.held[target] != "" {
@@ -1249,6 +1285,7 @@ func cmdSharePermit(s *core.Store, label, again, note string, pos []string, give
 	fmt.Println("The package waits in the folder of the permission. Its name is the id of its share record: your delivery tool sends it.")
 	fmt.Println("\nYour identity words, which are not a secret:\n  " + core.IDWords(l.ID))
 	fmt.Println("Your identity id in full, which -signer also takes, and which no other identity shares:\n  " + l.ID)
+	fmt.Println("The key that signed, which the reader's check shows:\n  " + l.Local.Signer.Public() + "\nTell the reader to note it once. A package that another key signed means that you changed your key, or that someone holds an old one: then the reader asks you.")
 	fmt.Println("The reader checks the package with bean check-bundle -key <their key file> -signer \"<your identity words>\" <the file>, with no share id.")
 	fmt.Println("To pin one share, send the reader its whole id by another way: then -share <id> refuses any other.")
 	fmt.Println("That check shows that your identity signed, and not which share it is. It passes any share that you ever signed: an older one, and one for another reader. It also passes one that someone who holds a key that you retired makes today, with values that you never wrote.")

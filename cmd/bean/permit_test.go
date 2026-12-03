@@ -339,7 +339,7 @@ func TestSharePermit(t *testing.T) {
 	if strings.Contains(seen, forKeyGateLine) {
 		t.Errorf("the review says that bean checked the address words now:\n%s", seen)
 	}
-	for _, want := range []string{"Under your permission for Ana", "The address words of its address, for you to know: " + p.words, "By type: lab.ldl 1.", "The tag of the terms shows only that this machine's key signed them, on ", "That check shows that your identity signed, and not which share it is. It passes any share that you ever signed"} {
+	for _, want := range []string{"Under your permission for Ana", "The address words of its address, for you to know: " + p.words, "By type: lab.ldl 1.", "The tag of the terms shows only that this machine's key signed them, on ", "That check shows that your identity signed, and not which share it is. It passes any share that you ever signed", "The key that signed, which the reader's check shows:"} {
 		if !strings.Contains(seen, want) {
 			t.Errorf("the review does not say %q:\n%s", want, seen)
 		}
@@ -389,7 +389,7 @@ func TestSharePermit(t *testing.T) {
 	os.Remove(packageOf(t, seen))
 	os.Remove(path)
 	seen, code = p.share(t, "-again", id2)
-	if code != 0 || !strings.Contains(seen, late[7:19]) || !strings.Contains(seen, "shared 2 records") {
+	if code != 0 || !strings.Contains(seen, late[7:19]) || !strings.Contains(seen, "shared 2 records") || !strings.Contains(seen, "(again, from "+id2[7:19]+")") {
 		t.Errorf("-again: %d\n%s", code, seen)
 	}
 	out, _, code = run(t, p.log, "", "share", "-permit", "Ana", "-again", id[7:19])
@@ -427,7 +427,7 @@ func TestSharePermitNamed(t *testing.T) {
 		t.Errorf("the note comes along, or is not named: %d\n%s", code, seen)
 	}
 	seen, code = p.share(t, note)
-	if code != 0 || !strings.Contains(seen, "private name") {
+	if code != 0 || !strings.Contains(seen, "private name") || !strings.Contains(seen, "(you named it)") {
 		t.Fatalf("a named note: %d\n%s", code, seen)
 	}
 	_ = reading
@@ -468,7 +468,7 @@ func TestPermitTagged(t *testing.T) {
 		if name == "label" {
 			label = "Bob"
 		}
-		if v, code := p.show(t, label); code != 1 || v.State != "unreadable" || v.Address != "" {
+		if v, code := p.show(t, label); code != 1 || v.State != "unreadable" || v.Address != "" || v.Label != "" {
 			t.Errorf("%s changed: show %d %+v", name, code, v)
 		}
 		if seen, code := onTerminal(t, p.log, [][2]string{{permitAsk, "y"}}, "share", "-permit", label); code != 1 || !strings.Contains(seen, "not in force") || shares(t, p.log) != 0 {
@@ -505,7 +505,7 @@ func TestPermitTagged(t *testing.T) {
 		t.Errorf("a stray line: %d\n%s", code, out)
 	}
 	// By its label too: bean cannot tell whose the file is, and says so.
-	if v, code := p.show(t, "Ana"); code != 1 || v.State != "unreadable" || !strings.Contains(v.Problem, "cannot tell whose it is") {
+	if v, code := p.show(t, "Ana"); code != 1 || v.State != "unreadable" || !strings.Contains(v.Problem, "cannot tell whose it is") || !strings.Contains(v.Problem, "a package of it may still wait there") {
 		t.Errorf("a stray line, shown by label: %d %+v", code, v)
 	}
 	if _, errs, code := run(t, p.log, "", "permit", "stop", "Ana"); code != 1 || !strings.Contains(errs, "cannot tell whose it is") {
@@ -824,6 +824,10 @@ func TestPermitShowsParts(t *testing.T) {
 	// The mend: -again makes the package again, with a review.
 	if seen, code := p.share(t, "-again", v.Shares[0].ID); code != 0 || !strings.Contains(seen, "shared 1 records") {
 		t.Errorf("-again: %d\n%s", code, seen)
+	}
+	// The share that -again made again is no longer named as gone.
+	if out, _, _ := run(t, p.log, "", "share", "-permit", "Ana"); strings.Contains(out, "has no package waiting") {
+		t.Errorf("a share made again is still named as gone:\n%s", out)
 	}
 }
 
