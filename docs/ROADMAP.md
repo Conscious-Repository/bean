@@ -33,9 +33,11 @@ Candidates for a client that talks to a network, none of them audited (DECISIONS
 
 **Live two-person run on real relays and Blossom hosts.** A first live test passed on 2026-12-01: two users ran a share, a signed reply and a take-back through the live host (DECISIONS 368). Left: the whole loop, with a second host. Two real people run the whole loop: import, compare with a hosted pack, and discover or pin each other. They share and reply over Nostr and Blossom, verify offline, and prove a second host works. Record where each person needed help and what failed.
 
+**Public pack discovery (required for 0.9; DECISIONS 369).** Extend the separate companion tooling, not offline `bean`, to discover signed public pack pointers over configured Nostr relays. It shows a pointer's publisher, digest, measures, cohorts and provenance where available. It fetches a selected pack from Blossom or another HTTPS host. Reuse the synthetic kind 1063 demonstration and static catalogs; choose and document the announcement convention before implementation. Keep publisher trust explicit and local, verify signatures and downloaded SHA-256, and never send the user's readings or cohort to discovery infrastructure. A second independent publisher validates interoperability but does not gate implementation or the 0.9 release. Demonstrate discovery, fetch, verification and offline comparison end to end. Include rejection of invalid signatures and changed bytes, and an alternate host serving the same digest. Keep public discovery separate from the private courier relay.
+
 ## Next: 0.9, then the lock
 
-**0.9 is the feature-complete beta (DECISIONS 360, replacing 342).** By 0.9, a person with a terminal can import, compare with a local or hosted pack, and optionally discover peers on Nostr. They can run 1:1 and ongoing sealed sharing and replies over Nostr relays and Blossom, with passphrase-protected reader key files. Two real people prove this loop live. bean itself stays offline.
+**0.9 is the feature-complete beta (DECISIONS 360, replacing 342; narrowed by 369).** By 0.9, a person with a terminal can import, compare with a local or hosted pack, and optionally discover peers on Nostr. They can discover public reference packs through a separate network client, select and fetch them by digest, and compare offline. They can run 1:1 and ongoing sealed sharing and replies over Nostr relays and Blossom, with passphrase-protected reader key files. Two real people prove this loop live. bean itself stays offline.
 
 **0.9 to 1.0 is bake time and the format lock.** Real use on 0.9 tests whether any record, bundle, seal or reply field is missing before the formats freeze. The host for delivery comes before the lock. A lock does not change it, since a host reads no format that locks (DECISIONS 366). **1.0 is the owner's word that the formats lock** ([CORE.md](../CORE.md) section 6, DECISIONS 343), with Nostr relay and Blossom sharing proven end-to-end. There is no clock.
 
@@ -68,7 +70,7 @@ Candidates for a client that talks to a network, none of them audited (DECISIONS
 - Whether the documents name a publisher. The rule is that they name none (DECISIONS 318). Since 2026-11-23 some name one: EXTERNAL-PACKS.md, `STELE-SHA256SUMS`, FIRST-RUN.md with a second address of the same hand, and one line of UPGRADING.md. So do `examples/coverage`, in its README, a selection file and the default address of `fetch.py`, and a format name in `bean coverage`. A review raised this, and not the owner (DECISIONS 346).
 - Left by the audit before release 0.8.7 (DECISIONS 356). The refusals of `bean compare -pack` print the file's own SHA-256 beside the flag. The list of a pack still names `-accept-pack` after the person passed it.
 - The three picks for `-accept-pack`, each of which the owner can reverse (DECISIONS 354). The list of a pack with no record names the flag. Upper-case digits stay refused. `compare` refuses a second value.
-- Whether a publisher's relay for pointers to packs (DECISIONS 318) comes before a tool reads a pointer. Three reviews of 2026-11-25 said that it waits (DECISIONS 346). A relay for notices between peers is in 0.9 (DECISIONS 360). Which relays the live run uses is not decided.
+- Whether a publisher's relay for pointers to packs (DECISIONS 318) comes before a tool reads a pointer. Three reviews of 2026-11-25 said that it waits (DECISIONS 346); DECISIONS 369 moves public pack discovery into 0.9. A relay for notices between peers is in 0.9 (DECISIONS 360). Which relays the live run uses is not decided.
 
 ## Later
 
@@ -110,7 +112,7 @@ Done: reference packs, two NHANES packs on record, and `bean compare -pack` (DEC
 - **A second source, from another publisher.** The pack format does not lock before a second real source is built into a pack. Leads, none confirmed: other parts of NHANES, other open US survey files, and counts of genetic variants. Tables in journals may not be free to hand on.
 - **The cohort from two records, for a pack that is not on record.** bean's code holds the sex and the ages of each cohort, for the two packs on record only. A pack states a cohort in words. A field for the sex and the ages would be a change to the pack format (DECISIONS 348).
 - **More tests** by [REFERENCE-PLAN.md](REFERENCE-PLAN.md): values below a detection limit, more of the blood count, and a caveat with a size. The fasting tests need a weight of their own, which is a decision of their own.
-- **A publisher signs a pack,** and **a person keeps their own list of packs** (DECISIONS 308). One candidate for a signed list: a replaceable event of kind 30063 that names the kind 1063 pointers. Each is built when a second publisher exists.
+- **A publisher signs a pack,** and **a person keeps their own list of packs** (DECISIONS 308). One candidate for a signed list: a replaceable event of kind 30063 that names the kind 1063 pointers. Public signed pointers and local publisher selection are required for 0.9 (DECISIONS 369). The replaceable list format remains a candidate, and independent publisher validation remains open.
 - **The check page computes a shared comparison again,** when the reader gives it the pack. `bean check-bundle -pack` does since 0.8.7 (DECISIONS 353); the page in a browser does not yet. First the check moves into the code that the page runs, with its tests. Then the page takes a pack file from the reader, and fetches none. A pack with no record counts only with a SHA-256 that the reader types.
 - **A pool of real people.** It needs a share that names its reader, written consent and a review of the law (DECISIONS 325, 328). It also needs a pack format for data that is not public ([POOL-PLAN.md](POOL-PLAN.md)). A pack lists every value of a cell, so a small pool shows each member's value.
 
@@ -138,7 +140,7 @@ A second publisher can serve the same public pack. With the first host unreachab
 
 Exploratory directions beyond the current release path. Each bet states a hypothesis, what would prove it, what would kill it, and its trust boundary. None is committed work, and any network or aggregation component stays outside offline `bean`.
 
-- **Bet 1: Signed multi-publisher pack catalogs.**
+- **Bet 1: Signed multi-publisher pack catalogs.** The discovery and fetch path is now committed for 0.9 (DECISIONS 369); independent adoption and the signed static catalog format remain exploratory.
   - *Hypothesis:* Standardizing signed static `catalog.json` feeds and a small local companion fetcher lets any lab or pool publish packs without changing `bean`.
   - *Proves it:* A second independent publisher outside AION serves packs that peers pin by key, verify by SHA-256, and compare against offline.
   - *Kills it:* No second publisher wants to maintain reference packs.
