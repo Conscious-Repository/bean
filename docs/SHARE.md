@@ -220,11 +220,13 @@ $ bean check-bundle -key ~/keys/bean-reader.key -signer "<your eight identity wo
 - **The types.** Each `-type` is a type, or a prefix that ends in `*`. A `*` alone is refused: it would pick every type, also one that an importer made up.
 - **The start.** It is required. A record is covered when its observed time is at or after it. A date is read in the zone of the machine, and bean shows the instant.
 - **The folder.** bean writes each package there. It must be there, and outside the log.
-- **The label.** It is your name for the reader. One label is one reader on this machine. bean compares labels without regard to letter case.
+- **The label.** It is your name for the reader. One label is one reader on this machine. bean compares labels without regard to letter case. A label does not start with `-`.
 
 **What it does not do.**
 
 - **It sends nothing by itself.** `bean share -permit` shows its list, and asks. It needs a terminal, and `-yes` does not go with it.
+- **A terminal is no wall.** A program that runs as you can open one, type the address words that it reads from the address, and answer. The gate catches a wrong or swapped address, and the rules for an assistant are words.
+- **It cannot send a part of what waits.** A record that you name goes with what waits. To leave one out, answer n: nothing goes, and it all waits for the next run.
 - **It shares no file that a record keeps.** Name such a record in a share of its own.
 - **It has no end date.** Stop it when you want it to end.
 
@@ -269,11 +271,12 @@ A file whose name ends in `.bean` is whole. Its name is the id of its share reco
 
 **What went is in the log.** Each share under a permission has `context.series`, the name of its file. The log is the list of what went: nothing is written twice.
 
-- On a new laptop the terms are not there. Make the permission again with `-continue <the id of its last share>`, and the series goes on.
+- On a new laptop the terms are not there. Make the permission again with `-continue <the id of its last share>`, and the series goes on. Stop the permission on the old machine: each machine makes its own packages, and knows of the other's only after a sync.
+- bean cannot tell to whom a series went. `-continue` with the share of another reader keeps from this reader each record that that series lists.
 - `bean permit make` names the series of the log that have no terms on this machine, with the last share of each.
 - Without `-continue`, a new permission is a new series. Every covered record goes again, and the count at `make` shows it.
 
-**A stop.** `bean permit stop Ana` adds a stop line under the lock. It moves each whole package of the series that waits in a folder of the permission into `stopped`, beside it. A folder of older terms counts too. It deletes nothing, and needs no key and no terminal.
+**A stop.** `bean permit stop Ana` adds a stop line under the lock. It moves each whole package of the series that waits in a folder of the permission into `stopped`, beside it. A folder of older terms counts too. It deletes nothing, and needs no key and no terminal. A package whose name is in `stopped` already goes in under the next free name, such as `<id>.bean.2`. `bean permit stop <series>` stops one file by its name, also one whose label does not pass its tag.
 
 - A package that a host still holds can be fetched until the host deletes it. Take it back with your delivery tool.
 - A reader who fetched a package keeps it. A stop ends the next share, not the last one.
@@ -287,7 +290,8 @@ A file whose name ends in `.bean` is whole. Its name is the id of its share reco
 **What the reader can tell.** The reader checks with `-signer` alone. No share id comes by another way.
 
 - That check passes any share that the signer ever made. It passes an older one again, and one that a key the signer retired signed. It passes one made for another reader and sealed again to this one.
-- `bean check-bundle` says so in one line, when `-signer` is given with no `-share`. The sender's own lines after each share say it too.
+- So the check does not show whether a share is the latest, or whether one is missing. A value that the signer corrected since can show as current.
+- `bean check-bundle` says so, when `-signer` is given with no `-share`. The sender's own lines after each share say it too.
 - The reader sees the series in each share record: one random number, the same in each share to them. It names no reader, and gives no order.
 - Whoever reads your log sees which shares belong to one series. They cannot tell who the reader is.
 

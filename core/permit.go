@@ -25,8 +25,7 @@ import (
 // no record: it never syncs and is never exported, so no importer, agent
 // key or sync can plant one, and the reader's address is in no record.
 //
-// The tag tells bean one thing: this machine's key signed these terms,
-// after the gate of the address words. A program that runs as the person
+// The tag tells bean one thing: this machine's key signed these terms. A program that runs as the person
 // can read the key and make a tag. It is no proof to anyone else.
 
 const dirPermits = "local/permits"
@@ -231,7 +230,7 @@ func parsePermit(p *Permit, data []byte, key string) {
 		return
 	}
 	lines := strings.Split(string(data[:len(data)-1]), "\n")
-	tag, before, at := "", 0, 0
+	tag, terms, before, at := "", "", 0, 0
 	for i, line := range lines {
 		if i > 0 {
 			at += len(lines[i-1]) + 1
@@ -248,7 +247,7 @@ func parsePermit(p *Permit, data []byte, key string) {
 				bad("line %d does not read as terms", i+1)
 				return
 			}
-			p.Terms, p.Made, tag, before = t, f[1], f[3], at
+			p.Terms, p.Made, tag, terms, before = t, f[1], f[3], line, at
 			if !slices.Contains(p.Outs, t.Out) {
 				p.Outs = append(p.Outs, t.Out)
 			}
@@ -263,11 +262,13 @@ func parsePermit(p *Permit, data []byte, key string) {
 		}
 	}
 	p.Last = lines[len(lines)-1]
-	if strings.HasPrefix(p.Last, "stop\t") {
-		p.Stopped = true
-		return
+	p.Stopped = strings.HasPrefix(p.Last, "stop\t")
+	if p.Stopped && key == "" {
+		return // a stop needs no key: StopPermit reads with none
 	}
-	body := p.Last[:strings.LastIndexByte(p.Last, '\t')]
+	// The last terms are checked under a stop too: terms that do not pass
+	// their tag are never shown as the person's.
+	body := terms[:strings.LastIndexByte(terms, '\t')]
 	if key == "" || verifyPermitTag(key, tagged(p.Series, data[:before], body), tag) != nil {
 		// The terms are kept: bean names them, and seals nothing.
 		p.Problem = "the tag of its terms does not hold under your personal key of today: the file was changed, or your key changed since the permission was made"
@@ -439,9 +440,14 @@ func moveStopped(out, name string, res *StopResult) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return fmt.Errorf("the permission is stopped, and %s was not moved: %w", from, err)
 	}
+	// A file of that name in stopped is not replaced, and does not stop
+	// the move: the package goes in under the next free name.
 	to := filepath.Join(dir, name)
-	if _, err := os.Lstat(to); err == nil {
-		return fmt.Errorf("the permission is stopped, and %s was not moved: %s is there already", from, to)
+	for n := 2; ; n++ {
+		if _, err := os.Lstat(to); errors.Is(err, os.ErrNotExist) {
+			break
+		}
+		to = filepath.Join(dir, fmt.Sprintf("%s.%d", name, n))
 	}
 	if err := os.Rename(from, to); err != nil {
 		return fmt.Errorf("the permission is stopped, and %s was not moved: %w", from, err)
@@ -461,10 +467,11 @@ func (e *PermitWriteError) Unwrap() error { return e.Err }
 // record, writes the sealed bytes into part, and renames part to final.
 // last is the last line of the permission that the person saw. check
 // refuses a log that changed since the review: a new share of the series,
-// or a record that is no longer as it was. Before the record is added an
+// or a record that is no longer as it was. begin runs just before the
+// record is added: the caller stops taking a signal as the end of bean. Before the record is added an
 // error leaves the log as it was. After it, the error is a
 // *PermitWriteError, and the log knows of the share.
-func (s *Store) FinishPermitShare(series, last string, check func(*Loaded) error, id string, record []byte, part *os.File, data []byte, final string) error {
+func (s *Store) FinishPermitShare(series, last string, check func(*Loaded) error, begin func(), id string, record []byte, part *os.File, data []byte, final string) error {
 	unlock, err := s.lock()
 	if err != nil {
 		return err
@@ -484,6 +491,7 @@ func (s *Store) FinishPermitShare(series, last string, check func(*Loaded) error
 	if err := check(l); err != nil {
 		return err
 	}
+	begin() // from here the share runs to its end
 	if err := s.addSigned(l, id, record); err != nil {
 		return err
 	}

@@ -190,14 +190,14 @@ func TestFinishPermitShare(t *testing.T) {
 	id, data := sign()
 	final := filepath.Join(terms.Out, "a.bean")
 	f := open("a.bean")
-	if err := s.FinishPermitShare(series, last, func(*Loaded) error { return errors.New("changed") }, id, data, f, []byte("sealed"), final); err == nil || has(id) {
+	if err := s.FinishPermitShare(series, last, func(*Loaded) error { return errors.New("changed") }, func() {}, id, data, f, []byte("sealed"), final); err == nil || has(id) {
 		t.Errorf("a refused check wrote: %v", err)
 	}
 	f.Close()
 	os.Remove(f.Name())
 	// A stale last line: no record.
 	f = open("a.bean")
-	if err := s.FinishPermitShare(series, "terms\told", ok, id, data, f, []byte("sealed"), final); !errors.Is(err, ErrPermitChanged) || has(id) {
+	if err := s.FinishPermitShare(series, "terms\told", ok, func() {}, id, data, f, []byte("sealed"), final); !errors.Is(err, ErrPermitChanged) || has(id) {
 		t.Errorf("stale terms: %v", err)
 	}
 	f.Close()
@@ -207,7 +207,7 @@ func TestFinishPermitShare(t *testing.T) {
 	f = open("a.bean")
 	f.Close()
 	var after *PermitWriteError
-	if err := s.FinishPermitShare(series, last, ok, id, data, f, []byte("sealed"), final); !errors.As(err, &after) || !has(id) {
+	if err := s.FinishPermitShare(series, last, ok, func() {}, id, data, f, []byte("sealed"), final); !errors.As(err, &after) || !has(id) {
 		t.Errorf("a write that fails: %v", err)
 	}
 	if _, err := os.Stat(final); err == nil {
@@ -218,7 +218,7 @@ func TestFinishPermitShare(t *testing.T) {
 	id2, data2 := sign()
 	final2 := filepath.Join(terms.Out, "b.bean")
 	f = open("b.bean")
-	if err := s.FinishPermitShare(series, last, ok, id2, data2, f, []byte("sealed"), final2); err != nil || !has(id2) {
+	if err := s.FinishPermitShare(series, last, ok, func() {}, id2, data2, f, []byte("sealed"), final2); err != nil || !has(id2) {
 		t.Fatalf("a share: %v", err)
 	}
 	if got, _ := os.ReadFile(final2); string(got) != "sealed" {
@@ -239,8 +239,34 @@ func TestFinishPermitShare(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(terms.Out, "c.bean")); err != nil {
 		t.Error("stop moved another file")
 	}
+	// A file of the same name in stopped does not stop the move.
+	os.MkdirAll(filepath.Join(terms.Out, "stopped"), 0o700)
+	os.WriteFile(filepath.Join(terms.Out, "stopped", "e.bean"), []byte("y"), 0o600)
+	os.WriteFile(filepath.Join(terms.Out, "e.bean"), []byte("z"), 0o600)
+	os.WriteFile(filepath.Join(terms.Out, "g.bean"), []byte("w"), 0o600)
+	res, err = s.StopPermit(series, func(*Loaded) []string { return []string{"sha256:e", "sha256:g"} })
+	if err != nil || res.Moved != 2 || res.Added {
+		t.Errorf("a stop past a name that is there: %+v %v", res, err)
+	}
+	if got, _ := os.ReadFile(filepath.Join(terms.Out, "stopped", "e.bean.2")); string(got) != "z" {
+		t.Errorf("the package is not under the next free name: %q", got)
+	}
+	if got, _ := os.ReadFile(filepath.Join(terms.Out, "stopped", "e.bean")); string(got) != "y" {
+		t.Error("a file in stopped was replaced")
+	}
+	// Terms that do not pass their tag, under a stop, are not shown as the
+	// person's: the permission is unreadable.
+	ppath := s.permitPath(series)
+	pdata, _ := os.ReadFile(ppath)
+	lines := strings.Split(strings.TrimSuffix(string(pdata), "\n"), "\n")
+	forged := strings.Replace(lines[0], `"label":"Ana"`, `"label":"Eve"`, 1)
+	os.WriteFile(ppath, []byte(strings.Join(append(lines, forged, lines[len(lines)-1]), "\n")+"\n"), 0o600)
+	if p := s.ReadPermit(series); p.State() != "unreadable" {
+		t.Errorf("forged terms under a stop: %s", p.State())
+	}
+	os.WriteFile(ppath, pdata, 0o600)
 	f = open("d.bean")
-	if err := s.FinishPermitShare(series, s.ReadPermit(series).Last, ok, id2, data2, f, []byte("sealed"), filepath.Join(terms.Out, "d.bean")); !errors.Is(err, ErrPermitChanged) {
+	if err := s.FinishPermitShare(series, s.ReadPermit(series).Last, ok, func() {}, id2, data2, f, []byte("sealed"), filepath.Join(terms.Out, "d.bean")); !errors.Is(err, ErrPermitChanged) {
 		t.Errorf("a share under a stopped permission: %v", err)
 	}
 	f.Close()

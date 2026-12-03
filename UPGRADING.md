@@ -45,11 +45,11 @@ No record changes, and `bean verify`, `bean ls` and `bean rotate` print the same
 - **New: `bean permit make`, `show` and `stop`, and `bean share -permit <label>`.** [SHARE.md](docs/SHARE.md#a-standing-permission) says what they do. A log with no permission prints as before.
 - **A share under a permission holds `context.series`,** 32 hex digits. No rule of a bundle reads it. Release 0.8.9 and `tools/second/checkbundle.py` pass such a bundle, and print nothing of the member.
 - **`local/permits/` is new.** It never syncs, and an export does not hold it. Copy a log with its `local/` and it comes along. On a new machine, make each permission again with `-continue`.
-- **`bean import` can end with one more line,** when a permission is in force and records wait under it. With none in force, it prints as before.
+- **`bean import` can end with one more line for each permission:** when records wait under one in force, or when one is unreadable. With no permission, it prints as before.
 - **`bean help` and the usage line of `bean share` name the new forms.** The usage line of `share` has a second line.
 - **`bean share` takes `-permit` and `-again`.** A script that passed either flag to 0.8.9 got exit 2. `-again` without `-permit` still exits 2.
 - **`source.adapter` of a record that bean writes says `bean@0.8.10`.**
-- **`bean check-bundle -signer` with no `-share` prints one more line,** before `That is all that these lines show`. It says that an older share of the signer passes too, and one made for another reader or signed by a retired key.
+- **`bean check-bundle -signer` with no `-share` prints one more line,** before `That is all that these lines show`. It says that the check does not show which share it is, whether it is the latest, or whether one is missing.
 - **ONBOARDING.md rule 2 changes.** An assistant may run `bean permit show`, and `bean permit stop` on the person's word. It never runs `bean permit make` or `bean share -permit`.
 
 ### 0.8.9 (2026-12-02)

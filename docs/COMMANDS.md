@@ -238,7 +238,7 @@ States a standing permission: to whom later results of these types go. The perso
 
 ### `permit show [-json] [<label>]`
 
-Shows each permission, or one. It needs no terminal and shows no value. An assistant may run it.
+Shows each permission, or one. It needs no terminal and shows no value. It shows the label, the reader's address, the folder, and the id and type of each record that waits. A type can say what was measured. An assistant may run it.
 
 - The first line is one word: `in-force`, `stopped`, `unreadable` or `absent`. With a label, the exit is 0 for `in-force` and 1 for the others. A wrong flag exits 2.
 - `unreadable` is also the word on a frozen identity, and for a label when a file of `local/permits` does not read at all. Then a `why` line says so.
@@ -247,9 +247,9 @@ Shows each permission, or one. It needs no terminal and shows no value. An assis
 - Each record that waits, by id and type. Each record that is not shared, with the reason. A `.bean.part` file with no share in the log.
 - `-json` prints the same as one object, or an array of them with no label.
 
-### `permit stop <label>`
+### `permit stop <label> | <series>`
 
-Takes a permission back. It adds a stop line, and moves each whole package of the permission that waits in one of its folders into `stopped`. A folder of older terms counts too. It deletes nothing. It needs no key and no terminal, and works on a frozen identity. An assistant may run it on the person's word. A label with no permission exits 1.
+Takes a permission back. It adds a stop line, and moves each whole package of the permission that waits in one of its folders into `stopped`. A folder of older terms counts too. It deletes nothing. It needs no key and no terminal, and works on a frozen identity. An assistant may run it on the person's word. A label with no permission exits 1. A series stops the one file of that name, also one whose label does not pass its tag. A package whose name is in `stopped` already goes in under the next free name.
 
 ### `address -out <new file> [-plain] | -key <file>`
 

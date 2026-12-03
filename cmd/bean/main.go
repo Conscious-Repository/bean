@@ -71,7 +71,7 @@ Share
                                 State once to whom later results of these
                                 types go. Asks for the address words.
   permit show [-json] [<label>] Show a permission: exit 0 when it is in force.
-  permit stop <label>           Take a permission back. Deletes nothing.
+  permit stop <label>|<series>  Take a permission back. Deletes nothing.
   address -out <new file> [-plain] | -key <file>
                                 Make a key file and its address, for packages
                                 that are sealed to you. On a terminal it asks
@@ -150,7 +150,7 @@ var syntax = map[string]string{
 	"show":          "show <id>",
 	"verify":        "verify",
 	"share":         "share -out <new folder or file> [-seal | -for <address> [-address-words \"<eight words>\"]] [-files] [-note <text>] [-yes] <id>... | -type <type> [-since <time>] [-until <time>]\n       bean [-dir <folder>] share -permit <label> [-again <share id>] [-note <text>] [<id>...]",
-	"permit":        "permit make -for <address> -label <name> -type <type>... -since <time> -out <folder> [-continue <share id>] | permit show [-json] [<label>] | permit stop <label>",
+	"permit":        "permit make -for <address> -label <name> -type <type>... -since <time> -out <folder> [-continue <share id>] | permit show [-json] [<label>] | permit stop <label> | <series>",
 	"address":       "address -out <new key file> | address -key <key file>",
 	"check-bundle":  "check-bundle [-key <key file>] [-signer \"<eight identity words>\"|<identity id>] [-share <share id>] [-unpack <new folder>] [-pack <file>]... [-accept-pack <sha256>]... <folder, zip file or sealed package>",
 	"reply":         "reply -to <what you received> [-key <key file>] [-for <address> [-address-words \"<eight words>\"] [-yes]] -out <new file> <id> <note> [<id> <note>]...",

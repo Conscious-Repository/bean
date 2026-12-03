@@ -119,6 +119,7 @@ func TestPermitMake(t *testing.T) {
 		"yes":        append(args, "-yes"),
 		"words":      append(args, "-address-words", p.words),
 		"bad word":   {"permit", "fly"},
+		"label -x":   {"permit", "make", "-for", p.address, "-label", "-x", "-type", "lab.*", "-since", permitStart, "-out", p.out},
 	} {
 		if _, errs, code := run(t, p.log, "", bad...); code != 2 || len(permitFiles(t, p.log)) != 0 {
 			t.Errorf("%s: exit %d, want 2\n%s", name, code, errs)
@@ -332,7 +333,7 @@ func TestSharePermit(t *testing.T) {
 	if strings.Contains(seen, forKeyGateLine) {
 		t.Errorf("the review says that bean checked the address words now:\n%s", seen)
 	}
-	for _, want := range []string{"Under your permission for Ana", "The address words of its address, for you to know: " + p.words, "By type: lab.ldl 1.", "You checked the address words of this address once, when you made these terms on ", "That check shows that you signed, and not which share it is. It passes any share that you ever signed"} {
+	for _, want := range []string{"Under your permission for Ana", "The address words of its address, for you to know: " + p.words, "By type: lab.ldl 1.", "The address words of this address passed the gate once, at bean permit make, when these terms were made on ", "That check shows that you signed, and not which share it is. It passes any share that you ever signed"} {
 		if !strings.Contains(seen, want) {
 			t.Errorf("the review does not say %q:\n%s", want, seen)
 		}
@@ -461,6 +462,15 @@ func TestPermitTagged(t *testing.T) {
 		if seen, code := onTerminal(t, p.log, [][2]string{{permitAsk, "y"}}, "share", "-permit", label); code != 1 || !strings.Contains(seen, "not in force") || shares(t, p.log) != 0 {
 			t.Errorf("%s changed: share %d\n%s", name, code, seen)
 		}
+	}
+	// A label that an editor changed is not the person's: Ana is absent,
+	// bean says why, and the series stops the file.
+	os.WriteFile(file, []byte(strings.Replace(string(good), `"label":"Ana"`, `"label":"Eve"`, 1)), 0o600)
+	if v, code := p.show(t, "Ana"); code != 1 || v.State != "absent" || !strings.Contains(v.Problem, "do not pass their tag") {
+		t.Errorf("a label changed by an editor: %d %+v", code, v)
+	}
+	if out, errs, code := run(t, p.log, "", "permit", "stop", series); code != 0 || !strings.Contains(out, "stopped: your permission for Eve") {
+		t.Errorf("stop by series: %d %s%s", code, out, errs)
 	}
 	// The series is in the tag too: a file renamed to another series breaks it.
 	os.WriteFile(file, good, 0o600)
@@ -619,6 +629,23 @@ func TestPermitWhileDeciding(t *testing.T) {
 		t.Errorf("two runs at once: %d\n%s", r.code, r.seen)
 	}
 	assertNoPart(t, p.out)
+	// An agent that the person unpairs while they decide: its reading does
+	// not go.
+	run(t, p.log, "", "agent", "init", "-label", "assistant")
+	p.add(t, "lab.hdl", "50", "-unit", "mg/dL", "-at", "2026-12-02T09:00:00Z", "-agent")
+	flag3 := filepath.Join(t.TempDir(), "go")
+	go func() {
+		seen, code := onTerminal(t, p.log, [][2]string{{permitAsk, "<WAIT>" + flag3 + "|y"}}, "share", "-permit", "Ana")
+		done <- result{seen, code}
+	}()
+	waitFor(t, func() bool { _, err := os.Stat(flag3 + ".reached"); return err == nil })
+	run(t, p.log, "", "unpair", "assistant")
+	os.WriteFile(flag3, nil, 0o600)
+	r = <-done
+	if r.code != 1 || !strings.Contains(r.seen, "you unpaired the agent that signed") || shares(t, p.log) != 1 {
+		t.Errorf("an unpair while deciding: %d\n%s", r.code, r.seen)
+	}
+	assertNoPart(t, p.out)
 	// A stop while the person decides.
 	p.add(t, "lab.ldl", "119", "-unit", "mg/dL", "-at", "2026-12-03T09:00:00Z")
 	flag2 := filepath.Join(t.TempDir(), "go")
@@ -666,6 +693,11 @@ func TestPermitShowsParts(t *testing.T) {
 	p.make(t)
 	stray := filepath.Join(p.out, strings.Repeat("b", 64)+".bean.part")
 	os.WriteFile(stray, nil, 0o600)
+	os.WriteFile(filepath.Join(p.out, "\x1b[2Jx.bean.part"), nil, 0o600)
+	if out, _, _ := run(t, p.log, "", "permit", "show", "Ana"); strings.Contains(out, "\x1b") {
+		t.Errorf("show prints a control character of a file name:\n%q", out)
+	}
+	os.Remove(filepath.Join(p.out, "\x1b[2Jx.bean.part"))
 	seen, _ := p.share(t)
 	path := packageOf(t, seen)
 	v, _ := p.show(t, "Ana")
