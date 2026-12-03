@@ -49,16 +49,16 @@ func cmdCoverage(s *core.Store, args []string) {
 		usage()
 	}
 	if *path == "" {
-		badArg(errors.New("-sources names a source selection file"))
+		badArg(errors.New("-sources names a source selection file" + emptyValue))
 	}
 	if given["assets"] && *assets == "" {
-		badArg(errors.New("-assets names a folder of digest-named files"))
+		badArg(errors.New("-assets names a folder of digest-named files" + emptyValue))
 	}
 	if given["cohort"] && *cohort == "" {
-		badArg(errors.New("-cohort names a cohort of the selected packs"))
+		badArg(errors.New("-cohort names a cohort of the selected packs" + emptyValue))
 	}
 	if given["report"] && *report == "" {
-		badArg(errors.New("-report takes a lowercase original report SHA-256"))
+		badArg(errors.New("-report takes a lowercase original report SHA-256" + emptyValue))
 	}
 	if *list && (given["cohort"] || given["report"] || *machine) {
 		badArg(errors.New("-list verifies the selected sources and prints their menu: do not pass -cohort, -report or -json with it"))
