@@ -268,13 +268,15 @@ A file whose name ends in `.bean` is whole. Its name is the id of its share reco
 - An editor that changes the address, the types, the start, the folder, the label or the series breaks the tag. bean then seals nothing. An editor that removes the last lines breaks no tag: see below.
 - On a frozen identity no permission is in force, and `bean permit show` says `unreadable`.
 - A stop counts also after a change of key. Then `show` says `stopped`, and does not show terms whose tag does not pass.
+- A package that only a kept file points to is shown apart, as `unchecked-folder`, with a warning: such a file has no tag that holds. `-again` does not count it.
 - `make` on a file that does not pass its tag says so, and names the folders that its lines gave. It signs none of those lines: it keeps the file beside the new one, as `<series>.unchecked-<time>`, and starts the new file with the new terms. It shows the old terms, marked as unchecked. A stop and `show` still look in the folders of a kept file.
 - `make` on a stopped permission says so, with the time of the stop: the new terms resume it.
 - New terms do not recall a package that waits. `make` names each one, and `show` warns of a package made under earlier terms. `bean permit stop` moves them aside.
 - The tag tells bean only that your personal key of today signed these terms. It catches an edit and a change of key. It does not catch a file cut back to its older lines. A program that runs as you can read the key and make a tag. It is no proof to anyone else.
 
 **What went is in the log.** Each share under a permission has `context.series`, the name of its file. The log is the list of what went: nothing is written twice.
-- Only `bean share` writes a share record. `bean append` and `bean add` refuse the type `share`, as an importer's records do.
+- Only `bean share` writes a share record, and `bean migrate`, which moves the person's own records. `bean append` and `bean add` refuse the type `share`, as an importer's records do.
+- A share that `migrate` moved keeps the ids of the old log. So a permission made again in the new log sends each covered record again, with a review. `migrate` says so.
 - A share record that your key signed counts, wherever it came from. One whose import time is before the first terms of the file counts as a share of another machine. bean does not name it as one with no package. bean 0.8.9 or older, a copy on another machine, or any program that holds your key can write one. Such a record can mark records as gone: `show` and the review then name its share as one with no package.
 
 - On a new laptop the terms are not there. Make the permission again with `-continue <the id of its last share>`, and the series goes on. Stop the permission on the old machine: each machine makes its own packages, and knows of the other's only after a sync.
@@ -282,7 +284,7 @@ A file whose name ends in `.bean` is whole. Its name is the id of its share reco
 - `bean permit make` names the series of the log that have no terms on this machine, with the last share of each.
 - Without `-continue`, a new permission is a new series. Every covered record goes again, and the count at `make` shows it.
 
-**A stop.** `bean permit stop Ana` adds a stop line under the lock. It moves each whole package of the series that waits in a folder of the permission into `stopped`, beside it. A folder of older terms counts too. It deletes nothing, and needs no key and no terminal. A package whose name is in `stopped` already goes in under the next free name, such as `<id>.bean.2`. A package in the folder whose share record is not in the log, as after `bean purge`, moves too, when the file passes its tag. `show` names such a package as an `orphan`. `bean permit stop <series>` stops one file by its name, also one whose label does not pass its tag.
+**A stop.** `bean permit stop Ana` adds a stop line under the lock. It moves each whole package of the series that waits in a folder of the permission into `stopped`, beside it. A folder of older terms counts too. It deletes nothing, and needs no key and no terminal. A package whose name is in `stopped` already goes in under the next free name, such as `<id>.bean.2`. A package in the folder whose share record is not in the log, as after `bean purge`, moves too. That needs a file of the permission that passes its tag. `show` names such a package as an `orphan`. `bean permit stop <series>` stops one file by its name, also one whose label does not pass its tag.
 
 - A package that a host still holds can be fetched until the host deletes it. Take it back with your delivery tool.
 - A reader who fetched a package keeps it. A stop ends the next share, not the last one.

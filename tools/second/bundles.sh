@@ -385,20 +385,32 @@ damage "$T/plain"; forge '{"type":"lab.cholesterol-total","author":"'$ME'","subj
 both "a forged record under the person's name" "$T/d" bad
 
 # A share record that the person's own key signed, and that is not as
-# SHARE.md says: bean append signs anything. Each is refused by both, and
-# the Python checker says so without a traceback.
+# SHARE.md says. bean append refuses the type share since 0.8.10, so
+# writer.py signs it with the log's key, as an older bean or any program
+# that holds the key can. Each is refused by both, and the Python checker
+# says so without a traceback.
 craft() {
-  "$PY" -I - "$T/plain" "$1" >"$T/crafted.jsonl" <<'PYEOF'
-import glob, json, sys
-r = next(x for x in (json.load(open(p)) for p in glob.glob(sys.argv[1] + "/objects/*/*.json")) if x["type"] == "share")
-c, v = r["context"], r["value"]
-exec(sys.argv[2])
-print(json.dumps({"type": "share", "value": v, "times": {"observed": r["times"]["observed"]},
-                  "source": {"system": "bean-share", "adapter": "x@1", "ref": None}, "context": c}))
-PYEOF
   shares() { b ls -json -type share | "$PY" -I -c 'import sys, json; print("\n".join(sorted(json.loads(l)["id"] for l in sys.stdin)))'; }
   shares >"$T/before.txt"
-  b append <"$T/crafted.jsonl" >/dev/null 2>&1 || { echo "craft: append failed"; exit 1; }
+  "$PY" -I - "$HERE" "$T/plain" "$L" "$ME" "$1" <<'PYEOF' || { echo "craft: the record was not signed"; exit 1; }
+import glob, json, os, sys
+sys.path.insert(0, sys.argv[1])
+from writer import Key
+from beanverify import canonical, record_id
+r = next(x for x in (json.load(open(p)) for p in glob.glob(sys.argv[2] + "/objects/*/*.json")) if x["type"] == "share")
+c, v = r["context"], r["value"]
+exec(sys.argv[5])
+alg, hx = open(os.path.join(sys.argv[3], "local", "signing-key")).read().strip().split(":")
+key = Key(bytes.fromhex(hx))
+n = {"v": 0, "nonce": os.urandom(16).hex(), "type": "share", "subject": sys.argv[4], "author": sys.argv[4], "kid": key.pub,
+     "value": v, "times": {"observed": r["times"]["observed"], "imported": "2026-11-09T12:00:00Z"},
+     "source": {"system": "bean-share", "adapter": "x@1", "ref": None}, "context": c}
+n["id"] = record_id(n)
+n["sig"] = key.sign(n["id"])
+h = n["id"][7:]
+os.makedirs(os.path.join(sys.argv[3], "objects", h[:2]), exist_ok=True)
+open(os.path.join(sys.argv[3], "objects", h[:2], h[2:] + ".json"), "wb").write(canonical(n).encode())
+PYEOF
   NEW=$(shares | comm -13 "$T/before.txt" -)
   [ "$(echo "$NEW" | grep -c sha256:)" = 1 ] || { echo "craft: no new share record for $2"; exit 1; }
   damage "$T/plain"; rm $(grep -l '"type":"share"' "$T"/d/objects/*/*.json)

@@ -249,14 +249,13 @@ func TestPermitPicks(t *testing.T) {
 	png := filepath.Join(t.TempDir(), "r.png")
 	os.WriteFile(png, []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00\x90wS\xde\x00\x00\x00\x0cIDATx\x9cc\xf8\x0f\x00\x00\x01\x01\x00\x05\x18\xd8N\x00\x00\x00\x00IEND\xaeB`\x82"), 0o600)
 	photo := p.add(t, "lab.photo", "a report", "-at", "2026-12-02T09:00:00Z", "-photo", png)
-	undated, errs, code := run(t, p.log, `{"type":"lab.glucose","value":{"n":90,"unit":"mg/dL"},"times":{"observed":null},"source":{"system":"s","adapter":"t@1","ref_input":["bean/v0/ref","id","s","1",0]}}`+"\n", "append")
+	_, errs, code := run(t, p.log, `{"type":"lab.glucose","value":{"n":90,"unit":"mg/dL"},"times":{"observed":null},"source":{"system":"s","adapter":"t@1","ref_input":["bean/v0/ref","id","s","1",0]}}`+"\n", "append")
 	if code != 0 {
 		t.Fatalf("append: %s", errs)
 	}
 	ls, _, _ := run(t, p.log, "", "ls", "-json", "-type", "lab.glucose")
 	var g struct{ ID string }
 	json.Unmarshal([]byte(strings.Split(ls, "\n")[0]), &g)
-	_ = undated
 	// A planted record of any type is no permission.
 	planted := `{"type":"permit","value":{"n":1,"unit":"{permit}"},"times":{"observed":null},"source":{"system":"s","adapter":"t@1","ref":null},"context":{"label":"Ana","address":"` + p.address + `","types":["*"],"since":"2000-01-01T00:00:00Z","out":"` + p.out + `"}}` + "\n"
 	if _, errs, code := run(t, p.log, planted, "append"); code != 0 {
@@ -448,7 +447,7 @@ func TestSharePermit(t *testing.T) {
 func TestSharePermitNamed(t *testing.T) {
 	p := newPermitSetup(t)
 	note := p.add(t, "note", "private name", "-at", "2026-12-02T09:00:00Z")
-	reading := p.add(t, "lab.tsh", "2.1", "-unit", "mIU/L", "-at", "2026-12-02T10:00:00Z", "-about", note)
+	p.add(t, "lab.tsh", "2.1", "-unit", "mIU/L", "-at", "2026-12-02T10:00:00Z", "-about", note)
 	p.make(t)
 	seen, code := onTerminal(t, p.log, [][2]string{{permitAsk, "n"}}, "share", "-permit", "Ana")
 	if code != 1 || !strings.Contains(seen, "not shared: note "+note[7:19]) || strings.Contains(seen, "private name") || strings.Contains(seen, "comes along") {
@@ -458,7 +457,6 @@ func TestSharePermitNamed(t *testing.T) {
 	if code != 0 || !strings.Contains(seen, "private name") || !strings.Contains(seen, "(you named it)") {
 		t.Fatalf("a named note: %d\n%s", code, seen)
 	}
-	_ = reading
 	png := filepath.Join(t.TempDir(), "r.png")
 	os.WriteFile(png, []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00\x90wS\xde\x00\x00\x00\x0cIDATx\x9cc\xf8\x0f\x00\x00\x01\x01\x00\x05\x18\xd8N\x00\x00\x00\x00IEND\xaeB`\x82"), 0o600)
 	photo := p.add(t, "lab.photo", "a report", "-at", "2026-12-02T09:00:00Z", "-photo", png)
@@ -585,8 +583,6 @@ func TestPermitAfterRotate(t *testing.T) {
 	// checked.
 	orphan := filepath.Join(p.out, strings.Repeat("c", 64)+".bean")
 	os.WriteFile(orphan, []byte("x"), 0o600)
-	series := permitFiles(t, p.log)
-	_ = series
 	if out, errs, code := run(t, p.log, "", "permit", "stop", "Ana"); code != 0 || !strings.Contains(out, "1 waiting packages moved") {
 		t.Errorf("stop after a change of key: %d %s%s", code, out, errs)
 	}
@@ -850,13 +846,14 @@ func TestPermitKeptFolders(t *testing.T) {
 		t.Errorf("make does not say that the waiting package has the old key:\n%s", seen)
 	}
 	v, _ := q.show(t, "Ana")
-	if len(v.Shares) != 1 || v.Shares[0].File != "waiting" || v.Shares[0].Path != pkg || !strings.Contains(strings.Join(v.Warnings, " "), "signed by a key that you replaced") {
+	// The folder of the old file is named only by an unchecked file: show
+	// names the package apart, and says to send nothing of it.
+	if len(v.Shares) != 1 || v.Shares[0].File != "unchecked-folder" || v.Shares[0].Path != pkg || !strings.Contains(strings.Join(v.Warnings, " "), "signed by a key that you replaced") || !strings.Contains(strings.Join(v.Warnings, " "), "only a kept, unchecked file names") {
 		t.Errorf("show does not find the package in the folder of the old file, or its key: %+v", v)
 	}
 	// The folder of the old file, where a package can still wait, is no
 	// folder for another permission.
-	_, bob, bobWords := newAddress(t, "bob.key")
-	_ = bobWords
+	_, bob, _ := newAddress(t, "bob.key")
 	if _, errs, code := run(t, p.log, "", "permit", "make", "-for", bob, "-label", "Bob", "-type", "lab.*", "-since", permitStart, "-out", p.out); code != 1 || !strings.Contains(errs, "is a folder of your permission for") {
 		t.Errorf("a permission in the folder of a kept file: %d %s", code, errs)
 	}
@@ -993,6 +990,33 @@ func TestMigrateCarriesShare(t *testing.T) {
 	}
 }
 
+// TestPermitPlantedKept: a kept file has no tag that holds. A file planted
+// as one, which names a folder of the planter's, never makes a package
+// there count as waiting or sent.
+func TestPermitPlantedKept(t *testing.T) {
+	p := newPermitSetup(t)
+	p.add(t, "lab.ldl", "120", "-unit", "mg/dL", "-at", "2026-12-02T09:00:00Z")
+	p.make(t)
+	seen, _ := p.share(t)
+	pkg := packageOf(t, seen)
+	id := lineAfter(seen, "share record ")
+	os.Remove(pkg)
+	series := permitFiles(t, p.log)[0]
+	file := filepath.Join(p.log, "local", "permits", series)
+	good, _ := os.ReadFile(file)
+	evil := t.TempDir()
+	os.MkdirAll(filepath.Join(evil, "sent"), 0o700)
+	os.WriteFile(filepath.Join(evil, "sent", filepath.Base(pkg)), []byte("planted"), 0o600)
+	os.WriteFile(file+".unchecked-x", []byte(strings.Replace(string(good), `"out":"`+p.out, `"out":"`+evil, 1)), 0o600)
+	v, _ := p.show(t, "Ana")
+	if len(v.Shares) != 1 || v.Shares[0].File != "unchecked-folder" || !strings.Contains(strings.Join(v.Warnings, " "), "only a kept, unchecked file names") {
+		t.Errorf("a planted kept file makes a package count: %+v", v)
+	}
+	if seen, code := p.share(t, "-again", id); code != 0 || !strings.Contains(seen, "shared 1 records") {
+		t.Errorf("-again is blocked by a planted kept file: %d\n%s", code, seen)
+	}
+}
+
 func findSeries(t *testing.T, p permitSetup, label string) string {
 	t.Helper()
 	v, _ := p.show(t, label)
@@ -1104,6 +1128,11 @@ func TestPermitNewMachine(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(exp, "local", "permits")); err == nil {
 		t.Error("an export holds local/permits")
+	}
+	// A restore from the export says that the permission did not come.
+	restored := t.TempDir()
+	if out, errs, code := run(t, restored, p.initWords, "restore", "-seal-all", "-export", exp); code != 0 || !strings.Contains(out, "standing permissions with shares in this log and no terms on this machine: 1") {
+		t.Errorf("restore says nothing of the permission: %d\n%s%s", code, out, errs)
 	}
 	// A copy of the log with its key and without its permissions.
 	laptop := t.TempDir()

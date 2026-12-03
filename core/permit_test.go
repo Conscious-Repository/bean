@@ -324,3 +324,16 @@ func TestIsTypePattern(t *testing.T) {
 		}
 	}
 }
+
+// TestCheckPartialRefusesShare: the check of a line, as append judges it,
+// refuses a share record. Only bean share signs one.
+func TestCheckPartialRefusesShare(t *testing.T) {
+	s, _ := initStore(t)
+	line := []byte(`{"type":"share","value":{"n":0,"unit":"{record}"},"times":{"observed":null},"source":{"system":"bean-share","adapter":"t@1","ref":null},"context":{"records":[],"proof":[]}}`)
+	if err := s.CheckPartial(line); err == nil || !strings.Contains(err.Error(), "only bean share writes a share record") {
+		t.Errorf("CheckPartial of a share line: %v", err)
+	}
+	if _, _, err := s.SignPartial(line); err != nil {
+		t.Errorf("SignPartial of a share line: %v", err)
+	}
+}

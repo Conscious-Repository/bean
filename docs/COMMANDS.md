@@ -256,7 +256,8 @@ Shows each permission, or one. It needs no terminal and shows no value. It shows
 - Then the label, the series, the address, the types, the start and the folder.
 - Each share of the permission: its id, its time, its count of records, and where its file is. That is `waiting`, `sent`, `stopped`, `not-whole` or `not-there`.
 - Each record that waits, by id and type. Each record that is not shared, with the reason. A `.bean.part` file with no share in the log.
-- `-json` prints the same as one object, or an array of them with no label. With no label the exit is 0, also when no permission is in force. With no permission at all it prints nothing, or `[]` with `-json`.
+- `-json` prints the same as one object, or an array of them with no label. With no label the exit is 0, also when no permission is in force. With no permission at all it says so on standard error, and prints `[]` with `-json`.
+- A package that only a kept, unchecked file points to has the state `unchecked-folder`, and a `warning` line. Send nothing of it until the person has looked.
 
 ### `permit stop <label> | <series>`
 

@@ -88,7 +88,7 @@ func untrusted(permits []*core.Permit) string {
 func unreadableFile(permits []*core.Permit) string {
 	for _, p := range permits {
 		if p.Terms == nil {
-			return fmt.Sprintf("local/permits/%s does not read (%s), so bean cannot tell whose it is, or see its folder: a package of it may still wait there. Send nothing from that folder. Move the file out of local/permits, or make the permission again", p.Series, p.Problem)
+			return fmt.Sprintf("local/permits/%s does not read (%s), so bean cannot tell whose it is, or see its folder: a package of it may still wait there. Send nothing from that folder. Move the file out of local/permits: until then bean permit make waits, for every label", p.Series, p.Problem)
 		}
 	}
 	return ""
@@ -333,7 +333,7 @@ func permitKeyLines(made string) []string {
 	lines := slices.Clone(forKeyLines)
 	for i, line := range lines {
 		if line == forKeyGateLine {
-			lines[i] = "The tag of the terms shows only that your personal key signed them. The time written in them is " + made + ": an older time than you remember means a file that came back from a backup. bean did not ask for the address words now. The reader checks with your identity words alone, which an older share of yours passes too."
+			lines[i] = "The tag of the terms shows only that your personal key signed them. The time written in them is " + made + ". A stop that an editor removed, or a file that came back from a backup, can leave it unchanged. bean did not ask for the address words now. The reader checks with your identity words alone, which an older share of yours passes too."
 		}
 	}
 	return lines
@@ -497,6 +497,9 @@ func permitMake(s *core.Store, args []string) {
 		if prev.Stopped {
 			fmt.Fprintf(w, "You stopped this permission on %s. These terms resume it.\n", strings.TrimPrefix(prev.Last, "stop\t"))
 		}
+		if was.Label != terms.Label {
+			fmt.Fprintf(w, "The label changes from %s to %s.\n", was.Label, terms.Label)
+		}
 	}
 	if cont0 != nil {
 		n := len(listedBy(cont0))
@@ -594,6 +597,23 @@ var permitMeaning = []string{
 
 // orphanSeries names each series of the log that has no terms on this
 // machine, with its last share: the person may want -continue.
+// seriesWithoutTerms counts the series of the log that have no terms on
+// this machine: after a restore or a migrate, the permissions did not come.
+func seriesWithoutTerms(s *core.Store) int {
+	l, err := s.Load()
+	if err != nil {
+		return 0
+	}
+	permits, _ := s.ReadPermits()
+	n := 0
+	for _, line := range orphanSeries(l, permits) {
+		if strings.HasPrefix(line, "  sha256:") {
+			n++
+		}
+	}
+	return n
+}
+
 func orphanSeries(l *core.Loaded, permits []*core.Permit) []string {
 	here := map[string]bool{}
 	for _, p := range permits {
@@ -792,7 +812,14 @@ func viewPermit(l *core.Loaded, deleted map[string]bool, p *core.Permit) permitV
 	// that is not in force: a package that still waits must be seen.
 	ids := map[string]bool{}
 	for _, sh := range seriesShares(l, p.Series) {
-		state, path := fileState(append(slices.Clone(p.Outs), p.KeptOuts...), sh.ID)
+		// The folders of the checked file count. A package that only a
+		// kept, unchecked file points to is shown apart (DECISIONS 370).
+		state, path := fileState(p.Outs, sh.ID)
+		if state == "not-there" {
+			if kstate, kpath := fileState(p.KeptOuts, sh.ID); kstate != "not-there" {
+				state, path = "unchecked-folder", kpath
+			}
+		}
 		v.Shares = append(v.Shares, shareView{ID: sh.ID, Made: observedText(sh), Records: len(listedBy(sh)), File: state, Path: path})
 		ids[strings.TrimPrefix(sh.ID, "sha256:")] = true
 	}
@@ -821,6 +848,9 @@ func viewPermit(l *core.Loaded, deleted map[string]bool, p *core.Permit) permitV
 		warn("a part with no share record is in the folder. Delete it, and send nothing of it")
 	}
 	for _, sh := range v.Shares {
+		if sh.File == "unchecked-folder" {
+			warn("a package of this permission is in a folder that only a kept, unchecked file names. Send nothing of it until the person has looked: bean permit stop moves it aside")
+		}
 		// A part beside a whole package: a remove that failed after the link.
 		for _, out := range append(slices.Clone(p.Outs), p.KeptOuts...) {
 			if sh.File != "not-whole" && fileIsPlain(filepath.Join(out, strings.TrimPrefix(sh.ID, "sha256:")+".bean.part")) {
@@ -853,7 +883,7 @@ func viewPermit(l *core.Loaded, deleted map[string]bool, p *core.Permit) permitV
 	if made, err := time.Parse(time.RFC3339, p.Made); err == nil {
 		for _, sh := range seriesShares(l, p.Series) {
 			imported, ierr := time.Parse(time.RFC3339, sh.Imported)
-			if state, _ := fileState(append(slices.Clone(p.Outs), p.KeptOuts...), sh.ID); ierr == nil && state == "waiting" && imported.Before(made) {
+			if state, _ := fileState(p.Outs, sh.ID); ierr == nil && state == "waiting" && imported.Before(made) {
 				warn("a package made under earlier terms still waits. The terms of today do not recall it: send it only when the person says so. bean permit stop moves it aside")
 			}
 		}
@@ -865,10 +895,11 @@ func viewPermit(l *core.Loaded, deleted map[string]bool, p *core.Permit) permitV
 		}
 	}
 	// A package that a stop moved aside is the person's own act: not this.
-	outs := append(slices.Clone(p.Outs), p.KeptOuts...)
+	outs := p.Outs
 	var lost []*core.Record
 	for _, sh := range seriesShares(l, p.Series) {
-		if state, _ := fileState(outs, sh.ID); state != "stopped" {
+		kstate, _ := fileState(p.KeptOuts, sh.ID)
+		if state, _ := fileState(outs, sh.ID); state != "stopped" && kstate == "not-there" {
 			lost = append(lost, sh)
 		}
 	}
@@ -876,7 +907,7 @@ func viewPermit(l *core.Loaded, deleted map[string]bool, p *core.Permit) permitV
 	// on another machine, before -continue. A share record can carry any
 	// time, so one that came from elsewhere can hide here (DECISIONS 370).
 	if len(undelivered(lost, outs, t.Label, p.First, settledBy(l, deleted, t))) > 0 {
-		warn("a share of this permission has no package on this machine, and its records count as gone. It was lost, or made on another machine, or a share record came from elsewhere. If you made it here, make the package again with -again")
+		warn("a share of this permission has no package on this machine, and its records count as gone. It was lost, or made on another machine, or a share record came from elsewhere. If you made it here, make the package again with -again. If it was sent and you removed it from sent, tell the assistant so: the warning stays until a package holds those records again")
 	}
 	pk := pickForPermit(l, deleted, t, p.Series)
 	going := map[string]*core.Record{}
@@ -1108,10 +1139,11 @@ func permitWaitLines(s *core.Store) []string {
 			continue
 		}
 		pk := pickForPermit(l, deleted, p.Terms, p.Series)
-		outs := append(slices.Clone(p.Outs), p.KeptOuts...)
+		outs := p.Outs
 		var lost []*core.Record
 		for _, sh := range pk.shares {
-			if state, _ := fileState(outs, sh.ID); state != "stopped" {
+			kstate, _ := fileState(p.KeptOuts, sh.ID)
+			if state, _ := fileState(outs, sh.ID); state != "stopped" && kstate == "not-there" {
 				lost = append(lost, sh)
 			}
 		}
@@ -1231,7 +1263,7 @@ func cmdSharePermit(s *core.Store, label, again, note string, pos []string, give
 		if cs, _ := r.Context["series"].(string); r.Type != bundle.ShareType || r.Author != l.ID || cs != p.Series {
 			fail(fmt.Errorf("nothing was shared: -again takes a share of your permission for %s, and %s is not one", t.Label, r.ID[7:19]))
 		}
-		if state, path := fileState(append(slices.Clone(p.Outs), p.KeptOuts...), r.ID); state == "waiting" || state == "sent" {
+		if state, path := fileState(p.Outs, r.ID); state == "waiting" || state == "sent" {
 			fail(fmt.Errorf("nothing was shared: the package of %s is there, %s: send that file again, and make no new one", r.ID[7:19], path))
 		}
 		for _, id := range listedBy(r) {
@@ -1253,7 +1285,7 @@ func cmdSharePermit(s *core.Store, label, again, note string, pos []string, give
 			}
 		}
 	}
-	leftOut = append(leftOut, undelivered(pk.shares, append(slices.Clone(p.Outs), p.KeptOuts...), t.Label, p.First, settledBy(l, deleted, t))...)
+	leftOut = append(leftOut, undelivered(pk.shares, p.Outs, t.Label, p.First, settledBy(l, deleted, t))...)
 	// The oldest that fit one share record go now. The rest wait.
 	going := maps.Clone(named)
 	var all []*core.Record

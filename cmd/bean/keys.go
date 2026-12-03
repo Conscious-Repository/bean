@@ -293,6 +293,11 @@ func cmdRotate(s *core.Store, args []string, restore bool) {
 		}
 		fmt.Printf("imported %d files from the export\n", ir.Blobs)
 	}
+	// The terms of a standing permission stay with the machine (DECISIONS
+	// 370). With no share under one, this prints nothing.
+	if n := seriesWithoutTerms(s); restore && n > 0 {
+		fmt.Printf("standing permissions with shares in this log and no terms on this machine: %d. To go on with one, run bean permit make with -continue and the id of its last share.\n", n)
+	}
 }
 
 // shownClaims is how many of the newest claims a rotation shows without -list.
@@ -426,6 +431,9 @@ func cmdMigrate(s *core.Store, args []string) {
 		fail(err)
 	}
 	fmt.Printf("migrated %d records, %d blobs, %d blobs missing\n", res.Records, res.Blobs, res.MissingBlobs)
+	if n := seriesWithoutTerms(core.Open(pos[0])); n > 0 {
+		fmt.Printf("standing permissions whose shares moved: %d. Their terms stay with the old log: stop each there. A moved share lists the old ids, so a permission made here again sends each covered record again, with a review.\n", n)
+	}
 	if res.Disputed > 0 {
 		fmt.Printf("%d of them moved with the old value, because only one side of the freeze corrected them: look for context.migrated_disputed_by\n", res.Disputed)
 	}
