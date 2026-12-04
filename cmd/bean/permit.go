@@ -380,6 +380,9 @@ func permitMake(s *core.Store, args []string) {
 	if strings.HasPrefix(*label, "-") {
 		badArg(errors.New("-label takes a name that does not start with -: such a name would read as a flag of bean permit stop and show"))
 	}
+	if len(types) > core.MaxPermitTypes {
+		badArg(fmt.Errorf("-type is given %d times: a permission takes at most %d patterns. Prefixes such as lab.* cover many types", len(types), core.MaxPermitTypes))
+	}
 	for i, p := range types {
 		switch {
 		case p == "*":
@@ -671,24 +674,22 @@ func orphanSeries(l *core.Loaded, permits []*core.Permit) []string {
 
 // permitView is what bean permit show prints of one permission.
 type permitView struct {
-	State    string   `json:"state"`
-	Label    string   `json:"label,omitempty"`
-	Series   string   `json:"series,omitempty"`
-	Problem  string   `json:"problem,omitempty"`
-	Warnings []string `json:"warnings"`
-	Made     string   `json:"made,omitempty"`
-	// UncheckedLabel is the label of terms that do not pass their tag.
-	UncheckedLabel string       `json:"unchecked_label,omitempty"`
-	Address        string       `json:"address,omitempty"`
-	Types          []string     `json:"types,omitempty"`
-	Since          string       `json:"since,omitempty"`
-	Out            string       `json:"out,omitempty"`
-	Shares         []shareView  `json:"shares"`
-	Waiting        []recordView `json:"waiting"`
-	NotShared      []recordView `json:"not_shared"`
-	KeepsFile      int          `json:"keeps_file"`
-	Stray          []string     `json:"stray"`
-	Orphans        []string     `json:"orphans"`
+	State     string       `json:"state"`
+	Label     string       `json:"label,omitempty"`
+	Series    string       `json:"series,omitempty"`
+	Problem   string       `json:"problem,omitempty"`
+	Warnings  []string     `json:"warnings"`
+	Made      string       `json:"made,omitempty"`
+	Address   string       `json:"address,omitempty"`
+	Types     []string     `json:"types,omitempty"`
+	Since     string       `json:"since,omitempty"`
+	Out       string       `json:"out,omitempty"`
+	Shares    []shareView  `json:"shares"`
+	Waiting   []recordView `json:"waiting"`
+	NotShared []recordView `json:"not_shared"`
+	KeepsFile int          `json:"keeps_file"`
+	Stray     []string     `json:"stray"`
+	Orphans   []string     `json:"orphans"`
 	// Lost names each share with no package on this machine, and how to
 	// make it again. It can have been sent, and deleted since.
 	Lost []string `json:"lost"`
@@ -825,14 +826,13 @@ func viewPermit(l *core.Loaded, deleted map[string]bool, p *core.Permit) permitV
 		return v
 	}
 	// The label and terms of a file whose tag fails are no word of the
-	// person's: the label shows apart, as unchecked, and the terms not at all.
+	// person's, but text that any hand that writes local/ chose: only the
+	// series shows (DECISIONS 370).
 	trusted := p.Problem == "" && !p.Unverified
 	if trusted {
 		t := p.Terms
 		v.Label, v.Made = t.Label, p.Made
 		v.Address, v.Types, v.Since, v.Out = t.Address, t.Types, t.Since, t.Out
-	} else {
-		v.UncheckedLabel = p.Terms.Label
 	}
 	if p.Unverified {
 		v.Problem = "it is stopped, and its last terms do not pass their tag under your key of today, so they are not shown"
@@ -901,7 +901,7 @@ func viewPermit(l *core.Loaded, deleted map[string]bool, p *core.Permit) permitV
 		// a kill, a hand, or a change of key can leave one.
 		for _, sh := range v.Shares {
 			if sh.File == "waiting" {
-				warn("a package of this permission still waits in its folder, and the permission is not in force. Send nothing, and run bean permit stop again")
+				warn("a package of this permission still waits in its folder, and the permission is not in force. Send nothing of it: bean permit stop moves it aside")
 			}
 		}
 		return v
@@ -919,7 +919,7 @@ func viewPermit(l *core.Loaded, deleted map[string]bool, p *core.Permit) permitV
 		for _, sh := range seriesShares(l, p.Series) {
 			imported, ierr := time.Parse(time.RFC3339, sh.Imported)
 			if state, _ := fileState(p.Outs, sh.ID); ierr == nil && state == "waiting" && imported.Before(made) {
-				warn("a package made under earlier terms still waits. The terms of today do not recall it: send it only when the person says so. bean permit stop moves it aside")
+				warn("a package made under earlier terms still waits. The terms of today do not recall it: send it only when the person says so. If it went already, move it into sent, beside it. bean permit stop moves it aside")
 			}
 		}
 	}
@@ -972,9 +972,6 @@ func printView(v permitView) {
 	}
 	if v.Problem != "" {
 		fmt.Println("why " + v.Problem)
-	}
-	if v.UncheckedLabel != "" {
-		fmt.Println("unchecked label " + v.UncheckedLabel)
 	}
 	for _, w := range v.Warnings {
 		fmt.Println("warning " + w)
@@ -1530,7 +1527,7 @@ func cmdSharePermit(s *core.Store, label, again, note string, pos []string, give
 	if later > 0 {
 		fmt.Printf("%d more records wait: run bean share -permit %s again\n", later, shellWord(t.Label))
 	}
-	fmt.Println("The package waits in the folder of the permission. Its name is the id of its share record: your delivery tool sends it.")
+	fmt.Println("The package waits in the folder of the permission. Its name is the id of its share record: your delivery tool sends it. After the tool says that it went, your assistant moves it into sent, beside it.")
 	fmt.Println("\nYour identity words, which are not a secret. Give them to the reader yourself, by another way than the package or the assistant that carries it:\n  " + core.IDWords(l.ID))
 	fmt.Println("Your identity id in full, which -signer also takes, and which no other identity shares:\n  " + l.ID)
 	fmt.Println("The key that signed, which the reader's check shows:\n  " + l.Local.Signer.Public() + "\nTell the reader to note it once, by another way than the package or the assistant that carries it. A package that another key signed means that you changed your key, or that someone holds an old one: then the reader asks you. If you change your key because it was stolen, tell the reader the new key by another way: until then a package of the stolen key looks right to them.")

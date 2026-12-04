@@ -49,11 +49,11 @@ No record changes, and `bean verify`, `bean ls` and `bean rotate` print the same
 - **`bean help` and the usage line of `bean share` name the new forms.** The usage line of `share` has a second line.
 - **`bean share` takes `-permit` and `-again`.** A script that passed either flag to 0.8.9 got exit 2. `-again` without `-permit` still exits 2.
 - **`source.adapter` of a record that bean writes says `bean@0.8.10`.**
-- **`bean check-bundle -signer` with no `-share` no longer asks the reader for the id of a share under a permission, and prints one more line,** before `That is all that these lines show`. It says that the check does not show which share it is, whether it is the latest, or whether one is missing.
+- **`bean check-bundle -signer` with no `-share` prints one more line,** before `That is all that these lines show`. It says that the check does not show which share it is, whether it is the latest, or whether one is missing. It still asks for the id of the share.
 - **`bean append`, `append -corrections`, `append -agent` and `bean add` refuse a record of type `share`.** 0.8.9 wrote one, signed by you. Only `bean share` writes a share record now. A share record that is in a log already reads as before.
 - **`bean rotate` prints one more line when a standing permission that is not stopped is on the machine.** It says that none is in force now. With none, `rotate` prints as before.
 - **`bean restore` and `bean migrate` print one more line when the log holds shares under a standing permission.** It says that the terms did not come. With none, they print as before.
-- **ONBOARDING.md rule 2 changes.** An assistant may run `bean permit show`, and `bean permit stop` on the person's word. It never runs `bean permit make` or `bean share -permit`.
+- **ONBOARDING.md rules 2 and 5 change.** An assistant may run `bean permit show`, and `bean permit stop` on the person's word. It never runs `bean permit make` or `bean share -permit`. It moves a file that went into `sent`. `show` gives it the reader's address, and so the address words.
 
 ### 0.8.9 (2026-12-02)
 

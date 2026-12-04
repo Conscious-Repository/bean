@@ -337,6 +337,9 @@ func parseTerms(js string) (*PermitTerms, error) {
 	t.Since, _ = m["since"].(string)
 	t.Out, _ = m["out"].(string)
 	types, _ = m["types"].([]any)
+	if len(types) > MaxPermitTypes {
+		return nil, errors.New("too many patterns")
+	}
 	for _, x := range types {
 		p, _ := x.(string)
 		if !IsTypePattern(p) || slices.Contains(t.Types, p) {
@@ -349,6 +352,11 @@ func parseTerms(js string) (*PermitTerms, error) {
 	}
 	return t, nil
 }
+
+// MaxPermitTypes is how many patterns terms hold. With it, and patterns of
+// at most 128 bytes, a line of terms stays far below what bean reads of the
+// file (DECISIONS 370).
+const MaxPermitTypes = 32
 
 // CheckTerms refuses terms that bean would not read back.
 func CheckTerms(t PermitTerms) error {

@@ -255,6 +255,8 @@ $ bean check-bundle -key ~/keys/bean-reader.key -signer "<your eight identity wo
 
 A file whose name ends in `.bean` is whole. Its name is the id of its share record. A kill can leave a file that ends in `.bean.part`: `bean permit show` names it.
 
+Your delivery tool sends a package that waits. After the tool says that it went, your assistant moves the file into `sent`, beside it. bean never moves a file into `sent`.
+
 **The terms are a file of this machine.** `local/permits/` holds one file for each permission, named by its series: 32 hex digits that bean drew at random. It never syncs, and an export does not hold it.
 
 - Each line is the terms or a stop. Each has its time, in UTC. The last line counts. bean adds lines, and never changes one.
@@ -271,7 +273,7 @@ A file whose name ends in `.bean` is whole. Its name is the id of its share reco
 - A package that only a kept file points to is shown apart, as `unchecked-folder`, with a warning: such a file has no tag that holds. `-again` does not count it.
 - `make` on a file that does not pass its tag says so, and names the folders that its lines gave. It signs none of those lines: it keeps the file beside the new one, as `<series>.unchecked-<time>`, and starts the new file with the new terms. It shows the old terms, marked as unchecked. A stop and `show` still look in the folders of a kept file.
 - `make` on a stopped permission says so, with the time of the stop: the new terms resume it.
-- New terms do not recall a package that waits. `make` names each one, and `show` warns of a package made under earlier terms. `bean permit stop` moves them aside.
+- New terms do not recall a package that waits. `make` names each one, and `show` warns of a package made under earlier terms. Send it only on your word. If it went already, your assistant moves it into `sent`. `bean permit stop` moves them aside.
 - The tag tells bean only that your personal key of today signed these terms. It catches an edit and a change of key. It does not catch a file cut back to its older lines. A program that runs as you can read the key and make a tag. It is no proof to anyone else.
 
 **What went is in the log.** Each share under a permission has `context.series`, the name of its file. The log is the list of what went: nothing is written twice.
@@ -292,7 +294,7 @@ A file whose name ends in `.bean` is whole. Its name is the id of its share reco
 
 **When a package is lost.** A host deletes a package after 7 days, or nobody sent it. The reader must tell you.
 
-- Your assistant sends the kept file again, from the folder or from `sent`, after `bean permit show` says `in-force`.
+- A file that waits in the folder goes as usual. Your assistant sends a file from `sent` again only on your word, and only while `bean permit show` says `in-force`.
 - An assistant sends only a file that `show` lists on a `share` line as `waiting`, and nothing while `show` gives a `warning`. A file in `stopped` is one that you took back.
 - `show` names a share with no package on this machine on a `lost` line. That is no warning: a package that was sent and deleted since is one too. You decide whether to make it again. A file of the right name proves nothing of its bytes: bean keeps no digest of a package.
 - When the file is gone, or was never whole, run `bean share -permit Ana -again <share id>`. While the file waits or is in `sent`, bean refuses: send that file again. It names each record of that share that is still current and that the terms of today cover. It makes a new share, with a review.
@@ -302,7 +304,7 @@ A file whose name ends in `.bean` is whole. Its name is the id of its share reco
 - That check passes any share that the signer ever made. It passes an older one again, and one made for another reader and sealed again to this one. With `-key`, it also passes a bundle that is not sealed at all.
 - It also passes a share that someone who holds a key that the signer retired makes today. Such a share can hold values that the signer never wrote. The reader sees the old key, and cannot tell that it was retired.
 - So the check does not show whether a share is the latest, or whether one is missing. A value that the signer corrected since can show as current.
-- With `-signer` alone, `check-bundle` does not ask the reader for the id of a share under a permission: it says what the check shows instead. It still asks for the id of any other share.
+- With `-signer` alone, `check-bundle` still asks the reader for the id of the share. The signer chooses whether a share record names a series, so the check does not read that member.
 - `bean check-bundle` says so, when `-signer` is given with no `-share`. The sender's own lines after each share say it too.
 - A share made before a stop passes too: the reader cannot learn that a permission ended.
 - The share record that the reader holds names the series: one random number, the same in each share to them. It names no reader, and gives no order. `bean check-bundle` does not print it.

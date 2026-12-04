@@ -387,7 +387,7 @@ func TestSharePermit(t *testing.T) {
 	idOut, _, _ := run(t, p.log, "", "whoami")
 	signer := core.IDWords(lineAfter(idOut, "identity "))
 	out, errs, code := run(t, t.TempDir(), "", "check-bundle", "-key", p.key, "-signer", signer, path)
-	if code != 0 || !strings.Contains(out, "bundle ok") || !strings.Contains(out, first[7:19]) || strings.Contains(out, early[7:19]) || strings.Contains(out, "series") || strings.Contains(out, "Ask the signer, by another way") {
+	if code != 0 || !strings.Contains(out, "bundle ok") || !strings.Contains(out, first[7:19]) || strings.Contains(out, early[7:19]) || strings.Contains(out, "series") || !strings.Contains(out, "Ask the signer, by another way") {
 		t.Errorf("the reader's check: %d\n%s\n%s", code, out, errs)
 	}
 	// Nothing new: nothing is written, exit 0.
@@ -494,8 +494,13 @@ func TestPermitTagged(t *testing.T) {
 		if name == "label" {
 			label = "Bob"
 		}
-		if v, code := p.show(t, label); code != 1 || v.State != "unreadable" || v.Address != "" || v.Label != "" || v.UncheckedLabel != label {
+		if v, code := p.show(t, label); code != 1 || v.State != "unreadable" || v.Address != "" || v.Label != "" || v.Series == "" {
 			t.Errorf("%s changed: show %d %+v", name, code, v)
+		}
+		// The label of such a file is text that any hand chose: show
+		// prints only its series.
+		if out, _, _ := run(t, p.log, "", "permit", "show", label); strings.Contains(out, "label "+label) || !strings.Contains(out, "series ") {
+			t.Errorf("%s changed: show prints the unchecked label:\n%s", name, out)
 		}
 		if seen, code := onTerminal(t, p.log, [][2]string{{permitAsk, "y"}}, "share", "-permit", label); code != 1 || !strings.Contains(seen, "not in force") || shares(t, p.log) != 0 {
 			t.Errorf("%s changed: share %d\n%s", name, code, seen)

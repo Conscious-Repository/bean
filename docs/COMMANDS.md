@@ -244,18 +244,19 @@ States a standing permission: to whom later results of these types go. The perso
 Shows each permission, or one. It needs no terminal and shows no value. It shows the label, the reader's address, the folder, and the id and type of each record that waits. A type can say what was measured. An assistant may run it.
 
 - The first line is one word: `in-force`, `stopped`, `unreadable` or `absent`. With a label, the exit is 0 for `in-force` and 1 for the others. A wrong flag exits 2.
+- Exit 0 is not leave to send: a `warning` line still means send nothing. A script reads the warnings too, as the `warnings` list of `-json`.
 - `unreadable` is also the word on a frozen identity, and for a label when a file of `local/permits` does not read at all. Then a `why` line says so.
 - `in-force` is what the file says now. An editor, or an older backup of the file, can take a stop back. `share -permit` also needs the folder to be there.
 - A stopped permission stays `stopped` after a change of key, and its terms are not shown.
 - `orphan` lines name a package in the folder whose share record is not in the log. Do not send it.
-- When a permission is not in force and a package of it still waits in its folder, a `warning` line says so. Run `stop` again, and send nothing.
+- When a permission is not in force and a package of it still waits in its folder, a `warning` line says so. Send nothing of it: `stop` moves it aside.
 - When the folder of a permission in force is not there, a `warning` line says so: `share -permit` refuses until it is.
-- A `warning` line also names a part of a package, which can open with the reader's key. Another names a file in the folder with no share record. Another names a package made under earlier terms, which the terms of today do not recall.
-- An assistant sends only a file that a `share` line lists as `waiting`, and nothing while a `warning` line shows.
+- A `warning` line also names a part of a package, which can open with the reader's key. Another names a file in the folder with no share record. Another names a package made under earlier terms, which the terms of today do not recall. Send it only on the person's word. If it went already, move it into `sent`.
+- An assistant sends only a file that a `share` line lists as `waiting`, and nothing while a `warning` line shows. After the delivery tool says that it went, the assistant moves it into `sent`, beside it. bean never does.
 - A `lost` line names a share with no package on this machine, and how to make it again. It is no warning: the package can have been sent and deleted since.
 - A package in the `sent` of a folder of a kept file counts as sent. A file name that bean does not make is counted, and not printed.
 - `make` and `share -permit` drop what was typed before their review shows.
-- `made` is the time of the terms that are in force. For terms that do not pass their tag, `show` gives no terms, and an `unchecked label` line. In `-json` the warnings are a list.
+- `made` is the time of the terms that are in force. For terms that do not pass their tag, `show` gives no terms and no label, only the series. That label is text that any hand that writes `local/` chose. In `-json` the warnings are a list.
 - Then the label, the series, the address, the types, the start and the folder.
 - Each share of the permission: its id, its time, its count of records, and where its file is. That is `waiting`, `sent`, `stopped`, `not-whole` or `not-there`.
 - Each record that waits, by id and type. Each record that is not shared, with the reason. A `.bean.part` file with no share in the log.

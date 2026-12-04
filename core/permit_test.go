@@ -337,3 +337,29 @@ func TestCheckPartialRefusesShare(t *testing.T) {
 		t.Errorf("SignPartial of a share line: %v", err)
 	}
 }
+
+// TestPermitTypesCapped: terms with more patterns than bean reads back are
+// refused before a line is written, so no make leaves a file that no longer
+// reads.
+func TestPermitTypesCapped(t *testing.T) {
+	s, _ := initStore(t)
+	terms := testTerms(t)
+	terms.Types = nil
+	for i := range MaxPermitTypes {
+		terms.Types = append(terms.Types, "lab.t"+strings.Repeat("x", 100)+string(rune('a'+i%26))+string(rune('a'+i/26)))
+	}
+	series := NewSeries()
+	if _, err := s.AddPermitTerms(series, "", terms, false); err != nil {
+		t.Fatalf("%d patterns: %v", MaxPermitTypes, err)
+	}
+	if p := s.ReadPermit(series); !p.InForce() {
+		t.Fatalf("%d patterns do not read back: %+v", MaxPermitTypes, p)
+	}
+	terms.Types = append(terms.Types, "lab.one.more")
+	if err := CheckTerms(terms); err == nil {
+		t.Errorf("%d patterns pass CheckTerms", len(terms.Types))
+	}
+	if _, err := s.AddPermitTerms(NewSeries(), "", terms, false); err == nil {
+		t.Errorf("%d patterns were written", len(terms.Types))
+	}
+}
