@@ -13,14 +13,14 @@ import (
 // the record that keeps a file before it stores the file: a record Append
 // would refuse must not leave the file stored with no record naming it.
 func (s *Store) CheckPartial(line []byte) error {
-	_, _, err := s.SignPartial(line)
+	_, _, err := s.signPartial(line, byPerson, false)
 	return err
 }
 
 // CheckImported is CheckPartial for a line of an importer that bean ran:
 // it also holds the line to what an importer may write (AppendImported).
 func (s *Store) CheckImported(line []byte) error {
-	_, _, err := s.signPartial(line, byImporter)
+	_, _, err := s.signPartial(line, byImporter, false)
 	return err
 }
 
@@ -61,10 +61,12 @@ func importable(obj map[string]any, identity string) error {
 // first, and into the log only once the bundle is written and checked, so a
 // failure leaves no record of a disclosure that did not happen.
 func (s *Store) SignPartial(line []byte) (string, []byte, error) {
-	return s.signPartial(line, byPerson)
+	return s.signPartial(line, byPerson, true)
 }
 
-func (s *Store) signPartial(line []byte, from origin) (string, []byte, error) {
+// signPartial signs a partial line. share says that the line may be a share
+// record: only bean share signs one (DECISIONS 370).
+func (s *Store) signPartial(line []byte, from origin, share bool) (string, []byte, error) {
 	unlock, err := s.lock()
 	if err != nil {
 		return "", nil, err
@@ -82,6 +84,7 @@ func (s *Store) signPartial(line []byte, from origin) (string, []byte, error) {
 		return "", nil, err
 	}
 	w.importer = from == byImporter
+	w.share = share
 	var key []byte
 	if w.secret != nil {
 		key = DedupeKey(w.secret)
@@ -118,6 +121,11 @@ func (s *Store) AddSigned(id string, data []byte) error {
 	if err != nil {
 		return err
 	}
+	return s.addSigned(l, id, data)
+}
+
+// addSigned is AddSigned for a caller that holds the lock and loaded l.
+func (s *Store) addSigned(l *Loaded, id string, data []byte) error {
 	w, err := s.writerFor(l, false)
 	if err != nil {
 		return err

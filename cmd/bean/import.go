@@ -93,6 +93,10 @@ func cmdImport(s *core.Store, args []string) {
 	if err := reportChanged(out.changed, "run bean import "+source+" -corrections"); err != nil {
 		fail(fmt.Errorf("the file is kept. %w", err))
 	}
+	// With no permission in force, bean import prints as it did before.
+	for _, line := range permitWaitLines(s) {
+		fmt.Println(line)
+	}
 }
 
 // importerPath finds bean-import-<source> next to this binary, else on PATH.
