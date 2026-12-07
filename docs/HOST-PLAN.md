@@ -28,7 +28,7 @@ This plan records the stages of the first host trial. Each publisher runs its ow
 
 **H4. No second person has stated the digests of the survey's files.** `tools/receipts` tallies such statements, and has had no real one.
 
-**H5. Nothing ties a pack to a publisher.** A record of a publisher's bean identity is not built. A pointer shows a key, and no more. Since DECISIONS 371 a publisher signs its pointers with a key that it keeps, and states that key on its own page. That ties a pointer to the page, and not to a bean identity.
+**H5. Nothing ties a pack to a publisher.** A record of a publisher's bean identity is not built. A pointer shows a key, and no more. Under DECISIONS 371 a publisher signs its pointers with a key that it keeps, and states that key on its own page. No publisher does so yet. That ties a pointer to the page, and not to a bean identity.
 
 ## What was decided before, and by whom
 
@@ -69,7 +69,7 @@ The first three come from the reviews of DECISIONS 313 and 317. The author propo
 - A pointer is a hint for finding a pack. It does not show who the publisher is, and puts no pack on record.
 - **Proposed:** the file host and the relay answer anyone. A reader needs no account and no key, and for a pack only a web client.
 - **Proposed:** the file host takes the two packs, and no other file. Then uploads are closed. A new pack opens them again, by the owner's word.
-- **Decided (DECISIONS 371, changing 337 (f)):** the relay takes events of kind 1063 from the publisher's key for pointers, whenever it announces a pack. It takes no event of another key. So no other person's event is kept there.
+- **Decided for him by the paragons (DECISIONS 371, changing 337 (f)).** The relay takes events of kind 1063 from the publisher's key for pointers, whenever it announces a pack. It takes no event of another key. So no other person's event is kept there.
 - **Proposed:** the address is served with TLS.
 - **Proposed:** when no program can hold a rule, the owner decides. He takes another program, or the rule changes in this document first. No rule is worked around.
 
@@ -139,7 +139,7 @@ Without that word, an assistant does nothing on the server or on the lab's netwo
 
    The first three acts can be undone: whoever holds the server removes the files. From the fifth on they are a publication, and cannot be taken back. A check that fails stops the stage. A port that is open closes first, and the owner decides what is next.
 4. **One pointer for each pack: first as a file, then on the relay (DECISIONS 371).** In this order:
-   1. A script of the publisher reads its own catalog, and writes one unsigned event for each pack that it announces. Each is a whole event of NIP-94, with `url`, `m`, `x`, `ox` and `size`, and the tag `t` with `bean-pack`. Its `content` is the pack's title, in ASCII.
+   1. A script of the publisher reads its own catalog, and writes one unsigned event for each pack that it announces. Each is a whole event of NIP-94, with `url`, `m`, `x`, `ox` and `size`, and the tag `t` with `bean-pack`. Its `content` is the pack's title, in ASCII. A reader sees at most 120 characters of it.
    2. The rehearsal runs the next three acts with its own key, and publishes nothing.
    3. The owner reads the words of each event before it is signed. The title is free text, and it stays public.
    4. `nak event --sec <the encrypted key>` signs the events, and prints them to a file. No relay is named yet.
@@ -215,17 +215,17 @@ No stage needs a change to bean. The owner decided that the host comes first (DE
 DECISIONS 338 has his answers of 2026-11-19. Each line below says what is decided, what the author proposes, and what is open. A proposal is no decision.
 
 - **The address.** Decided: a name under the publisher's own domain. Open: which name, how long it is held, and who renews it.
-- **The relay.** Decided (DECISIONS 371): the publisher's own, and `nostr-rs-relay` if the trial on loopback shows that it holds the rule. If not, the choice comes back to him.
+- **The relay.** Decided for him by the paragons (DECISIONS 371): the publisher's own, and `nostr-rs-relay` if the trial on loopback shows that it holds the rule. If not, the choice comes back to him.
 - **The file host.** Proposed: a public program, so that a second publisher can get it. Open: which one.
 - **Who acts.** Proposed: the owner, or a person whom he names, does each act on the server. An assistant writes the settings and the commands as files, and he reads them first. Open: who patches the server.
 - **The person outside the lab,** who tries and fetches at stages 2, 3 and 4. Proposed: the peer of the first run, who states what they fetched as receipts.
-- **The keys.** Decided (DECISIONS 371): the upload key and the rehearsal's key are thrown away, and the key for pointers is kept. Whether it is made after the rehearsal, and when, is his.
+- **The keys.** Decided for him by the paragons (DECISIONS 371): the upload key and the rehearsal's key are thrown away, and the key for pointers is kept. Whether it is made after the rehearsal, and when, is his.
 - **A pack of made-up people on this host.** He said: maybe. Proposed: never on a public address. A test server that only the lab's network reaches does the same for a demonstration.
 - **The order with the first run with a peer.** Decided: the host first (DECISIONS 339). The peer run needs only the file host (DECISIONS 341).
 - **More packs.** He wants more packs that are worth a host. A search for sources is proposed as work of its own.
 - Whether the relay uses the name of the file host. Proposed: yes.
 - How the server is kept apart from the lab's other machines. The limits of size and of rate.
-- Where the packs are announced. Decided (DECISIONS 371): a file on the pack host, then his own relay, and no relay of another operator for now. Open: how long the host stays up.
+- Where the packs are announced. Decided for him by the paragons (DECISIONS 371): a file on the pack host, then his own relay. No relay of another operator for now. Open: how long the host stays up.
 - A second host.
 - **A package between two peers on this host.** Not in this plan. DECISIONS 341 says what it needs first.
 - **What the setup document names.** Proposed: only what was run, as it was run. A public program that nobody tried is named as one that was read and not tried.
