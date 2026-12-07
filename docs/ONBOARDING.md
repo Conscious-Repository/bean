@@ -24,6 +24,7 @@ Give the assistant these rules first:
 > 3. If no reading was read, ask for the counts of `bean-import-lab -count`, as the guide shows, not the report or its values.
 > 4. Keep my data on my machine. Do not upload files or paste my records anywhere. Connecting you to my log through MCP is where my records start to reach your provider. Do it only when I say so, read-only first (`bean mcp`, no `-write` or `-blobs`). Ask before `-write` or `-blobs`.
 > 5. Never run `bean address`, and never read or copy a key file. A key file opens every package that was sealed to its address. Never pass `-key`, `-plain` or `-address-words` for me. `bean permit show` gives you my reader's address, and the address words follow from it: they are a check against my mistakes, and no wall against you. I type the address words myself: they are my check that an address is my reader's. Under a standing permission I made that check once, at `bean permit make`. Never ask for my passphrase, never type one, and never keep one. If a passphrase prompt shows in a terminal that you read, stop and tell me.
+> 6. Never make or change the file `choices` of `bean-packs`: which keys, relays and hosts to believe is mine to write. Never pass `-accept-pack` to bean for me. Never write out a command with that flag and a digest either. I take that digest from the publisher's own page.
 
 ## 1. Install
 
@@ -128,7 +129,7 @@ A reference pack is one file of public reference data, with a table for each mea
 
 You have two ways to get a pack:
 
-- **Option A: Download from a public pack catalog.** See [EXTERNAL-PACKS.md](EXTERNAL-PACKS.md) for the open `catalog.json` format and independent public catalogs. Download a pack, verify its SHA-256 locally, and pass that digest to `bean compare -pack <file> -accept-pack <sha256>`.
+- **Option A: Get a pack that a publisher serves.** See [EXTERNAL-PACKS.md](EXTERNAL-PACKS.md) for the open `catalog.json` format and independent public catalogs. It also has `bean-packs`, a separate tool that finds a publisher's signed announcements and fetches a pack. Download a pack, and verify its SHA-256 locally. **Yourself:** take the SHA-256 that the publisher states on its own page, and pass it to `bean compare -pack <file> -accept-pack <sha256>`.
 - **Option B: Build the baseline pack locally from CDC files.** This needs no third-party pack host. Use a separate folder, not the bean repository:
 
 ```
@@ -279,8 +280,8 @@ Saved comparisons, the reference files you kept and the records of your shares a
 | `no reading was read` | A line the importer could not read for sure. The file is kept. See [If no reading was read](#if-no-reading-was-read). |
 | `bean: input missing: <id>` | Use the record id from `bean ls` or the `kept` line, not the `stored as` id. |
 | `-cohort, -accept-pack and -unknown-pack go with -pack: ...` from `compare` | Those flags are for a pack. Give the pack's file with `-pack <file>`. |
-| `bean has no record of this pack` | The file is not one of the two packs that bean has on record. For one of those two, check the SHA-256 (step 5) and fetch or build it again. For any other pack, compare its SHA-256 with the one that its publisher states. Then pass the publisher's value with `-accept-pack <sha256>`. Each result says that bean has no record of the pack. `-unknown-pack` takes any file. |
-| `this is not the pack that -accept-pack names` | The file has another SHA-256 than the value you passed. Fetch the pack again, and compare its SHA-256 with the publisher's. Do not pass the file's own value. |
+| `bean has no record of this pack` | The file is not one of the two packs that bean has on record. For one of those two, check the SHA-256 (step 5) and fetch or build it again. For any other pack, compare its SHA-256 with the one that its publisher states on its own page. Then pass that value with `-accept-pack <sha256>`, at your own terminal. Each result says that bean has no record of the pack. `-unknown-pack` takes any file. |
+| `this is not the pack that -accept-pack names` | The file has another SHA-256 than the value you passed. Fetch the pack again, and compare its SHA-256 with the one on the publisher's own page. Do not pass the file's own value. |
 | `-accept-pack takes the SHA-256 of a pack` | Pass 64 hex digits in lower case, with no prefix such as `sha256:`. An empty value is refused too. |
 | `-accept-pack names the one pack of -pack` | Pass `-accept-pack` once to `bean compare`. `check-bundle` takes one for each pack. |
 | `CANNOT CHECK: its type is ...` from `check-bundle -pack` | The record is a comparison of a type that bean does not compute again. Ask the sender what made it. Do not read its numbers. |
@@ -288,7 +289,7 @@ Saved comparisons, the reference files you kept and the records of your shares a
 | `DIFFERS: ...` from `check-bundle -pack` | The claim is not what its reading and its pack give. The line says what differs. Ask the sender; do not read its numbers. |
 | `computes again, with a pack NOT accepted: ...` from `check-bundle -pack` | The numbers follow from the pack, and bean has no record of that pack. The check did not pass. See the next row. |
 | `the bundle holds no comparison: ...` from `check-bundle -pack` | The bundle passed, and it has nothing to compute again. The exit is 3 with `-pack`, and 0 without it. Read the lines above for a file or a flag that was not used. |
-| `NOT on record: the pack ...` from `check-bundle -pack` | As for `bean has no record of this pack`, above: pass the publisher's value with `-accept-pack <sha256>`. Do not pass the value that bean printed: that checks nothing. |
+| `NOT on record: the pack ...` from `check-bundle -pack` | As for `bean has no record of this pack`, above: pass the value from the publisher's own page with `-accept-pack <sha256>`. Do not pass the value that bean printed: that checks nothing. |
 | `REFUSED: the file ...` from `check-bundle -pack` | The file is not a pack that bean reads. Get the pack from its publisher. |
 | `-signer: NOT the signer that you gave` from `check-bundle` | Another identity signed the package. Check the eight words that you typed. If they are right, do not use the package. Ask the person for their identity words again, by another way than the package came. |
 | `-share: NOT the share that you gave` from `check-bundle` | The package holds another share, which can be an older one of the same person. Check the id that you gave. If it is right, ask the sender which share they sent. |
@@ -302,7 +303,7 @@ Saved comparisons, the reference files you kept and the records of your shares a
 | `this is not its passphrase, the file was changed, or it is not a key file` | Run the command again, and type the passphrase again. Nothing was changed. A lost passphrase is a lost key: make a new address, and ask for a new share. |
 | `it asks for scrypt work factor ..., and this bean does at most 20` | Another tool protected the file with more work. Open it with that tool, and protect the key again with `age -p`. |
 | `no key was made: bean address asks for a passphrase` | Run `bean address -out` yourself, in a terminal window. |
-| `-accept-pack ... does not count` | The line says why. Pass only the SHA-256 that the publisher states for a pack that a comparison names. |
+| `-accept-pack ... does not count` | The line says why. Pass only the SHA-256 that the publisher states on its own page, for a pack that a comparison names. |
 | Exit 3 from `check-bundle -pack` | The bundle passed. A comparison did not compute again or was not checked, or the bundle holds none. The lines after `bundle ok` say which. |
 | `not comparable: ...` in a row | The row says why, for example a unit that the pack does not take. bean converts no unit. |
 | `changed: ... this input says ...` | A newer report changed a value. If it is right, import again with `-corrections`. |
