@@ -144,7 +144,7 @@ Without that word, an assistant does nothing on the server or on the lab's netwo
    3. The owner reads the words of each event before it is signed. The title is free text, and it stays public.
    4. `nak event --sec <the encrypted key>` signs the events, and prints them to a file. No relay is named yet.
    5. `bean-packs find -file <that file>` and `bean-packs fetch` run a reader's path against the hosts. The `choices` of that run holds only the key that the page will state. So an event of another key gets no entry: `nak` signs with a default key when it gets none. An event with no mark gets no entry, and is counted as of another form.
-   6. **The owner's word, a second time.** The block for readers goes on the publisher's own page, with the key and each host, and no relay yet. The file of signed events goes on the pack host, beside the catalog, and the page links it. From here the key and the pointers are public.
+   6. **The owner's word, a second time.** The block for readers goes on the publisher's own page, with the key and each host, and no relay yet. The file of signed events goes on the pack host, beside the catalog, and the page links it. It gets there by the lab's own means, at an exact path that the host's settings name. From here the key and the pointers are public.
    7. The relay is tried on loopback, then closed in the lab. It must take events of kind 1063 from the key for pointers, and refuse each other key.
    8. **The owner's word, a third time.** The relay's port opens for reading, and `nak event <relay>` sends each signed event to it. Then the block on the page gains its `relay` line. A `relay` line for a relay that does not answer makes each reader's `find` fail.
    9. A person outside the lab runs `bean-packs find` and `fetch` against the relay and the hosts. They try to publish an event under a key of their own, and the relay must refuse it.
@@ -235,7 +235,7 @@ DECISIONS 338 has his answers of 2026-11-19. Each line below says what is decide
 - **The live lab setup still needs a trial** (H2).
 - **One hand holds everything** until a second person states the digests.
 - **What is published stays published.** A pack, a name, a stated key and a pointer cannot be called back. A stolen key cannot be called back either.
-- **The key comes from a page under the same TLS as the bytes.** Whoever holds that name can change the key, the pointers and the page together. A reader who recorded the key before is safe from that, and a new reader is not.
+- **The key comes from a page under the same TLS as the bytes.** Whoever holds that name can change the key, the pointers and the page together. A reader who recorded the key before finds no announcement of that key for a digest that a changed page adds, and can stop. A new reader cannot.
 - **A server in a lab has no promise of being up.** When it is down, each pointer leads nowhere. The packs can still be built from the survey's files.
 - **A name can pass to a stranger.** It lapses, or another takes it, or whoever answers for it turns. Each pointer keeps its `url` for good. The stranger sees each fetch, can get a certificate, and can serve other bytes. A reader who compares the SHA-256 with REFERENCE.md can tell whether the bytes are the ones that this repository names.
 - **The survey's files are on the survey's own host.** Nobody here keeps a copy for the day that it is gone (ROADMAP, "Later").
