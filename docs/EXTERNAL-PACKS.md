@@ -42,33 +42,47 @@ bean compare -pack pack.json
 bean compare -pack pack.json -accept-pack "<sha256>" -cohort <cohort> -type 'lab.*'
 ```
 
+Run the last line yourself. Pass the SHA-256 that the publisher states on its own page, and not the one that `bean` prints.
+
 When future peer pools publish packs, they use the same static layout and SHA-256 verification model.
 
 ## Find and fetch with bean-packs
 
 `bean-packs` is a separate program in [bean-courier](https://github.com/Conscious-Repository/bean-courier/blob/main/cmd/bean-packs/README.md). It finds a publisher's signed announcements of packs on Nostr relays. It fetches a pack by its SHA-256 from hosts that you chose. It holds no key, signs nothing, never runs `bean` and reads no log. `bean` itself stays offline (DECISIONS 369, 371).
 
-```sh
-go install github.com/Conscious-Repository/bean-courier/cmd/bean-packs@v0.1.0
-bean-packs help
-```
+An announcement is a Nostr event of kind 1063, signed by a key that the publisher keeps. It has one `x` tag with the pack's SHA-256, and the tag `t` with `bean-pack`. The tool shows the digest, the key, and the event's text as the key's own title. It shows nothing else of the event.
 
-- **An announcement** is a Nostr event of kind 1063, signed by a key that the publisher keeps. It has one `x` tag with the pack's SHA-256, and the tag `t` with `bean-pack`. The tool shows the digest, the key, and the event's text as the key's own title. It shows nothing else of the event.
-- **You write the file `choices` yourself,** with an editor. Copy the block from the publisher's own page: a `publisher` line with the key in hex, and `relay` and `host` lines. Add a name of your own after the key.
-- **Run `bean-packs list` yourself.** It shows each line as the tool reads it. Check each key whole against the publisher's page.
-- **`bean-packs find`** asks each relay for each key that you recorded, and shows each announcement that verifies. Its last lines count what it left out, and say what a signature does not show.
-- **`bean-packs fetch <sha256>`** asks only your `host` lines, in their order, and holds the bytes to the SHA-256. It writes `packs/<sha256>` in its folder. It prints a line for `bean` that shows the pack's menu, and reads no log.
-- **Then, at your own terminal:** `bean compare -pack <file>` with your readings. For a pack that `bean` has no record of, pass the SHA-256 from the publisher's own page with `-accept-pack`. `find` shows whether the key states the same one.
+A first run. Each step in bold is yours, at your own terminal.
 
-A signature that verifies says which file a key names. It does not say that a pack's numbers are true. The page and the announcement are one publisher's word, by two ways. The tool's README says what each relay and host learns.
+1. An assistant may install the tool, and run `bean-packs help`. That text has the form of the file and the rules for an assistant.
+
+   ```sh
+   go install github.com/Conscious-Repository/bean-courier/cmd/bean-packs@v0.1.0
+   bean-packs help
+   ```
+
+2. **Make the folder, and write the file `choices` with an editor.** Copy the block from the publisher's own page: a `publisher` line with the key in hex, and `relay` and `host` lines. Add a name of your own after the key.
+
+   ```sh
+   mkdir -m 700 ~/.bean-packs
+   ${EDITOR:-vi} ~/.bean-packs/choices
+   ```
+
+3. **Run `bean-packs list`.** It shows each line as the tool reads it. Check each key whole against the publisher's page.
+4. An assistant may run `bean-packs find` when you ask, and show you its output as printed. It asks each relay for each key that you recorded, and shows each announcement that verifies. When the page links a file of signed announcements, download it, and run `bean-packs find -file <that file>`. It dials no relay.
+5. An assistant may run `bean-packs fetch <sha256>` with a digest that you point at. It asks only your `host` lines, in their order, and holds the bytes to the SHA-256. It writes `packs/<sha256>`, and prints a line for `bean` that shows the pack's menu.
+6. **Compare the digest of the entry with the SHA-256 on the publisher's own page.** When they differ, or the page does not list it, stop and ask the publisher. Never copy a digest from `find`: a stolen key or a hostile relay makes the same entry.
+7. **Run `bean compare -pack <file>` with your readings.** For a pack that `bean` has no record of, pass the SHA-256 from the page with `-accept-pack`. The `sha256` that `bean` prints is the file's own, and not a value to pass.
+
+A signature that verifies says which file a key names. It does not say that a pack's numbers are true. The page and the announcement are one publisher's word, by two ways. A relay or a host can leave an announcement out, and `find` cannot show that it saw the latest. A relay learns each key that you recorded, and a host learns each digest that you ask it for. The tool's README has the rest.
 
 **Two folders with near names.** `~/bean-packs` in the quickstart above is a folder for `fetch.py`. `~/.bean-packs` is the folder of `bean-packs`, with `choices` and `packs/`. Its `packs/` has the layout that `bean coverage -assets` reads. `fetch.py` stays: it also fetches the guide for assays, which `bean-packs` does not.
 
-**For an assistant.** `bean-packs help` prints five rules. Rule 6 of [ONBOARDING.md](ONBOARDING.md) holds two of them: an assistant never changes `choices`, and never passes `-accept-pack`.
+**For an assistant.** `bean-packs help` prints five rules. Rule 6 of [ONBOARDING.md](ONBOARDING.md) holds the person's part of them for `bean`: an assistant never changes `choices`, and never passes `-accept-pack` or `-unknown-pack`.
 
 **Today.** On 2026-12-06, no publisher in the table below states a key for announcements. So `find` has nothing to show yet. The catalogs and `fetch.py` work as before.
 
-**For a publisher.** Sign one event of kind 1063 for each pack, with a key that you keep. The tool's README has the form, and an example that a made-up key signed. State the block for readers on your own page, beside each digest. Serve the signed events as a file, one on each line: `bean-packs find -file` reads it. A published event cannot be called back, and neither can a key that a page stated.
+**For a publisher.** Sign one event of kind 1063 for each pack, with a key that you keep. The tool's README has the form, and an example that a made-up key signed. State the block for readers on your own page, beside each digest. Serve the signed events as a file, one on each line, and link it from the page. A published event cannot be called back, and neither can a key that a page stated.
 
 ## Public catalogs
 
@@ -77,6 +91,8 @@ Each catalog below is run by an independent publisher. `bean` vouches for no hos
 | Publisher | Catalog URL | Notes |
 |---|---|---|
 | AION Biosciences (Stele) | `https://stele.aion.bio/catalog.json` | NHANES clinical packs (`pack/2` to `pack/4`), review pages, and rebuild scripts. Checksums are archived in [STELE-SHA256SUMS](STELE-SHA256SUMS). |
+
+[STELE-SHA256SUMS](STELE-SHA256SUMS) is a copy of that publisher's digests, kept in this repository by the same hand. It is a second way to the same word, and no check by a second party.
 
 The sections below record the pack digests and review links for Stele's published packs.
 
