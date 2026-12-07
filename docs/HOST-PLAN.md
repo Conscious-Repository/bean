@@ -115,7 +115,7 @@ Mirroring the two packs is a test of availability. A new source and a publisher'
 
 ### Blossom uploads and relay pointers
 
-For a trial of uploads or relay pointers, the author proposes this gate. Each stage starts on the owner's word at that time. Stages 3 and 4 need his word a second time, before the first act that cannot be taken back. The owner, or a person whom he names, does each act on the server. The stages are written with the keys of DECISIONS 371.
+For a trial of uploads or relay pointers, the author proposes this gate. Each stage starts on the owner's word at that time. Stage 3 needs his word a second time, before the first act that cannot be taken back. Stage 4 needs it before its file goes public, and a third time before the relay opens. The owner, or a person whom he names, does each act on the server. The stages are written with the keys of DECISIONS 371.
 
 Without that word, an assistant does nothing on the server or on the lab's network. It does none of these for this plan:
 
