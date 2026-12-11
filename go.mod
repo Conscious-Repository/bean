@@ -2,7 +2,7 @@ module github.com/Conscious-Repository/bean
 
 go 1.25.0
 
-toolchain go1.27.4
+toolchain go1.27.5
 
 require (
 	filippo.io/age v1.2.1
