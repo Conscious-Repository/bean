@@ -42,7 +42,33 @@ bean compare -pack pack.json
 bean compare -pack pack.json -accept-pack "<sha256>" -cohort <cohort> -type 'lab.*'
 ```
 
+The person runs the last line, at their own terminal. They pass the SHA-256 that the publisher states on its own page, and not the one that `bean` prints.
+
 When future peer pools publish packs, they use the same static layout and SHA-256 verification model.
+
+## Find and fetch with bean-packs
+
+`bean-packs` is a separate program in [bean-courier](https://github.com/Conscious-Repository/bean-courier/blob/main/cmd/bean-packs/README.md). It finds a publisher's signed announcements of packs on Nostr relays. It fetches a pack by its SHA-256 from hosts that you chose. It holds no key, signs nothing, never runs `bean` and reads no log. `bean` itself stays offline (DECISIONS 369, 371).
+
+**Today.** On 2026-12-06, no publisher in the table below states a key for announcements. So `find` has nothing to show yet. `find` needs a `publisher` line, and a `relay` line or `-file`. `fetch` needs only a `host` line. So today a person can write a `host` line for a host that they chose, such as the origin of a catalog below. Then they fetch a digest that the publisher's page lists. Which publisher and which host to believe is your choice: `bean` names none, and the tool names none.
+
+An announcement is a Nostr event of kind 1063, signed by a key that the publisher keeps. It has one `x` tag with the pack's SHA-256, and the tag `t` with `bean-pack`. The tool shows the digest, the key, and the event's text as the key's own title. It shows nothing else of the event.
+
+`bean-packs help` has the form of the file and the rules for an assistant. The steps in bold are yours, at your own terminal.
+
+1. **Write the file `choices` with an editor,** in a folder that you make: `mkdir -m 700 ~/.bean-packs`. Copy the block from the publisher's own page, and add a name of your own after the key.
+2. **Run `bean-packs list`,** and check each key whole against the publisher's page.
+3. Ask your assistant to run `bean-packs find`, and point at an entry. Then ask it to run `bean-packs fetch <sha256>` with that digest. `fetch` prints a line for `bean`, `bean compare -pack '<file>'`, with the path of the file. When you ask, the assistant may run it: it shows the pack's cohorts and types, and reads no log.
+4. **Compare the digest with the SHA-256 on the publisher's own page.** When they differ, or the page does not list it, stop and ask the publisher. Never copy a digest from `find`: a stolen key makes the same entry, and a relay can show one that its publisher withdrew.
+5. **Run the comparison,** with the SHA-256 from the page and a cohort that you pick from the pack's menu: `bean compare -pack <file> -accept-pack <sha256> -cohort <cohort> -type 'lab.*'`. The `sha256` that `bean` prints is the file's own, and not a value to pass.
+
+When you ask, an assistant may install the tool with `go install github.com/Conscious-Repository/bean-courier/cmd/bean-packs@v0.1.0`. Rules 6 and 7 of [ONBOARDING.md](ONBOARDING.md) say what it never does.
+
+A signature that verifies says which file a key names. It does not say that a pack's numbers are true. The page and the announcement are one publisher's word, by two ways. The key, the hosts and the digests all come from one page: a new reader cannot tell a page that another changed. A relay or a host can leave an announcement out. `find` shows no date, and still shows an announcement that its publisher withdrew. Only the page says what is current. A relay learns each key that you recorded, and a host learns each digest that you ask it for. The tool's README says more.
+
+**Two folders with near names.** `~/bean-packs` in the quickstart above is a folder for `fetch.py`. `~/.bean-packs` is the folder of `bean-packs`, with `choices` and `packs/`. `bean coverage -assets ~/.bean-packs/packs` reads its packs. `fetch.py` stays: it also fetches the guide for assays, which `bean-packs` does not.
+
+**For a publisher.** The tool's README has the form of an announcement, and of the block for readers on your own page. A published event cannot be called back, and neither can a key that a page stated.
 
 ## Public catalogs
 
@@ -51,6 +77,8 @@ Each catalog below is run by an independent publisher. `bean` vouches for no hos
 | Publisher | Catalog URL | Notes |
 |---|---|---|
 | AION Biosciences (Stele) | `https://stele.aion.bio/catalog.json` | NHANES clinical packs (`pack/2` to `pack/4`), review pages, and rebuild scripts. Checksums are archived in [STELE-SHA256SUMS](STELE-SHA256SUMS). |
+
+This publisher's own pages are its catalog and its review pages, which the same host serves. [STELE-SHA256SUMS](STELE-SHA256SUMS) and the digests below are a copy of them, kept in this repository by the same hand. A copy is a second way to the same word, and no check by a second party.
 
 The sections below record the pack digests and review links for Stele's published packs.
 
@@ -84,7 +112,7 @@ Stele’s current 13-, 20- and 23-measure releases use `pack/2`. Clinical rows r
 | 20 | `7460c20ceab711ded88e9ad7f0dc676f5708d6f7ccf258f9d8c02fd15bf52692` |
 | 23 | `05dc27e6e78429e80b373cf1f04e9d4ee2ca4925f42391c43f6fea3d1bd5f93e` |
 
-Use the [source and matching review](https://stele.aion.bio/core/review.html) and verify the chosen download against [these checksums](STELE-SHA256SUMS). The ordinary Bean reader treats these as externally curated packs. After verifying the digest, pass it with `-accept-pack` to bean and to the independent verifier.
+Use the [source and matching review](https://stele.aion.bio/core/review.html) and verify the chosen download against the digest on that review page. [These checksums](STELE-SHA256SUMS) must agree with it: when they differ, stop. The ordinary Bean reader treats these as externally curated packs. After verifying the digest, the person passes it with `-accept-pack` to bean and to the independent verifier, at their own terminal.
 
 The original Bean builder and the [archive](https://stele.aion.bio/archive.html) reproduce historical claims. A reader replaying one must fetch the digest in that claim.
 
@@ -97,7 +125,7 @@ a72b2a0933f7feba57cb24ce1461c278168a7dd619b31ba7566ab87bc50c714e
 ```
 
 The file uses `pack/1` to check the source and printed panel for ambiguous test names. Bean 0.8.3 and later read this format.
-Bean treats this as an external pack. Verify the digest above. Then pass it with `-accept-pack` to bean and to the independent verifier.
+Bean treats this as an external pack. Verify the digest on the publisher's page, which the copy above repeats. Then the person passes it with `-accept-pack` to bean and to the independent verifier, at their own terminal.
 The [release review](https://stele.aion.bio/iron/review.html) gives the source files, both builders, and the rule for each iron measurement.
 
 ## Aion's fasting glucose and lipid pack

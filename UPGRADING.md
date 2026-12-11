@@ -38,7 +38,7 @@ Do not run `purge` or `gc` on the copies. Only they erase anything.
 
 ## Changes
 
-### 0.8.10 (not released)
+### 0.8.10 (2026-12-04)
 
 No record changes, and `bean verify`, `bean ls` and `bean rotate` print the same for an existing log with no permission. One record gains an optional member: a share under a standing permission ([DECISIONS 370](docs/DECISIONS.md)).
 
