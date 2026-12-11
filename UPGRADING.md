@@ -38,6 +38,16 @@ Do not run `purge` or `gc` on the copies. Only they erase anything.
 
 ## Changes
 
+### 0.8.11 (not released)
+
+No record changes, and `bean verify`, `bean ls` and `bean rotate` print the same for an existing log ([DECISIONS 372](docs/DECISIONS.md)).
+
+- **bean builds with Go 1.27.5.** Go downloads it on the first build. It mends two faults in Go's standard library, which a check of 0.8.10 named.
+- **One fault is in Go's reader of JSON.** A crafted input can make it use much memory and time. bean reads JSON in `bean import`, in an export, from an assistant over `bean mcp`, and in a coverage source.
+- **The other fault is in Go's HTTP/2 code.** bean runs no server and makes no request. The check names it through a path that bean does not take.
+- **`source.adapter` of a record that bean writes says `bean@0.8.11`.**
+- **Copy the rules for your assistant again.** [ONBOARDING.md](docs/ONBOARDING.md) gained rules 6 and 7 after 0.8.10, for `bean-packs`. They say what an assistant does with `choices`, `-accept-pack` and `-unknown-pack`.
+
 ### 0.8.10 (2026-12-04)
 
 No record changes, and `bean verify`, `bean ls` and `bean rotate` print the same for an existing log with no permission. One record gains an optional member: a share under a standing permission ([DECISIONS 370](docs/DECISIONS.md)).
