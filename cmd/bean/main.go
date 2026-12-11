@@ -64,6 +64,15 @@ Share
                                 one file that only its reader can open, with
                                 six words that you give them. With -for: one
                                 file that is sealed to the reader's address.
+  share -permit <label> [-again <share id>] [-note <text>] [<id>...]
+                                Share what waits under a standing permission.
+                                It shows the list and asks, on a terminal.
+  permit make -for <address> -label <name> -type <type>... -since <time> -out <folder> [-continue <share id>]
+                                State once to whom later results of these
+                                types go. Asks for the address words.
+  permit show [-json] [<label>] Show permissions. With a label, the exit is 0
+                                when it is in force.
+  permit stop <label>|<series>  Take a permission back. Deletes nothing.
   address -out <new file> [-plain] | -key <file>
                                 Make a key file and its address, for packages
                                 that are sealed to you. On a terminal it asks
@@ -141,7 +150,8 @@ var syntax = map[string]string{
 	"ls":            "ls [-type <t>] [-since <time>] [-until <time>] [-author me|agent|<id>|<npub>] [-all] [-json]",
 	"show":          "show <id>",
 	"verify":        "verify",
-	"share":         "share -out <new folder or file> [-seal | -for <address> [-address-words \"<eight words>\"]] [-files] [-note <text>] [-yes] <id>... | -type <type> [-since <time>] [-until <time>]",
+	"share":         "share -out <new folder or file> [-seal | -for <address> [-address-words \"<eight words>\"]] [-files] [-note <text>] [-yes] <id>... | -type <type> [-since <time>] [-until <time>]\n       bean [-dir <folder>] share -permit <label> [-again <share id>] [-note <text>] [<id>...]",
+	"permit":        "permit make -for <address> -label <name> -type <type>... -since <time> -out <folder> [-continue <share id>] | permit show [-json] [<label>] | permit stop <label> | <series>",
 	"address":       "address -out <new key file> | address -key <key file>",
 	"check-bundle":  "check-bundle [-key <key file>] [-signer \"<eight identity words>\"|<identity id>] [-share <share id>] [-unpack <new folder>] [-pack <file>]... [-accept-pack <sha256>]... <folder, zip file or sealed package>",
 	"reply":         "reply -to <what you received> [-key <key file>] [-for <address> [-address-words \"<eight words>\"] [-yes]] -out <new file> <id> <note> [<id> <note>]...",
@@ -369,6 +379,8 @@ func main() {
 		cmdShare(s, rest)
 	case "address":
 		cmdAddress(s, rest)
+	case "permit":
+		cmdPermit(s, rest)
 	case "check-bundle":
 		cmdCheckBundle(rest)
 	case "reply":
@@ -599,7 +611,7 @@ var needsLog = map[string]bool{
 	"whoami": true, "add": true, "append": true, "blob": true, "ls": true, "show": true,
 	"verify": true, "mcp": true, "import": true, "export": true, "check-words": true,
 	"rotate": true, "purge": true, "gc": true, "migrate": true, "share": true,
-	"reply": true, "accept": true, "unpair": true,
+	"reply": true, "accept": true, "unpair": true, "permit": true,
 }
 
 // hasLog reports whether the folder holds a log: an identity, or synced

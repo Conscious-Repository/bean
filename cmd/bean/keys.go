@@ -273,6 +273,18 @@ func cmdRotate(s *core.Store, args []string, restore bool) {
 	}
 	fmt.Println("rotated to", res.NewKey)
 	fmt.Printf("sealed %d\n", len(res.Sealed))
+	// A standing permission holds while the key stays (DECISIONS 370). With
+	// none, rotate prints as it did before.
+	permits, _ := s.ReadPermits()
+	ended := 0
+	for _, p := range permits {
+		if !p.Stopped {
+			ended++
+		}
+	}
+	if ended > 0 {
+		fmt.Printf("standing permissions not in force now: %d. Run bean permit make for each that you want to keep, with the address words. Tell each reader your new key, by another way than a package. A package that waits was signed by your old key: bean permit show names it, and bean permit stop moves it aside.\n", ended)
+	}
 	if *export != "" {
 		// The keys are back, so the export's files can be encrypted again.
 		ir, err := s.ImportExportAll(*export)
@@ -280,6 +292,14 @@ func cmdRotate(s *core.Store, args []string, restore bool) {
 			fail(fmt.Errorf("restored, but the files did not come back: %w; run bean import-export %s", err, *export))
 		}
 		fmt.Printf("imported %d files from the export\n", ir.Blobs)
+	}
+	// The terms of a standing permission stay with the machine (DECISIONS
+	// 370). With no share under one, this prints nothing.
+	if !restore {
+		return
+	}
+	if n := seriesWithoutTerms(s); n > 0 {
+		fmt.Printf("standing permissions with shares in this log and no terms on this machine: %d. To go on with one, run bean permit make with -continue and the id of its last share.\n", n)
 	}
 }
 
@@ -414,6 +434,9 @@ func cmdMigrate(s *core.Store, args []string) {
 		fail(err)
 	}
 	fmt.Printf("migrated %d records, %d blobs, %d blobs missing\n", res.Records, res.Blobs, res.MissingBlobs)
+	if n := seriesWithoutTerms(core.Open(pos[0])); n > 0 {
+		fmt.Printf("standing permissions whose shares moved: %d. Their terms stay with the old log: stop each there. A moved share lists the old ids, so a permission made here again sends each covered record again, with a review.\n", n)
+	}
 	if res.Disputed > 0 {
 		fmt.Printf("%d of them moved with the old value, because only one side of the freeze corrected them: look for context.migrated_disputed_by\n", res.Disputed)
 	}

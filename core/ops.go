@@ -111,6 +111,10 @@ type writer struct {
 	corrections bool
 	// importer: the input is the output of an importer that bean ran.
 	importer bool
+	// share: bean share signs a share record (SignPartial). No other path
+	// writes one: a share record of a standing permission is the log's
+	// list of what went to a reader (DECISIONS 370).
+	share bool
 }
 
 func (s *Store) appendWith(l *Loaded, w writer, in io.Reader) (AppendResult, error) {
@@ -308,6 +312,9 @@ func (s *Store) completePartial(w writer, line, dedupeKey []byte, lineNo int) (o
 		if err := importable(obj, w.identity); err != nil {
 			return nil, nil, fmt.Errorf("%w: line %d", err, lineNo)
 		}
+	}
+	if typ, _ := obj["type"].(string); typ == "share" && !w.share {
+		return nil, nil, fmt.Errorf("bad type: share: only bean share writes a share record: line %d", lineNo)
 	}
 	obj["v"] = 0.0
 	obj["nonce"] = NewNonce()

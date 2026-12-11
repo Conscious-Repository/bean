@@ -13,7 +13,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../.." && pwd)
 PY=${PY:-python3}
 NODE=${NODE:-node}
-T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+T=$(mktemp -d); trap 'git -C "$ROOT" worktree remove --force "$T/v089" >/dev/null 2>&1; rm -rf "$T"' EXIT
 (cd "$ROOT" && go build -o "$T/bin/" ./cmd/bean ./cmd/bean-import-nhanes) || { echo "build failed"; exit 1; }
 command -v "$NODE" >/dev/null || { echo "node is needed, to run the page's check without a browser"; exit 1; }
 (cd "$ROOT" && go run ./tools/page -o "$T/bean-check.html" >/dev/null) || { echo "page build failed"; exit 1; }
@@ -216,6 +216,48 @@ open(sys.argv[2], "wb").write(d)' "$T/forkey.bean" "$T/v.bean" "$change"
   if [ "$change" = grease ] && ! grep -q 'has 2 stanzas' "$T/go.txt"; then echo "DIFFER: a stanza for a key with one more is not said to be two stanzas"; rc=1; fi
 done
 grep -aq "$(echo "$R1" | cut -c8-30)" "$T/forkey.bean" && { echo "DIFFER: a package for a key shows a record's id in the clear"; rc=1; }
+# A package under a standing permission carries context.series, which no
+# rule of a bundle reads. bean, the Python opener and checker, and release
+# 0.8.9 must each pass it. bean permit make and bean share -permit need a
+# terminal: tty.py gives them one and answers each prompt.
+cat >"$T/tty.py" <<'PY'
+import os, pty, select, sys
+# tty.py <prompt> <answer> ... -- <command>: answer each prompt in turn.
+i = sys.argv.index("--")
+pairs = [(sys.argv[k].encode(), sys.argv[k + 1].encode()) for k in range(1, i, 2)]
+pid, fd = pty.fork()
+if pid == 0:
+    os.execvp(sys.argv[i + 1], sys.argv[i + 1:])
+seen = b""
+while True:
+    if not select.select([fd], [], [], 20)[0]:
+        os.kill(pid, 9)
+        break
+    try:
+        got = os.read(fd, 4096)
+    except OSError:
+        break
+    if not got:
+        break
+    seen += got
+    if pairs and pairs[0][0] in seen:
+        seen = seen[seen.index(pairs[0][0]) + len(pairs[0][0]):]
+        os.write(fd, pairs.pop(0)[1] + b"\n")
+sys.exit(os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]))
+PY
+PL=$T/permitlog; mkdir -p "$PL" "$T/outbox"
+bean -dir "$PL" init >/dev/null 2>&1 && bean -dir "$PL" add lab.ldl 120 -unit mg/dL -at 2026-11-08 >/dev/null 2>&1 || { echo "the log for a permission failed"; exit 1; }
+"$PY" -I "$T/tty.py" "reader gave you, then Enter:" "$AW" "? [y/N] " y -- bean -dir "$PL" permit make -for "$ADDR" -label Ana -type 'lab.*' -since 2026-11-01 -out "$T/outbox" >"$T/err" 2>&1 || { echo "permit make failed: $(cat "$T/err")"; exit 1; }
+"$PY" -I "$T/tty.py" "? [y/N] " y -- bean -dir "$PL" share -permit Ana >"$T/err" 2>&1 || { echo "share -permit failed: $(cat "$T/err")"; exit 1; }
+PK=$(ls "$T/outbox"/*.bean)
+keyopens "a package under a standing permission, with its key" "$PK" "$T/reader.key" ok
+"$PY" -I "$HERE/unseal.py" -key "$T/reader.key" "$PK" "$T/opened" >/dev/null 2>&1
+grep -lq '"series":"[0-9a-f]\{32\}"' "$T"/opened/objects/*/*.json || { echo "DIFFER: the share under a permission carries no series"; rc=1; }
+if git -C "$ROOT" rev-parse -q --verify v0.8.9 >/dev/null; then
+  git -C "$ROOT" worktree add -q --detach "$T/v089" v0.8.9 && (cd "$T/v089" && go build -o "$T/v089bin/" ./cmd/bean) || { echo "the build of 0.8.9 failed"; exit 1; }
+  git -C "$ROOT" worktree remove --force "$T/v089"
+  n=$((n + 1)); "$T/v089bin/bean" check-bundle -key "$T/reader.key" "$PK" >"$T/old.txt" 2>&1 </dev/null || { echo "DIFFER: release 0.8.9 refuses a package under a permission"; tail -2 "$T/old.txt"; rc=1; }
+fi
 # Key files of many shapes: bean and the Python opener read the same ones
 # as a key, and refuse the same ones.
 for shape in good crlf comment-first vt-after ff-after fs-after cr-in-comment cr-cr-lf lower two none space-after blank-lines other-letters long-after second-late; do
@@ -343,20 +385,32 @@ damage "$T/plain"; forge '{"type":"lab.cholesterol-total","author":"'$ME'","subj
 both "a forged record under the person's name" "$T/d" bad
 
 # A share record that the person's own key signed, and that is not as
-# SHARE.md says: bean append signs anything. Each is refused by both, and
-# the Python checker says so without a traceback.
+# SHARE.md says. bean append refuses the type share since 0.8.10, so
+# writer.py signs it with the log's key, as an older bean or any program
+# that holds the key can. Each is refused by both, and the Python checker
+# says so without a traceback.
 craft() {
-  "$PY" -I - "$T/plain" "$1" >"$T/crafted.jsonl" <<'PYEOF'
-import glob, json, sys
-r = next(x for x in (json.load(open(p)) for p in glob.glob(sys.argv[1] + "/objects/*/*.json")) if x["type"] == "share")
-c, v = r["context"], r["value"]
-exec(sys.argv[2])
-print(json.dumps({"type": "share", "value": v, "times": {"observed": r["times"]["observed"]},
-                  "source": {"system": "bean-share", "adapter": "x@1", "ref": None}, "context": c}))
-PYEOF
   shares() { b ls -json -type share | "$PY" -I -c 'import sys, json; print("\n".join(sorted(json.loads(l)["id"] for l in sys.stdin)))'; }
   shares >"$T/before.txt"
-  b append <"$T/crafted.jsonl" >/dev/null 2>&1 || { echo "craft: append failed"; exit 1; }
+  "$PY" -I - "$HERE" "$T/plain" "$L" "$ME" "$1" <<'PYEOF' || { echo "craft: the record was not signed"; exit 1; }
+import glob, json, os, sys
+sys.path.insert(0, sys.argv[1])
+from writer import Key
+from beanverify import canonical, record_id
+r = next(x for x in (json.load(open(p)) for p in glob.glob(sys.argv[2] + "/objects/*/*.json")) if x["type"] == "share")
+c, v = r["context"], r["value"]
+exec(sys.argv[5])
+alg, hx = open(os.path.join(sys.argv[3], "local", "signing-key")).read().strip().split(":")
+key = Key(bytes.fromhex(hx))
+n = {"v": 0, "nonce": os.urandom(16).hex(), "type": "share", "subject": sys.argv[4], "author": sys.argv[4], "kid": key.pub,
+     "value": v, "times": {"observed": r["times"]["observed"], "imported": "2026-11-09T12:00:00Z"},
+     "source": {"system": "bean-share", "adapter": "x@1", "ref": None}, "context": c}
+n["id"] = record_id(n)
+n["sig"] = key.sign(n["id"])
+h = n["id"][7:]
+os.makedirs(os.path.join(sys.argv[3], "objects", h[:2]), exist_ok=True)
+open(os.path.join(sys.argv[3], "objects", h[:2], h[2:] + ".json"), "wb").write(canonical(n).encode())
+PYEOF
   NEW=$(shares | comm -13 "$T/before.txt" -)
   [ "$(echo "$NEW" | grep -c sha256:)" = 1 ] || { echo "craft: no new share record for $2"; exit 1; }
   damage "$T/plain"; rm $(grep -l '"type":"share"' "$T"/d/objects/*/*.json)

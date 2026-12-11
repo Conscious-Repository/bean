@@ -120,7 +120,20 @@ func cmdShare(s *core.Store, args []string) {
 	seal := fs.Bool("seal", false, "write one file that only its reader can open, with six words")
 	forFlag := fs.String("for", "", "seal to this address of the reader: one file that the key file of that address opens")
 	wordsFlag := fs.String("address-words", "", "with -for: the eight address words that the reader gave you")
+	permit := fs.String("permit", "", "share what waits under the standing permission of this label")
+	again := fs.String("again", "", "with -permit: also the records that this earlier share of the permission listed")
 	pos, err := parseInterspersed(fs, args)
+	if err == nil {
+		shareGiven := map[string]bool{}
+		fs.Visit(func(f *flag.Flag) { shareGiven[f.Name] = true })
+		switch {
+		case shareGiven["permit"]:
+			cmdSharePermit(s, *permit, *again, *note, pos, shareGiven)
+			return
+		case shareGiven["again"]:
+			badArg(errors.New("-again goes with -permit <label>"))
+		}
+	}
 	if err != nil || *outFlag == "" || (len(pos) == 0 && *typ == "") || (*typ == "" && (*since != "" || *until != "")) {
 		usage()
 	}
@@ -218,13 +231,7 @@ func cmdShare(s *core.Store, args []string) {
 	case *seal:
 		ctx["seal"] = bundle.SealPassphrase
 	}
-	line := core.Canonical(map[string]any{
-		"type":    bundle.ShareType,
-		"value":   map[string]any{"n": float64(len(shared)), "unit": "{record}"},
-		"times":   map[string]any{"observed": map[string]any{"start": s.Now().Truncate(time.Minute).Format(time.RFC3339), "precision": "minute"}},
-		"source":  map[string]any{"system": shareSystem, "adapter": core.Adapter, "ref": nil},
-		"context": ctx,
-	})
+	line := shareRecordLine(s, len(shared), ctx)
 	if len(line) > core.MaxRecordSize-4096 {
 		fail(fmt.Errorf("%d records are too many for one share: its list would not fit one record. Share fewer at a time, for example by -since and -until", len(shared)))
 	}
@@ -393,6 +400,9 @@ type shareChoice struct {
 	proof     []*core.Record          // identity records and pairings
 	pairings  int                     // how many of proof are pairings
 	keepsFile int                     // records that a type did not pick: they keep a file
+	marks     map[string]string       // under a permission: what a row says after it
+	keyLines  []string                // under a permission: the lines of a seal to an address
+	hint      string                  // under a permission: the line before the question
 }
 
 // chooseForShare decides what a share holds: the records that the person
@@ -528,6 +538,13 @@ func chooseForShare(s *core.Store, l *core.Loaded, recs []*core.Record, pos []st
 	// The records that show which keys speak for the person, and which
 	// agents the person paired, for the readings an agent signed. The share
 	// record lists them too, so that none can be taken out or put in.
+	proof, pairings := shareProof(l, shared)
+	return shareChoice{deleted: deleted, chosen: chosen, broughtBy: broughtBy, leftOut: leftOut, shared: shared, kept: kept, distinct: distinct, proof: proof, pairings: pairings, keepsFile: keepsFile}
+}
+
+// shareProof returns the identity records of the person, and the pairings
+// of the agents that signed a shared record, with the count of pairings.
+func shareProof(l *core.Loaded, shared []*core.Record) ([]*core.Record, int) {
 	authors := map[string]bool{}
 	for _, r := range shared {
 		authors[r.Author] = true
@@ -545,7 +562,18 @@ func chooseForShare(s *core.Store, l *core.Loaded, recs []*core.Record, pos []st
 			pairings++
 		}
 	}
-	return shareChoice{deleted, chosen, broughtBy, leftOut, shared, kept, distinct, proof, pairings, keepsFile}
+	return proof, pairings
+}
+
+// shareRecordLine is the partial line of a share record: what bean signs.
+func shareRecordLine(s *core.Store, n int, ctx map[string]any) []byte {
+	return core.Canonical(map[string]any{
+		"type":    bundle.ShareType,
+		"value":   map[string]any{"n": float64(n), "unit": "{record}"},
+		"times":   map[string]any{"observed": map[string]any{"start": s.Now().Truncate(time.Minute).Format(time.RFC3339), "precision": "minute"}},
+		"source":  map[string]any{"system": shareSystem, "adapter": core.Adapter, "ref": nil},
+		"context": ctx,
+	})
 }
 
 // reviewShare says what stays home, shows the person what leaves, and asks.
@@ -623,7 +651,7 @@ func reviewShare(s *core.Store, l *core.Loaded, c shareChoice, out string, files
 		fmt.Fprintf(w, "To share, into %s:\n", out)
 		// What the person chose comes first, then what comes along with it.
 		row := func(r *core.Record) string {
-			return fmt.Sprintf("  %s  %s  %s  %s", whenText(r), r.Type, safe(strings.TrimSpace(recordText(r, currentRecord(l))+"  "+byText(r, l.ID, labels))), r.ID[7:19])
+			return fmt.Sprintf("  %s  %s  %s  %s", whenText(r), r.Type, safe(strings.TrimSpace(recordText(r, currentRecord(l))+"  "+byText(r, l.ID, labels))), r.ID[7:19]) + c.marks[r.ID]
 		}
 		for _, r := range shared {
 			if broughtBy[r.ID] == "" {
@@ -672,11 +700,19 @@ func reviewShare(s *core.Store, l *core.Loaded, c shareChoice, out string, files
 			fmt.Fprintln(w, "A bundle is a disclosure: it is not encrypted, and once sent it cannot be taken back. Each record carries your identity id, so two bundles of yours can be linked. With -seal it is one encrypted file.")
 		}
 		if forKey {
-			for _, line := range forKeyLines {
+			lines := forKeyLines
+			if c.keyLines != nil {
+				lines = c.keyLines
+			}
+			for _, line := range lines {
 				fmt.Fprintln(w, line)
 			}
 		}
-		fmt.Fprintln(w, "To leave a record out, answer n. Then share again with only the records that you want: name them by their ids, or narrow -type with -since and -until.")
+		if c.hint != "" {
+			fmt.Fprintln(w, c.hint)
+		} else {
+			fmt.Fprintln(w, "To leave a record out, answer n. Then share again with only the records that you want: name them by their ids, or narrow -type with -since and -until.")
+		}
 		fmt.Fprintf(w, "Share %d records? [y/N] ", len(shared))
 		if !confirmed(stdin) {
 			fail(errors.New("nothing was written: not shared"))
@@ -694,11 +730,14 @@ func reviewShare(s *core.Store, l *core.Loaded, c shareChoice, out string, files
 	return l
 }
 
+// forKeyGateLine is the line of the review on the gate of the address words.
+const forKeyGateLine = "bean checked only that the address words belong to the address."
+
 // forKeyLines are what the review says of a package that is sealed to an
 // address, before it asks.
 var forKeyLines = []string{
 	"The package is sealed to an address. Whoever holds the key file of that address can open it.",
-	"bean checked only that the address words belong to the address.",
+	forKeyGateLine,
 	"A reader with only a browser, or with an earlier bean, cannot open it. Such a reader needs a package that is sealed with words.",
 	"If the reader's key file has no passphrase, a program that runs as the reader opens it with no word typed. bean cannot tell whether it has one.",
 	"It stays closed only while the key file stays with the reader and the cipher holds. That is so for as long as any copy of the file exists.",
@@ -1214,6 +1253,10 @@ func (e expect) against(res bundle.Result) ([]string, bool) {
 	return e.againstWith(shareExpectSpec, res.Words, res.Identity, res.Share)
 }
 
+// signerAloneLine is what -signer with no -share shows of a share: under a
+// standing permission no share id comes by another way (DECISIONS 370).
+const signerAloneLine = "-signer alone shows who signed. It does not show which share this is, whether it is the latest, or whether one is missing. An older share of this signer passes too, also one made for another reader and sealed again to you, and one that is not sealed at all. So does one that someone who holds a key that the signer retired makes today, with values that the signer never wrote. A value that the signer corrected or deleted since can show here as current. The time of the share is the signer's clock. The identity words and the key must come to you by another way than the package. Note the key that signed, above: when another key shows, ask the signer. A key that the signer retired because it was stolen still shows as the noted one, until the signer tells you their new key. When it matters, ask them for the whole id of the share, by another way than the package came: -share <id> then refuses any other."
+
 // againstWith compares a bundle or reply that passed its check with what
 // the reader expects. It gives a line for each part that the reader gave,
 // and reports whether each such part is so. Eight words are 88 bits of the
@@ -1240,6 +1283,9 @@ func (e expect) againstWith(spec expectSpec, gotWords, gotIdentity, gotID string
 	default:
 		ok = false
 		lines = append(lines, fmt.Sprintf("%s: NOT the %s that you gave. The %s id above is not the id that you gave, and it can be an older %s of the same signer. Check the id that you gave. If it is right, do not %s. Ask the signer which %s they sent, by another way than the %s came.", spec.idFlag, spec.kind, spec.kind, spec.kind, spec.useAction, spec.kind, spec.thing))
+	}
+	if ok && spec.kind == "share" && e.id == "" && (e.words != "" || e.identity != "") {
+		lines = append(lines, signerAloneLine)
 	}
 	if ok {
 		lines = append(lines, fmt.Sprintf("That is all that these lines show. They do not show that %s is true. What you gave is only as good as the way it came to you.", spec.claimNoun))
