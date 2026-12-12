@@ -38,11 +38,23 @@ Do not run `purge` or `gc` on the copies. Only they erase anything.
 
 ## Changes
 
-### 0.8.11 (not released)
+### 0.8.12 (not released)
+
+No record changes, and `bean verify`, `bean ls` and `bean rotate` print the same for an existing log ([DECISIONS 373](docs/DECISIONS.md)).
+
+- **An install by version now builds with Go 1.27.5 too.** `go.mod` asks for it in its `go` line. Go reads that line for `go install ...@latest` as well as in a clone.
+- **0.8.11 named go1.27.5 only in its `toolchain` line.** Go reads that line in a clone, and not for `go install ...@v0.8.11`. That build used your own Go, if it was 1.25 or later.
+- **An older Go, from 1.21 on, downloads go1.27.5 for the build.** With `GOTOOLCHAIN=local` it stops, and prints `requires go >= 1.27.5`. Then install Go 1.27.5 or later.
+- **The `go` line also sets the defaults of Go's `GODEBUG` settings.** They are now those of Go 1.27. bean reaches one: `bean coverage` refuses a URL with a second colon in its host.
+- **An example of such a URL is `https://a.b:80:80/`.** 0.8.11 took it, and read its host as `a.b:80`. Now the source selection is refused, as for any other bad URL.
+- **A Go module that requires bean must now say `go 1.27.5` or later.**
+- **`source.adapter` of a record that bean writes says `bean@0.8.12`.**
+
+### 0.8.11 (2026-12-11)
 
 No record changes, and `bean verify`, `bean ls` and `bean rotate` print the same for an existing log ([DECISIONS 372](docs/DECISIONS.md)).
 
-- **bean builds with Go 1.27.5.** Go downloads it on the first build. It mends two faults in Go's standard library, which a check of 0.8.10 named.
+- **bean builds with Go 1.27.5 in a clone.** `go install ...@v0.8.11` builds with your own Go, if it is 1.25 or later: see 0.8.12. Go 1.27.5 mends two faults in Go's standard library, which a check of 0.8.10 named.
 - **One fault is in Go's reader of JSON.** A crafted input can make it use much memory and time. bean reads JSON in `bean import`, in an export, from an assistant over `bean mcp`, and in a coverage source.
 - **The other fault is in Go's HTTP/2 code.** bean runs no server and makes no request. The check names it through a path that bean does not take.
 - **`source.adapter` of a record that bean writes says `bean@0.8.11`.**

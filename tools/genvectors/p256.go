@@ -23,6 +23,7 @@ func newP256(d []byte) (*ecdsa.PrivateKey, error) {
 		return nil, errors.New("bad key")
 	}
 	pub := ek.PublicKey().Bytes() // 0x04 || X || Y
+	//lint:ignore SA1019 d was just checked by ecdh. go 1.27.5 made this a finding (DECISIONS 373).
 	k := &ecdsa.PrivateKey{D: new(big.Int).SetBytes(d)}
 	k.Curve = elliptic.P256()
 	k.X, k.Y = new(big.Int).SetBytes(pub[1:33]), new(big.Int).SetBytes(pub[33:])
