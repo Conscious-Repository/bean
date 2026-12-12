@@ -53,6 +53,7 @@ func ParseKey(tagged string) (*Key, error) {
 		if x == nil {
 			return nil, ErrBadKey
 		}
+		//lint:ignore SA1019 x and y come from UnmarshalCompressed, a point on the curve. go 1.27.5 made this a finding (DECISIONS 373).
 		return &Key{Alg: alg, ecdsa: &ecdsa.PublicKey{Curve: elliptic.P256(), X: x, Y: y}}, nil
 	case "secp256k1":
 		pk, err := parseSecp256k1Key(hx)
