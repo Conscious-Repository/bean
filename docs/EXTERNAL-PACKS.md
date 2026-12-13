@@ -62,7 +62,7 @@ An announcement is a Nostr event of kind 1063, signed by a key that the publishe
 4. **Compare the digest with the SHA-256 on the publisher's own page.** When they differ, or the page does not list it, stop and ask the publisher. Never copy a digest from `find`: a stolen key makes the same entry, and a relay can show one that its publisher withdrew.
 5. **Run the comparison,** with the SHA-256 from the page and a cohort that you pick from the pack's menu: `bean compare -pack <file> -accept-pack <sha256> -cohort <cohort> -type 'lab.*'`. The `sha256` that `bean` prints is the file's own, and not a value to pass.
 
-When you ask, an assistant may install the tool with `go install github.com/Conscious-Repository/bean-courier/cmd/bean-packs@v0.1.0`. Rules 6 and 7 of [ONBOARDING.md](ONBOARDING.md) say what it never does.
+When you ask, an assistant may install the tool with `go install github.com/Conscious-Repository/bean-courier/cmd/bean-packs@v0.1.1`. Rules 6 and 7 of [ONBOARDING.md](ONBOARDING.md) say what it never does.
 
 A signature that verifies says which file a key names. It does not say that a pack's numbers are true. The page and the announcement are one publisher's word, by two ways. The key, the hosts and the digests all come from one page: a new reader cannot tell a page that another changed. A relay or a host can leave an announcement out. `find` shows no date, and still shows an announcement that its publisher withdrew. Only the page says what is current. A relay learns each key that you recorded, and a host learns each digest that you ask it for. The tool's README says more.
 

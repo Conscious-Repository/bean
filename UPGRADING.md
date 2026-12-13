@@ -38,7 +38,7 @@ Do not run `purge` or `gc` on the copies. Only they erase anything.
 
 ## Changes
 
-### 0.8.12 (not released)
+### 0.8.12 (2026-12-13)
 
 No record changes, and `bean verify`, `bean ls` and `bean rotate` print the same for an existing log ([DECISIONS 373](docs/DECISIONS.md)).
 

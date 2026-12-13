@@ -95,7 +95,7 @@ Then change places: Ana shares, and Ben answers.
 
 Instead of passing `.bean` files manually, two peers can route sealed packages and replies through any [bean-courier](https://github.com/Conscious-Repository/bean-courier) host using `bean-deliver`. `bean` stays offline; `bean-deliver` handles only sealed bytes and encrypted notices.
 
-1. **Install `bean-deliver`** (requires Go 1.25 or later):
+1. **Install `bean-deliver`** (Go 1.21 or later; it downloads Go 1.27.5 for the build). If you have a build before v0.1.2, read "A line of an earlier build" in its README first:
 
    ```
    go install github.com/Conscious-Repository/bean-courier/cmd/bean-deliver@latest
@@ -117,7 +117,7 @@ Instead of passing `.bean` files manually, two peers can route sealed packages a
    - For a share, run the printed `bean check-bundle` line with your key file and the sender's share id.
    - For a reply, run `bean accept -key ~/keys/bean.key -signer "<their eight identity words>" -reply <their whole reply id> -label=<name> <file>`. `bean-deliver` v0.1.0 prints this line without `-signer` and `-reply`.
 
-See [bean-deliver's README](https://github.com/Conscious-Repository/bean-courier/blob/main/cmd/bean-deliver/README.md) for `take-back`, `list`, and assistant safety rules.
+See [bean-deliver's README](https://github.com/Conscious-Repository/bean-courier/blob/main/cmd/bean-deliver/README.md) for `take-back`, `list`, a second host, and assistant safety rules.
 
 ## Each compares with a pack
 
