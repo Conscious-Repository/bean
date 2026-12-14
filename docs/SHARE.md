@@ -123,6 +123,9 @@ For a key file with a passphrase, bean says the lines that differ in other words
 - **bean asks for the eight address words that the reader gave you.** It does not print them here. `-address-words` gives them for a script, and `-yes` never stands in for them. Without a terminal and without `-address-words`, bean stops.
 - **What the words catch.** A wrong or swapped address, when the words came by another channel than the address. Words that came with the address prove nothing.
 - **Keep the address and its words where nobody else can change them.** Neither is a secret, but a changed pair passes.
+- **An address from a card of `bean-deliver`** is a claim of a delivery key on a relay, and not the reader's word. A thief with that key can state any address.
+  Hear the eight words of the address in a call, and type them yourself. Words that a program computed from the card prove nothing.
+  A standing permission keeps the address that it was made with. A new card does not move it ([DECISIONS 375](DECISIONS.md)).
 - **When the words are not those of the address,** nothing is written, and bean shows nothing that is made from the address. Run the command again after a mistyped word. If not, ask the reader again.
 - **The review says what this seal means, before it asks:**
   - The package is sealed to an address. Whoever holds the key file of that address can open it.
