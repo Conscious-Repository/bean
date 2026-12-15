@@ -1,8 +1,8 @@
 # A first host for the survey's packs
 
-This is for anyone who sets up, or reviews, a publisher's first host. The example has run on loopback. The lab endpoint is still pending. DECISIONS 337 has the account of its reviews.
+This is for anyone who sets up, or reviews, a publisher's first host. This plan records the original design and its reviews (DECISIONS 337). For the [live example](EXTERNAL-PACKS.md#find-and-fetch-with-bean-packs), see DECISIONS 383. On 2026-12-15 a publisher served a signed file and a read-only relay under the same name. The relay reads a reviewed file of events. It accepts no network writes. The public check used HTTPS for the pack and a separate local trial used Blossom.
 
-**It changes nothing in bean.** bean fetches nothing. It signs no upload and no pointer. A host and a relay are programs that exist. A publisher's network address, terms and keys are its own, and none is in this repository.
+**It changes nothing in bean.** bean fetches nothing. It signs no upload and no pointer. A host and a relay are programs that exist. A publisher chooses its own network address, terms and keys. The reader has no default operator.
 
 **A host is a convenience, and never a gate.** A file and its SHA-256 on a page is a full publication ([REFERENCE.md](REFERENCE.md)). Any web server does that, and it is the cheapest way. A file host of the Blossom kind and a relay are additions. The owner wants the relay (DECISIONS 318), and said that the lab's server can host both. A person can also build each pack from the survey's files, with no host at all. That way stays.
 

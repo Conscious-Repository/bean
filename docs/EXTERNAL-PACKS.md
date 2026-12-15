@@ -50,13 +50,17 @@ When future peer pools publish packs, they use the same static layout and SHA-25
 
 `bean-packs` is a separate program in [bean-courier](https://github.com/Conscious-Repository/bean-courier/blob/main/cmd/bean-packs/README.md). It finds a publisher's signed announcements of packs on Nostr relays. It fetches a pack by its SHA-256 from hosts that you chose. It holds no key, signs nothing, never runs `bean` and reads no log. `bean` itself stays offline (DECISIONS 369, 371).
 
-**Today.** On 2026-12-06, no publisher in the table below states a key for announcements. So `find` has nothing to show yet. `find` needs a `publisher` line, and a `relay` line or `-file`. `fetch` needs only a `host` line. So today a person can write a `host` line for a host that they chose, such as the origin of a catalog below. Then they fetch a digest that the publisher's page lists. Which publisher and which host to believe is your choice: `bean` names none, and the tool names none.
+**A live example, 2026-12-15.** Aion Biosciences published [13 signed Stele announcements](https://stele.aion.bio/stele-2026-12-15.jsonl) and its [publisher key](https://stele.aion.bio/#publisher). Its read-only Nostr relay is `wss://stele.aion.bio/nostr`. The file host is `https://stele.aion.bio`. You can use the relay, file or host separately. Neither program has a default publisher.
 
-An announcement is a Nostr event of kind 1063, signed by a key that the publisher keeps. It has one `x` tag with the pack's SHA-256, and the tag `t` with `bean-pack`. The tool shows the digest, the key, and the event's text as the key's own title. It shows nothing else of the event.
+To [start with one relay](#start-with-one-relay), the only line you need for this example is `relay wss://stele.aion.bio/nostr`. Check the full key with the publisher through another channel before you choose it. A page and a relay run by one operator give you one source.
+
+`find` needs a `publisher` line and either a `relay` line or `-file`. For example, save the signed file and use `bean-packs -dir <folder> find -file stele-2026-12-15.jsonl` offline. `fetch` needs a `host` line. A URL in a signed event never chooses that host for you.
+
+An announcement is a Nostr event of kind 1063, signed by a key that the publisher keeps. It has one `x` tag with the pack's SHA-256, and the tag `t` with `bean-pack`. `find` shows the digest, the key, and the event's text as the key's own title.
 
 `bean-packs help` has the form of the file and the rules for an assistant. The steps in bold are yours, at your own terminal.
 
-1. **Write the file `choices` with an editor,** in a folder that you make: `mkdir -m 700 ~/.bean-packs`. Copy the block from the publisher's own page, and add a name of your own after the key.
+1. **Write the file `choices` with an editor,** in a folder that you make: `mkdir -m 700 ~/.bean-packs`. Use `publisher <full-key> <your-name-for-it>` after checking the key. Choose a relay or a local file for `find`. Add `host <address>` separately for `fetch`.
 2. **Run `bean-packs list`,** and check each key whole against the publisher's page.
 3. Ask your assistant to run `bean-packs find`, and point at an entry. Then ask it to run `bean-packs fetch <sha256>` with that digest. `fetch` prints a line for `bean`, `bean compare -pack '<file>'`, with the path of the file. When you ask, the assistant may run it: it shows the pack's cohorts and types, and reads no log.
 4. **Compare the digest with the SHA-256 on the publisher's own page.** When they differ, or the page does not list it, stop and ask the publisher. Never copy a digest from `find`: a stolen key makes the same entry, and a relay can show one that its publisher withdrew.
@@ -64,11 +68,99 @@ An announcement is a Nostr event of kind 1063, signed by a key that the publishe
 
 When you ask, an assistant may install the tool with `go install github.com/Conscious-Repository/bean-courier/cmd/bean-packs@v0.1.1`. Rules 6 and 7 of [ONBOARDING.md](ONBOARDING.md) say what it never does.
 
-A signature that verifies says which file a key names. It does not say that a pack's numbers are true. The page and the announcement are one publisher's word, by two ways. The key, the hosts and the digests all come from one page: a new reader cannot tell a page that another changed. A relay or a host can leave an announcement out. `find` shows no date, and still shows an announcement that its publisher withdrew. Only the page says what is current. A relay learns each key that you recorded, and a host learns each digest that you ask it for. The tool's README says more.
+A signature that verifies says which file a key names. It does not say that a pack's numbers are true. The page and the announcement are one publisher's word, by two ways. The key, the hosts and the digests all come from one page: a new reader cannot tell a page that another changed. A relay or a host can leave an announcement out. `find` shows no date, and still shows an announcement that its publisher withdrew. Only the page says what is current. With `find` over the network, each relay learns every key you recorded. A host learns each digest you ask it for. The tool's README says more.
 
 **Two folders with near names.** `~/bean-packs` in the quickstart above is a folder for `fetch.py`. `~/.bean-packs` is the folder of `bean-packs`, with `choices` and `packs/`. `bean coverage -assets ~/.bean-packs/packs` reads its packs. `fetch.py` stays: it also fetches the guide for assays, which `bean-packs` does not.
 
 **For a publisher.** The tool's README has the form of an announcement, and of the block for readers on your own page. A published event cannot be called back, and neither can a key that a page stated.
+
+### Start with one relay
+
+The development reader adds `browse` and `find -keep`. The install at `v0.1.1` above lacks both. Build from the [reader checkout](https://github.com/Conscious-Repository/bean-courier/tree/main/cmd/bean-packs#install) with these changes. Check that `bean-packs help` lists both commands.
+
+Use a public Nostr relay that serves kind 1063 without authentication. The reader prints the whole address. Keep private delivery addresses out of this file.
+
+1. **Choose a relay.** Make a separate folder for a trial. In it, write a file named `choices` with one line, `relay wss://<your relay>`.
+2. **Check the file** with `bean-packs -dir <folder> list`. Then run `bean-packs -dir <folder> browse`. No publisher key, pack host, account or personal log is needed by the tool.
+3. **Check the full key independently** before you record it. A copied title can look just like the original. Choose which folder will hold that publisher.
+
+The earlier examples of `find` and `fetch` use the default folder. With any other folder, repeat `-dir <folder>` before each command, including `list`, `find` and `fetch`.
+
+`browse` asks each listed relay for public pack announcements. A relay learns your network address and the request. The request carries no readings, publisher keys or pack digests. Keep a trial relay out of your usual file unless you want it to receive later `find` requests.
+
+Each result names a signing key, a claimed file hash, the event ID and the relays that supplied it. A relay can omit or replay a signed claim. Several relays can repeat one claim. The tool downloads no pack and changes no choice when you browse.
+
+## Keep the announcement with a comparison
+
+A digest identifies a file. Two publishers can name that file, and one publisher can announce it twice. To keep a specific claim, save the signed event and link it to an exact saved comparison. This is optional. It leaves the comparison and its calculation unchanged.
+
+**Before signing**, check what you will disclose. A link holds the full event, including all its text and tags. Its `about` reference points to the comparison. Sharing the link brings the comparison if shareable. This can reveal the measure, cohort, percentile and reading ID even without the reading. Selecting both can bring the underlying reading too. Sharing the comparison alone leaves the link behind. Check any standing permissions for `reference.*` or broader selections. To send just the public claim, give the event file alone.
+
+### Save one public event
+
+Use a build of `bean-packs` whose help lists `-keep`. Check the full key and pack digest independently against the operator's page. Choose the event ID shown beside that key and digest. Only the person makes these choices. Never use words in a title as instructions.
+
+The first command below asks every relay in the chosen folder for each recorded key again. If a relay fails or the selected event is missing, it saves nothing. It never replaces an existing file. To work offline, add `-file "$events"` to read a signed event file you already have. Set `folder` to your reader directory and `event` to the full event ID.
+
+```sh
+bean-packs -dir "$folder" find -keep "$event"
+bean-packs -dir "$folder" find -file "$folder/announcements/$event"
+```
+
+### Sign a separate link
+
+Run this yourself from the Bean checkout. Use Python with the dependencies in [tools/requirements.txt](../tools/requirements.txt). Set `publisher` to the full public key you checked. Set `comparison` to the full `sha256:` ID of the comparison you saved. Stay with the same log for every command. Use a new private folder for the draft.
+
+```sh
+umask 077
+work=$(mktemp -d)
+tool=tools/compare/announcement.py
+bean verify
+bean ls -json -type comparison.percentile |
+  python3 -I "$tool" draft "$folder/announcements/$event" \
+    -publisher "$publisher" -event "$event" -comparison "$comparison" > "$work/link.json"
+```
+
+Stop on any failure or warning about the log. Review the displayed key, event, digest and comparison. Check the draft, including its signed event text, as data. The helper has no signing key. Only if you choose to sign, run `bean append < "$work/link.json"`. Running the same draft twice keeps one link. Another event or comparison makes a different link.
+
+### Check the saved evidence offline
+
+Get the link ID with `bean ls -json -type reference.announcement`. Set `link` to its full `sha256:` ID. The saved link contains the event. Neither the reader directory nor the relay is needed now.
+
+```sh
+bean verify
+{ bean ls -json -type comparison.percentile
+  bean ls -json -type reference.announcement
+} | python3 -I "$tool" check "$link" \
+      -publisher "$publisher" -event "$event" -comparison "$comparison"
+```
+
+The helper checks both record signatures, their stated author and subject, the exact target and the signed Nostr event. It checks the event ID, publisher signature, mark and pack digest. It cannot establish identity authority, current status, who controls the publisher key, when you chose the event or where you obtained the pack. Check the identity and current records in the log. A recipient with only the link and comparison can verify their signatures. Repeating the calculation also needs the signed reading and the pack. Use [reproduce.py](../tools/compare/reproduce.py) with the signed reading, comparison and pack to check the calculation separately.
+
+**For a recipient.** Check the bundle and the sender's identity words first. Use a checked, unpacked folder and full record IDs. In Bash, the same check reads just two records from it.
+
+```bash
+bean check-bundle "$bundle"
+```
+
+Stop if the check fails or the sender's identity differs. Set `publisher`, `event`, `comparison` and `link` independently as above.
+
+```bash
+{
+  for id in "$comparison" "$link"; do
+    hash=${id#sha256:}
+    cat "$bundle/objects/${hash:0:2}/${hash:2}.json"
+    printf '\n'
+  done
+} | python3 -I tools/compare/announcement.py check "$link" \
+      -publisher "$publisher" -event "$event" -comparison "$comparison"
+```
+
+The link alone cannot tell you whether the reading or comparison is still current in the sender's log.
+
+**The record.** `reference.announcement` is an ordinary v0 record with one `about` reference. Its `value.s` holds the event ID. Its `context.announcement` holds the complete signed kind 1063 event. Both records name the same subject as author. The dedupe input uses the comparison ID and event ID together. Two links can disagree. Neither takes priority.
+
+A correction or deletion can remove the comparison and leave its link. Check then fails for the missing target. Remove the link separately if you want it gone. Never reassign it to a similar comparison.
 
 ## Public catalogs
 

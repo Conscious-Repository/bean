@@ -100,3 +100,31 @@ Keep the two-path allowlist and the service account's read-only access to the pa
 Check logs at the TLS endpoint and file host for the address and retention rules in the plan.
 Each owner decides when to open their endpoint. A second host of the same bytes establishes availability.
 A lab publishing a new data source also needs a way for readers to judge its source and method.
+
+## From a Stele rehearsal to a publisher key
+
+**The operator holds the decision and the key.** A disposable rehearsal key has no authority to speak for Stele. Keep upload, relay, personal and publisher keys separate. The operator names the custodian and an independent reader before creating the publisher key.
+
+1. **Prepare without keys.** Use a local `stele-catalog/1` file and the directory of pack files named by SHA-256. Check the origin with the operator. Use a Unix timestamp for `at`. From the Bean checkout, run the script below with Python and [the verifier dependencies](../../tools/requirements.txt).
+2. **Check the proposed words.** Read every title and URL. This publisher uses one to 120 printable ASCII characters per title. The general reader also accepts Unicode. Inspect the exact hashes and byte counts. The draft has no signature and confers no authority.
+3. **Rehearse privately first.** Use a throwaway signer, then exercise the checks below. Rehearsal output stays private. Never present its public key as the operator's.
+4. **Establish custody separately.** Only the authorized operator makes a durable Nostr key dedicated to pack announcements. Use a signer with an interactive encrypted key prompt. Stop if the prompt is absent. Keep the secret and a protected recovery copy outside repositories, assistant sessions and relay hosts. Test recovery privately before relying on the key.
+5. **Pin the public key before signing.** The custodian reads the full public key from the signing device. The second reader confirms all 64 hex digits independently. Keep that value and the confirmation date outside the signed file. The operator reviews each draft again and signs locally to a file, without naming any relay.
+
+```sh
+tool=examples/pack-host/announcements.py
+python3 -I "$tool" "$catalog" "$folder" -origin "$origin" -draft "$at" > unsigned.jsonl
+```
+
+The draft command takes no key. The next command checks the signed file against the preconfirmed **public** key and the original reviewed draft. It neither publishes nor contacts a host.
+
+```sh
+python3 -I "$tool" "$catalog" "$folder" -origin "$origin" \
+  -publisher "$publisher" -reviewed unsigned.jsonl -events signed.jsonl
+```
+
+The check requires exactly one valid event per active pack, under that key. It checks the bytes, path, title, digest, size and all six tags. Keep the reviewed file unchanged. Its timestamp and tag order must match the signed event. This cannot establish when the key actually signed. A duplicate, an extra signer, a missing pack or a changed origin fails the whole check. These are the operator's publishing rules. Other publishers can use the smaller reader format. Keep the signed file with its catalog, pack digests and the public key you checked.
+
+**File before relay.** In a fresh reader folder, record only the checked publisher key. Run `bean-packs -dir "$reader" find -file "$events"` on the signed file. Choose a download host separately and add its `host` line before you fetch. Check the downloaded digest and compare offline. With separate approval, publish the full key, host, digest list and signed file on the operator's own domain. Confirm them from another machine. Leave out any relay line until the operator separately approves publication there. See [stage 4](../../docs/HOST-PLAN.md#blossom-uploads-and-relay-pointers).
+
+**Continuity.** On each release compare the expected key with the earlier pin. A newly signed claim cannot replace it. On a discrepancy, stop. If a key is lost or compromised, stop signing and warn readers through the established operator channels. Identify the affected key and dates. Independently confirm any replacement, keep both key histories and require an explicit reader choice. A relay can replay old claims. No notice recalls a signature or changes a saved comparison.
