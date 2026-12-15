@@ -413,7 +413,7 @@ def find_reading(claim, inputs, allow_zero=False):
 RECORD = {"v", "id", "type", "subject", "author", "kid", "nonce", "sig", "times", "value", "refs", "source", "context"}
 
 
-def check_record(claim, reading):
+def check_record(claim):
     """The record around a claim is the one that bean compare writes. It has
     the members of a record and no other, and its source is the comparison.
     A signed claim with another source or a member more is not one that the
@@ -440,7 +440,7 @@ def check(claim, inputs):
     if (method.get("id"), method.get("version")) != METHOD:
         raise ValueError("a method this tool does not know: %s@%s" % (method.get("id"), method.get("version")))
     reading, value = find_reading(claim, inputs)
-    check_record(claim, reading)
+    check_record(claim)
     caveats, by = check_form(claim, reading)
     ref = ctx["reference"]
     tables, off_record = {}, []
@@ -478,12 +478,10 @@ def same_number(a, b):
     return is_number(a) and is_number(b) and a == b
 
 
-def check_pack_claim(claim, inputs):
-    """A claim of the method weighted-percentile against a pack:
-    the four steps of docs/REFERENCE.md, "The claim"."""
+def check_pack_shape(claim):
+    """The signed fields a reader can check without a pack or reading."""
     ctx = claim["context"]
-    reading, value = find_reading(claim, inputs, allow_zero=True)
-    check_record(claim, reading)
+    check_record(claim)
     if claim.get("author") != claim.get("subject"):
         raise ValueError("the claim is not signed by the person it is about")
     # The context has the members the document names, and no others.
@@ -492,10 +490,19 @@ def check_pack_claim(claim, inputs):
                             ("result", ctx["result"], PACK_RESULT)):
         if not isinstance(got, dict) or set(got) != want:
             raise ValueError("the %s of the claim does not have exactly the members the format names" % name)
-    ref, want = ctx["reference"], ctx["result"]
-    digest = ref["pack"]
+    digest = ctx["reference"]["pack"]
     if not isinstance(digest, str) or not packcheck.SHA_RE.fullmatch(digest):
         raise ValueError("reference.pack is not a SHA-256")
+
+
+def check_pack_claim(claim, inputs):
+    """A claim of the method weighted-percentile against a pack:
+    the four steps of docs/REFERENCE.md, "The claim"."""
+    ctx = claim["context"]
+    reading, value = find_reading(claim, inputs, allow_zero=True)
+    check_pack_shape(claim)
+    ref, want = ctx["reference"], ctx["result"]
+    digest = ref["pack"]
     # Step 1: the pack has the SHA-256 the claim names.
     if digest in inputs.packbad:
         raise ValueError("the pack %s is not a pack: %s" % (digest[:12], inputs.packbad[digest][1]))

@@ -767,3 +767,33 @@ Source: a fourth lap, on the merged loop, measured against what bean is for: the
    - The check passed on the [merge commit](https://github.com/Conscious-Repository/bean/actions/runs/49553051338). A signed hybrid share and reply crossed a courier on loopback with made-up contacts.
    - The client at v0.2.0 cannot pin a hybrid address or send a hybrid package. It can fetch one if it can read its pins.
    - The owner still decides on tags and releases separately. H2 waits for bean 0.8.13 and the client tag.
+
+381. **Browse public pack announcements from a chosen relay (2026-12-15).** This narrows choices four and nine of 371 (c) for a new command in `bean-packs`.
+   - **Need.** The owner wants discovery before a person knows which publishers or packs exist. The person chooses what to trust after discovery.
+   - **What changes.** The reader under review adds `browse`. One relay line suffices. The filter carries the kind, the mark and a limit. It carries no author list.
+   - Each result names the signing key, claimed file hash, event ID and relays that supplied the event. The quoted title comes from the signer.
+   - **What stands.** `find` needs a recorded publisher and sends each key to every listed relay. `fetch` still needs a chosen host. No command writes `choices`.
+   - **What a person checks.** A key signs a claim. Check who holds the key and which digest they publish. Two relays can carry the same claim.
+   - **Release evidence.** Start with one relay and two keys claiming one title and hash. Exclude a forged claim. Record one key, find its claim, then fetch and compare offline.
+   - **Limits.** A relay can omit or repeat a claim. No live announcement is implied. Private delivery, consent to contribute and the form of a pool stay separate.
+
+382. **Keep the exact signed announcement for a comparison (2026-12-15).** This extends 371 and 381.
+   - **Need.** In the Stele rehearsal two keys signed the same title and file digest. A saved comparison alone cannot distinguish them.
+   - **Choice.** The person chooses an event by ID. Courier keeps that complete event on request. It reads no personal log. Bean stays offline.
+   - **Evidence.** A separate helper checks the comparison signature, publisher key, event ID, signature and pack digest. The person may sign a separate `reference.announcement` record.
+   - It keeps the event and names the exact comparison with one `about` reference. The comparison record, pack format and earlier checks stay unchanged.
+   - **Review.** Deduplicate on both IDs. Never infer a new target after deletion. A signature alone cannot establish authority, ownership, delivery or scientific quality.
+   - Sharing the link can include the comparison. Sharing the comparison alone excludes its link. The public event alone holds no Bean record.
+   - **Publisher.** The operator checks each active catalog entry and a single independently confirmed key before publication. The generic reader needs no catalog.
+   - A throwaway rehearsal key never becomes the publisher key. Custody, public release of the signed file and relay publication remain separate operator decisions.
+   - **Audit.** Check the comparison fields before linking. Name what a link discloses. Match the signed event to the reviewed timestamp and ordered tags.
+   - **Exact choices.** Repeating a selection flag must fail. The last value cannot silently replace a key, event, comparison, draft or origin.
+
+383. **Verify discovery and the saved claim together for 0.9 (2026-12-15).** This follows 381 and 382. Entry 380 belongs to the separate H1 review record.
+   - **What ran.** A reader with one public relay and no publisher key found 13 signed events. A different client obtained the same events as the [published file](EXTERNAL-PACKS.md#find-and-fetch-with-bean-packs).
+   - The reader confirmed a key independently, kept one event and fetched the pack from a separately chosen HTTPS host. The digest matched the signed claim.
+   - With networking off, a second program reproduced two synthetic results. It verified the saved link after removal of the reader's copy of the event.
+   - **Repeat offline.** Run `python3 -I tools/compare/test_announcement.py <bean> <bean-packs>` with both candidate binaries. The same test without the reader runs in `make check`.
+   - The test hands three signed files from Courier to the link helper. It covers repeated claims for one pack and a Unicode title.
+   - A recipient with the link and comparison can verify the claim about the comparison. The calculation needs both the reading and the pack.
+   - **Limit.** Publication used one operator. A second signer and an independent Blossom mirror ran only on loopback. This leaves the private exchange trial open.
