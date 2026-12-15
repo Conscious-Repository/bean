@@ -142,7 +142,7 @@ func TestCheckBundleExpectSealedAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 	to, _ := bundle.ParseAddress(f.address)
-	data, _, err := bundle.SealTo("again.bean", packed, to)
+	data, _, err := bundle.SealTo("again.bean", packed, to, false)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -140,7 +140,7 @@ func TestReplyFor(t *testing.T) {
 	if code != 1 || !strings.Contains(errs, "run bean accept -key yourself, at a terminal") || strings.Contains(errs, "pass -yes") {
 		t.Errorf("accept -key with no terminal: %d\n%s", code, errs)
 	}
-	for _, want := range []string{"The reply was sealed to your address. Anyone who has your address can seal to it", "Looks fine to me.", idWords(t, ana), "Ask the person whether they sent a reply whose id starts so"} {
+	for _, want := range []string{"Hybrid seal (ML-KEM-768 and X25519).", "The reply was sealed to your address. Anyone who has your address can seal to it", "Looks fine to me.", idWords(t, ana), "Ask the person whether they sent a reply whose id starts so"} {
 		if !strings.Contains(stdout, want) {
 			t.Errorf("accept -key does not say %q:\n%s", want, stdout)
 		}
@@ -152,7 +152,7 @@ func TestReplyFor(t *testing.T) {
 		t.Error("a note was taken with no question")
 	}
 	// check-bundle names the command that reads it.
-	if stdout, _, _ := run(t, ben, "", "check-bundle", "-key", key, out); !strings.Contains(stdout, "reads it with bean accept -key <their key file>") {
+	if stdout, _, _ := run(t, ben, "", "check-bundle", "-key", key, out); !strings.Contains(stdout, "reads it with bean accept -key <their key file>") || !strings.Contains(stdout, "Hybrid seal (ML-KEM-768 and X25519).") {
 		t.Errorf("check-bundle -key on a reply:\n%s", stdout)
 	}
 	// A reply with six words opens with -key given too: bean says that the
@@ -175,7 +175,7 @@ func TestAcceptKeyMarksASealAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 	to, _ := bundle.ParseAddress(address)
-	data, _, err := bundle.SealTo("again.bean", packed, to)
+	data, _, err := bundle.SealTo("again.bean", packed, to, false)
 	if err != nil {
 		t.Fatal(err)
 	}

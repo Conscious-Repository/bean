@@ -106,6 +106,7 @@ type Input struct {
 	// file. It is set whenever the header was scanned, before any word or
 	// key is looked at.
 	Asks string
+	Wrap string // actual header of a package opened with a key
 }
 
 // Carried is one file that a bundle carries.
@@ -476,7 +477,7 @@ func Check(in Input) Result {
 	// an address is public, and the format does not show who sealed.
 	byKey := in.Opened && in.Asks == AsksKey
 	if byKey {
-		res.ByKey = append(res.ByKey, "The package was sealed to your address. Anyone who has your address can seal to it, also an older share of the signer. bean cannot tell who sealed it.")
+		res.ByKey = append(res.ByKey, "The package was sealed to your address. Anyone who has your address can seal to it, also an older share of the signer. bean cannot tell who sealed it.", WrapLine(in.Wrap))
 		// The one check of what the signer signed about the seal. It looks
 		// one way only, and a record that says "recipient" does not show for
 		// which address.

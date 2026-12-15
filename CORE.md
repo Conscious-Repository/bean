@@ -153,6 +153,8 @@ The error strings, the warning strings and the conformance tests are in SPEC.md 
 
 These parts are not in the core: indexes and caches, the CLI, the MCP server, importers, the type vocabulary, agents, computed results and device capture. An agent is a bare key that writes claims, and the subject writes an `agent.pair` claim for it. That is a convention, not a core rule. These parts can change without a new `v`. A change that makes an existing record valid or invalid needs a new `v`.
 
+The seal of a package is outside core. In a share or reply, `context.wrap` records what the signer says they used. It changes no validity rule. A reader checks the file itself ([SHARE.md](docs/SHARE.md)).
+
 ## 6. Decisions and the lock
 
 1. Nostr keys sign through a wrapper event of kind 29944. This kind is not in the NIPs registry. It is in the NIP-01 ephemeral range, so relays do not store it. A NIP-46 signer can give permission for this kind only (`sign_event:29944`). Then a client that logs health records cannot sign other events for the person. The NIP-31 `alt` tag tells the signer what the event is. `created_at` is in `sig` because NIP-46 does not say that a signer keeps the value from the client.

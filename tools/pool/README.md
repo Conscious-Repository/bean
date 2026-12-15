@@ -51,7 +51,7 @@ It stops without `-synthetic`. With it, the operator says that every contributor
 
 Its own rules are in [POOL-PLAN.md](../../docs/POOL-PLAN.md), under "The builder". It prints at least one line for each identity or folder: taken, or left out and why, with the folder's name. For every problem of a bundle that fails its check, run `tools/second/checkbundle.py <folder>`. A line on a claim that does not compute again holds the value of its reading, as the check of a claim prints it.
 
-An opened bundle is what `tools/second/unseal.py -key <key file> <package> <new folder>` writes. `run.sh` does that for each package.
+For each synthetic hybrid package, `run.sh` runs `bean check-bundle -key <key file> -unpack <new folder> <package>`. The Python builder checks the records again.
 
 **An archive shows every record of every bundle in it, whole:** each value, each identity id and key, and each time. The builder says so before it writes one.
 

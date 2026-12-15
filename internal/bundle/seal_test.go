@@ -73,9 +73,9 @@ func sealFor(t *testing.T, packed []byte, to ...age.Recipient) []byte {
 	return out.Bytes()
 }
 
-func newKey(t *testing.T) *age.X25519Identity {
+func newKey(t *testing.T) *age.HybridIdentity {
 	t.Helper()
-	key, err := age.GenerateX25519Identity()
+	key, err := age.GenerateHybridIdentity()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +118,7 @@ func TestAsks(t *testing.T) {
 		"sealed with words":              {withWords, AsksWords},
 		"sealed to a key":                {forOne, AsksKey},
 		"for two readers":                {forTwo, AsksOther},
-		"a reader of another kind":       {edit(forOne, "-> X25519 ", "-> ssh-ed25519 "), AsksOther},
+		"a reader of another kind":       {edit(forOne, "-> mlkem768x25519 ", "-> ssh-ed25519 "), AsksOther},
 		"no reader":                      {edit(forOne, string(stanza)+"\n", ""), AsksOther},
 		"words and a key":                {edit(withWords, "\n--- ", "\n"+string(stanza)+"\n--- "), AsksOther},
 		"a key and another kind":         {edit(forOne, "\n--- ", "\n-> ssh-ed25519 AAAA AAAA\nAAAA\n--- "), AsksOther},
@@ -126,7 +126,7 @@ func TestAsks(t *testing.T) {
 		"a second reader after a return": {edit(forOne, string(stanza)+"\n", string(stanza)+"\n"+strings.Repeat("A", 43)+"\r-> X25519 x\n"), AsksOther},
 		"only the first line":            {[]byte(sealHeader), AsksOther},
 		"a header that ends after 4 KiB": {long, AsksOther},
-		"a stanza with no space":         {edit(forOne, "-> X25519 ", "->X25519 "), AsksOther},
+		"a stanza with no space":         {edit(forOne, "-> mlkem768x25519 ", "->mlkem768x25519 "), AsksOther},
 	} {
 		asks, why := Asks(c.data)
 		if asks != c.want || (asks == AsksOther) != (why != "") {
@@ -156,7 +156,7 @@ func TestAsks(t *testing.T) {
 	}{
 		"a key, then another kind": {edit(forOne, "\n--- ", "\n-> grease AAAA\nAAAA\n--- "), "has 2 stanzas"},
 		"another kind, then a key": {edit(forOne, string(stanza), "-> grease AAAA\nAAAA\n"+string(stanza)), "has 2 stanzas"},
-		"another kind alone":       {edit(forOne, "-> X25519 ", "-> ssh-ed25519 "), other},
+		"another kind alone":       {edit(forOne, "-> mlkem768x25519 ", "-> ssh-ed25519 "), other},
 		"no reader":                {edit(forOne, string(stanza)+"\n", ""), "has 0 stanzas"},
 	} {
 		if asks, why := Asks(c.data); asks != AsksOther || !strings.Contains(why, c.why) || (c.why != other && strings.Contains(why, other)) {
@@ -178,7 +178,7 @@ func TestSealTo(t *testing.T) {
 		t.Fatal(err)
 	}
 	reader, other := newKey(t), newKey(t)
-	sealed, back, err := SealTo("p", packed, reader.Recipient())
+	sealed, back, err := SealTo("p", packed, reader.Recipient(), false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -318,7 +318,10 @@ func bech32(hrp string, data []byte) string {
 // hand so that no key opens it has other words than the reader's true
 // address, so the words catch it.
 func TestAddress(t *testing.T) {
-	key := newKey(t)
+	key, err := age.GenerateX25519Identity()
+	if err != nil {
+		t.Fatal(err)
+	}
 	address := key.Recipient().String()
 	to, err := ParseAddress(address)
 	if err != nil || to.String() != address {
@@ -396,12 +399,12 @@ func TestParseKey(t *testing.T) {
 	// As age-keygen writes one, with both of its comment lines.
 	file := "# created: 2026-11-18T12:00:00Z\n# public key: " + key.Recipient().String() + "\n" + key.String() + "\n"
 	got, err := ParseKey([]byte(file))
-	if err != nil || got.Recipient().String() != key.Recipient().String() {
+	if err != nil || AddressOf(got).String() != key.Recipient().String() {
 		t.Fatalf("a key file of age-keygen: %v", err)
 	}
 	// The address comes from the secret, not from the comment line.
 	lying := "# public key: " + second.Recipient().String() + "\n" + key.String() + "\n"
-	if got, err := ParseKey([]byte(lying)); err != nil || got.Recipient().String() != key.Recipient().String() {
+	if got, err := ParseKey([]byte(lying)); err != nil || AddressOf(got).String() != key.Recipient().String() {
 		t.Errorf("a comment line that names another address: %v", err)
 	}
 	words, _ := NewWords()

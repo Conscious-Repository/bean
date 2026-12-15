@@ -62,12 +62,12 @@ func TestAddress(t *testing.T) {
 	}
 	data, _ := os.ReadFile(path)
 	lines := strings.Split(string(data), "\n")
-	if len(lines) != 3 || lines[0] != "# public key: "+address || !strings.HasPrefix(lines[1], "AGE-SECRET-KEY-1") || lines[2] != "" {
+	if len(lines) != 3 || lines[0] != "# public key: "+address || !strings.HasPrefix(lines[1], "AGE-SECRET-KEY-PQ-1") || lines[2] != "" {
 		t.Fatalf("the key file is not as age-keygen writes one: %d lines", len(lines))
 	}
 	// The age library reads it, as one identity with that address.
 	ids, err := age.ParseIdentities(bytes.NewReader(data))
-	if err != nil || len(ids) != 1 || ids[0].(*age.X25519Identity).Recipient().String() != address {
+	if err != nil || len(ids) != 1 || ids[0].(*age.HybridIdentity).Recipient().String() != address {
 		t.Fatalf("the age library does not read the key file: %v", err)
 	}
 	secret := lines[1]
@@ -570,7 +570,7 @@ func TestShareFor(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, zipped := range map[string][]byte{"a plain bundle": packed, "a package of six words": fromWords} {
-		again, back, err := bundle.SealTo("p", zipped, key.Recipient())
+		again, back, err := bundle.SealTo("p", zipped, bundle.AddressOf(key), false)
 		if err != nil || !back.Opened {
 			t.Fatal(err)
 		}
@@ -601,7 +601,7 @@ func TestShareFor(t *testing.T) {
 		t.Errorf("reply -to with -key does not say what a key shows:\n%s", errs)
 	}
 	// A package that someone sealed again is marked for a reply too.
-	againZip, _, err := bundle.SealTo("p", packed, key.Recipient())
+	againZip, _, err := bundle.SealTo("p", packed, bundle.AddressOf(key), false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -741,20 +741,20 @@ func TestWriteForKey(t *testing.T) {
 // file's own key, and checks what came out. A package that does not pass
 // is not written.
 func TestSealPackageTo(t *testing.T) {
-	key, err := age.GenerateX25519Identity()
+	key, err := age.GenerateHybridIdentity()
 	if err != nil {
 		t.Fatal(err)
 	}
 	files := map[string][]byte{"objects/aa/" + strings.Repeat("b", 62) + ".json": []byte("{}")}
 	var seen bundle.Input
-	data, err := sealPackageTo("p", files, key.Recipient(), func(in bundle.Input) bool { seen = in; return true })
+	data, err := sealPackageTo("p", files, key.Recipient(), false, func(in bundle.Input) bool { seen = in; return true })
 	if err != nil || !seen.Opened || seen.Asks != bundle.AsksKey || len(seen.Records) != 1 {
 		t.Fatalf("the round trip: %v, %+v", err, seen)
 	}
 	if in := bundle.FromPackageKey("p", data, key); !in.Opened || len(in.Records) != 1 {
 		t.Errorf("the reader's key does not open what bean sealed: %v", in.Fatal)
 	}
-	if data, err := sealPackageTo("p", files, key.Recipient(), func(bundle.Input) bool { return false }); err == nil || data != nil {
+	if data, err := sealPackageTo("p", files, key.Recipient(), false, func(bundle.Input) bool { return false }); err == nil || data != nil {
 		t.Error("a package that does not pass its check was handed on")
 	}
 }

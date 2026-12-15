@@ -41,7 +41,7 @@ const maxPermitFile = 1 << 20
 
 var (
 	seriesPattern  = regexp.MustCompile(`^[0-9a-f]{32}$`)
-	addressPattern = regexp.MustCompile(`^age1[0-9a-z]{58}$`)
+	addressPattern = regexp.MustCompile(`^age1[0-9a-z]+$`)
 	utcPattern     = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$`)
 )
 
@@ -347,10 +347,16 @@ func parseTerms(js string) (*PermitTerms, error) {
 		}
 		t.Types = append(t.Types, p)
 	}
-	if _, ok := ParseTime(t.Since); !ok || len(t.Types) == 0 || CheckLabel(t.Label) != nil || !addressPattern.MatchString(t.Address) || !filepath.IsAbs(t.Out) || filepath.Clean(t.Out) != t.Out {
+	if _, ok := ParseTime(t.Since); !ok || len(t.Types) == 0 || CheckLabel(t.Label) != nil || !permitAddress(t.Address) || !filepath.IsAbs(t.Out) || filepath.Clean(t.Out) != t.Out {
 		return nil, errors.New("not the terms")
 	}
 	return t, nil
+}
+
+// Check the shape here. The command parses the address with age before
+// making a permission or sealing a package. Old terms still show and stop.
+func permitAddress(s string) bool {
+	return (len(s) == 62 || len(s) == 1959 && strings.HasPrefix(s, "age1pq1")) && addressPattern.MatchString(s)
 }
 
 // MaxPermitTypes is how many patterns terms hold. With it, and patterns of
