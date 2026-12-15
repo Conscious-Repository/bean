@@ -19,7 +19,7 @@ This file is the one place for open paths: what bean does now, what comes next, 
 
 | # | Bet | Plan | Why now |
 |---|---|---|---|
-| 1 | Hybrid encryption in bean, with the one exception. H1 prepares 0.8.13 (DECISIONS 379). The owner still reviews the stop and `context.wrap`. A release can stop here. | [Hybrid encryption by default](plans/2026-12-14-hybrid-encryption.md) | A host may keep a sealed package for good. The part of `bean-deliver` has a plan of its own, in `bean-courier`. |
+| 1 | Hybrid encryption in bean, with the one exception. [H1](https://github.com/Conscious-Repository/bean/pull/120) merged with `context.wrap` (DECISIONS 380). H2 waits for the 0.8.13 release and the client tag. | [Hybrid encryption by default](plans/2026-12-14-hybrid-encryption.md) | A host may keep a sealed package for good. The client has separate changes for [addresses](https://github.com/Conscious-Repository/bean-courier/pull/15) and [sending](https://github.com/Conscious-Repository/bean-courier/pull/16). |
 | 2 | The store named in the notice, and the fetch from it. The sender uploads to a store that the sender can write to. | not written | |
 | 3 | A card with the route. | not written | |
 | 4 | A list of requests and a block list. | not written | |
