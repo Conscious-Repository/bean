@@ -38,6 +38,12 @@ Do not run `purge` or `gc` on the copies. Only they erase anything.
 
 ## Changes
 
+### Public pack discovery and signed links (in preparation)
+
+**Refresh the rules for an assistant.** Copy rules 6 and 7 of [ONBOARDING.md](docs/ONBOARDING.md) again. You choose the relay, publisher and host separately. Saving an event requires its full ID and a separate request. The reader tag `cmd/bean-packs/v0.1.1` lacks both `browse` and `find -keep`.
+
+Existing comparisons stay unchanged. A new [optional signed link](docs/EXTERNAL-PACKS.md#keep-the-announcement-with-a-comparison) can disclose the linked comparison when shared. Review standing permissions that include `reference.*` or a broader set before adding a link.
+
 ### 0.8.13 (in preparation)
 
 **Change your reader address together.** New reader keys use the hybrid seal of [age](https://github.com/FiloSottile/age/releases/tag/v1.3.0). Old packages and log records stay as they were. No signing key changes.

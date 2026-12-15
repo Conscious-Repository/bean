@@ -24,6 +24,8 @@ unset BEAN_DIR
 rc=0
 say() { echo "FAIL: $*"; rc=1; }
 
+"$PY" -I -B "$ROOT/tools/compare/test_announcement.py" "$T/bin/bean" || say "signed announcement checks"
+
 SYN=("$DATA/DEMO_J.XPT" "$DATA/TCHOL_J.XPT" "$DATA/HDL_J.XPT" "$DATA/BMX_J.XPT")
 bean-pack-nhanes -unknown-files -out "$T/syn.pack" "${SYN[@]}" >"$T/build.txt" || { echo "the pack was not built"; exit 1; }
 DIGEST=$(sed -n 's/^sha256 //p' "$T/build.txt")
