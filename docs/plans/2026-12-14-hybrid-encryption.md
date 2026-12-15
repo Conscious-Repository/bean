@@ -4,8 +4,8 @@
 - **Asked by:** the owner, 2026-12-14. He adopted a revised 0.9 (DECISIONS 376), and then asked for this plan: "Yes, write plan".
 - **Written by:** an assistant, from `origin/main` at `6d1e889`, and from a design scope that three reviewers read twice.
 - **Project:** Bean
-- **Agent:** claude
-- **Model:** opus
+- **Agent:** codex
+- **Model:** gpt-6.3-astra
 - **Effort:** high
 - **Owns:** H1: go.mod, go.sum, core/, internal/, cmd/, tools/, examples/, docs/, Makefile, README.md, CORE.md, SPEC.md, SECURITY.md, UPGRADING.md; H2: docs/
 - **Beside it:** the client's part is a plan of its own, in the repository `Conscious-Repository/bean-courier`. That plan can run first, or at the same time.
@@ -59,8 +59,11 @@ No run may trade these away. They are also in `.claude/skills/audit/SKILL.md`.
 - No run makes a reader key for a person, sees a passphrase, or passes `-key` for a person.
 - No run types `classical once` for a person. A test types it, at a terminal that the test made.
 - No run publishes to a relay that is not on loopback.
-- No run merges, tags or releases. Each of those is the owner's word.
-- One phase is one branch from `main`, and one pull request. `main` asks for `check` on the commit, so a push straight to `main` is refused.
+- No run tags or releases. Each is the owner's word.
+- One phase is one branch from `main`. `main` asks for `check` on the commit, so a push straight to `main` is refused.
+- A lane lands a phase by itself, once `check` passes on the exact commit and the manual checks are made (DECISIONS 378). The owner's start of the lane is his word for that merge.
+- Outside a lane, a phase is a pull request, and it merges only when the owner asks.
+- The writer of a phase is not its reviewer. The reviewers are of another model than the writer.
 - Before the push: `env -u BEAN_DIR make check`, and `tools/smoke.sh`.
 - The documents keep the house style. `make prose` reads this folder too.
 - A document names no person, no lab and no host. It says "the owner", "a second person" and "the reference host".
@@ -166,12 +169,12 @@ A phase is done when its automated checks pass on the exact head, and its manual
 
 | Phase | What | Automated checks | Manual checks | Status |
 | --- | --- | --- | --- | --- |
-| H1 | **The whole change of bean:** items 1 to 15 of the approach, with the words and the twelve steps above. One branch, one pull request. The pull request says what the run measured: the size of the browser page before and after, and the proof of item 10. | New tests, by these names. `TestAddressOutMakesAHybridKey`. `TestParseKeyTakesBothKinds`. `TestAnOldKeyOpensAnOldPackage`. `TestParseAddressTakesBothForms`. `TestParseAddressRefusalNamesBothForms`. `TestAsksKnowsTheHybridStanza`. `TestSealToRefusesAClassicalAddressWithNoLeave`. `TestSealToWritesOneStanza`. `TestShareStopsAtAClassicalAddress`. `TestReplyStopsAtAClassicalAddress`. `TestYesNeverGivesTheException`. `TestClassicalOnceAtATerminal`, which also shows that the next package asks again. `TestPermitMakeRefusesAClassicalAddress`. `TestSharePermitRefusesAStoredClassicalAddress`. `TestAnOldPermissionStillShowsAndStops`. `TestShareRecordSaysTheWrap`. `TestOlderReadersPassOverTheWrap`. `TestTheWrongKeyFileNamesBothKinds`. A script of `make check` opens a hybrid package of bean with the `age` program. `env -u BEAN_DIR make check` passes, and so does `tools/smoke.sh`. CI passes on the exact head: `check` and `govulncheck`. | The full audit of `.claude/skills/audit/SKILL.md` on the diff, until a lap of new reviewers has no must-fix. In it: take the refusal out of `SealTo`, and see its test fail. The owner reads the stop's words. The owner strikes or keeps the member `wrap`. The merge is the owner's. | not started |
-| H2 | **After the release.** `docs/ROADMAP.md` says that 0.8.13 is out, and which tag of the client reads the new address. Row 1 leaves the table of builds. No code. | `env -u BEAN_DIR make prose` passes. CI passes on the exact head. | The owner released 0.8.13 and tagged the client before this phase starts. The merge is the owner's. | not started |
+| H1 | **The whole change of bean:** items 1 to 15 of the approach, with the words and the twelve steps above. One branch. The run's report says what it measured: the size of the browser page before and after, and the proof of item 10. | New tests, by these names. `TestAddressOutMakesAHybridKey`. `TestParseKeyTakesBothKinds`. `TestAnOldKeyOpensAnOldPackage`. `TestParseAddressTakesBothForms`. `TestParseAddressRefusalNamesBothForms`. `TestAsksKnowsTheHybridStanza`. `TestSealToRefusesAClassicalAddressWithNoLeave`. `TestSealToWritesOneStanza`. `TestShareStopsAtAClassicalAddress`. `TestReplyStopsAtAClassicalAddress`. `TestYesNeverGivesTheException`. `TestClassicalOnceAtATerminal`, which also shows that the next package asks again. `TestPermitMakeRefusesAClassicalAddress`. `TestSharePermitRefusesAStoredClassicalAddress`. `TestAnOldPermissionStillShowsAndStops`. `TestShareRecordSaysTheWrap`. `TestOlderReadersPassOverTheWrap`. `TestTheWrongKeyFileNamesBothKinds`. A script of `make check` opens a hybrid package of bean with the `age` program. `env -u BEAN_DIR make check` passes, and so does `tools/smoke.sh`. CI passes on the exact head: `check` and `govulncheck`. | The full audit of `.claude/skills/audit/SKILL.md` on the diff, until a lap of new reviewers has no must-fix. In it: take the refusal out of `SealTo`, and see its test fail. The owner reads the stop's words. The owner strikes or keeps the member `wrap`. | not started |
+| H2 | **After the release.** `docs/ROADMAP.md` says that 0.8.13 is out, and which tag of the client reads the new address. Row 1 leaves the table of builds. No code. | `env -u BEAN_DIR make prose` passes. CI passes on the exact head. | The owner released 0.8.13 and tagged the client before this phase starts. | not started |
 
 ## Rollback
 
-H1 is one squash commit. To take it back, revert that commit before the release. After the release there is no way back for a person who made a new key: their peers hold the new address. A package sealed the new way stays readable only with bean 0.8.13 or later, or with `age` 1.3.0 or later. So the release is the point of no return, and it is the owner's word.
+To take H1 back, revert its commits before the release. After the release there is no way back for a person who made a new key: their peers hold the new address. A package sealed the new way stays readable only with bean 0.8.13 or later, or with `age` 1.3.0 or later. So the release is the point of no return, and it is the owner's word.
 
 ## Concepts added or retired
 

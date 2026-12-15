@@ -53,7 +53,9 @@ to report.
   assistant. The 24 words and health values never enter an assistant's
   context.
 - A change reaches `main` only after CI passes on the exact head commit,
-  and only when the owner asked for the merge.
+  and only when the owner asked for the merge. When the owner starts a
+  lane, that is his word for each phase of its plan (DECISIONS 378). A tag
+  and a release are asked for one by one.
 - bean is in use: `main` is a release. A log that an earlier build wrote
   reads the same in a later build, or `UPGRADING.md` says what changes, in
   the same commit. What a saved record names stays known: a pack on

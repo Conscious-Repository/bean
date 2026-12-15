@@ -2,7 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    # land/**: a runner of plans pushes a phase's commit there first, so
+    # that check runs on the exact commit before main takes it (DECISIONS 378).
+    branches: [main, 'land/**']
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -50,7 +52,7 @@ jobs:
         run: |
           make fmt vet build prose test vectors second compare pack pool bundles device example demo
       - name: Differential against base
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/land/')
         env:
-          OLD: ${{ github.event.pull_request.base.sha }}
+          OLD: ${{ github.event.pull_request.base.sha || 'origin/main' }}
         run: make differential
