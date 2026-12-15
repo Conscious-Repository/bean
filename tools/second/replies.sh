@@ -2,15 +2,15 @@
 # replies.sh: makes replies with bean, good and damaged, and checks that
 # bean and the Python checker (checkreply.py, which follows docs/SHARE.md,
 # "The reply, exactly", and shares no code with bean) give the same verdict
-# on each: both pass, or both refuse. A sealed reply must open for a Python
-# reader of its format, with six words or with a key file, and the two must
-# name the replier by the same words.
+# on each: both pass, or both refuse. The Python reader opens replies
+# sealed with six words or a classical key. The pinned age tool opens
+# hybrid replies. The checkers must name the replier by the same words.
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../.." && pwd)
 PY=${PY:-python3}
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
-(cd "$ROOT" && go build -o "$T/bin/" ./cmd/bean) || { echo "build failed"; exit 1; }
+(cd "$ROOT" && go build -o "$T/bin/" ./cmd/bean filippo.io/age/cmd/age filippo.io/age/cmd/age-keygen) || { echo "build failed"; exit 1; }
 export PATH="$T/bin:$PATH" BEAN_NOW=2026-11-09T12:00:00Z
 unset BEAN_DIR
 die() { echo "$1: $(cat "$T/err" 2>/dev/null)"; exit 1; }
@@ -33,7 +33,7 @@ rc=0; n=0
 # only when its own check of a reply passes.
 both() {
   n=$((n + 1)); want=0; [ "$3" = ok ] || want=1
-  bean check-bundle "$2" >"$T/go.txt" 2>&1 </dev/null; g=1; grep -q '^This is a reply to a share' "$T/go.txt" && g=0
+  bean -dir "$T/empty" check-bundle "$2" >"$T/go.txt" 2>&1 </dev/null; g=1; grep -q '^This is a reply to a share' "$T/go.txt" && g=0
   "$PY" -I "$HERE/checkreply.py" "$2" >"$T/py.txt" 2>&1; p=$?
   if [ "$g" != "$want" ] || [ "$p" != "$want" ]; then
     echo "DIFFER $1: want $3, bean $g, checkreply.py exit $p"; sed 's/^/    go: /' "$T/go.txt" | tail -3; sed 's/^/    py: /' "$T/py.txt" | tail -3; rc=1
@@ -52,31 +52,34 @@ opened "$T/reply.bean" "$T/r";              both "a reply with two notes" "$T/r"
 echo "$RW" | ben accept -yes -label Ana -words "$IW" "$T/reply.bean" >"$T/accept.txt" 2>"$T/err" || { echo "DIFFER: bean accept refused the reply: $(cat "$T/err")"; rc=1; }
 grep -q '^took 2 notes' "$T/accept.txt" || { echo "DIFFER: bean accept did not take two notes"; rc=1; }
 
-# A reply that is sealed to the person's address. The Python reader opens it
-# with the key file, in a key mode of its own, and the two checks hold it to
-# one verdict. Neither opens it with another key.
-bean address -plain -out "$T/ben.key" >"$T/addr.txt" 2>"$T/err" || die "bean address failed"
-bean address -plain -out "$T/other.key" >/dev/null 2>"$T/err" || die "bean address failed"
+# The pinned age tool opens the hybrid reply, then makes a classical
+# copy of that same zip file for the Python reader.
+bean -dir "$T/empty" address -plain -out "$T/ben.key" >"$T/addr.txt" 2>"$T/err" || die "bean address failed"
+bean -dir "$T/empty" address -plain -out "$T/other.key" >/dev/null 2>"$T/err" || die "bean address failed"
 BA=$(sed -n 's/^address \(age1.*\)/\1/p' "$T/addr.txt"); BW=$(sed -n 's/^address words //p' "$T/addr.txt")
 echo "$SW" | ana reply -to "$T/for-ana.bean" -for "$BA" -address-words "$BW" -yes -out "$T/reply-key.bean" "$R1" "Sealed to your address." >"$T/reply.txt" 2>"$T/err" || die "reply -for failed"
 grep -q 'six words' "$T/reply.txt" && { echo "DIFFER: a reply to an address prints six words"; rc=1; }
-rm -rf "$T/rk"; "$PY" -I "$HERE/unseal.py" -key "$T/ben.key" "$T/reply-key.bean" "$T/rk" >"$T/err" 2>&1 || die "unseal.py -key did not open the reply to an address"
+age -d -i "$T/ben.key" -o "$T/reply-key.zip" "$T/reply-key.bean" &&
+  age-keygen -pq=false -o "$T/old.key" 2>"$T/err" &&
+  age-keygen -pq=false -o "$T/wrong.key" 2>"$T/err" &&
+  age -r "$(age-keygen -y "$T/old.key")" -o "$T/classical.bean" "$T/reply-key.zip" || die "the age tool failed"
+"$PY" -I "$HERE/unseal.py" -key "$T/old.key" "$T/classical.bean" "$T/rk" >"$T/err" 2>&1 || die "unseal.py did not open the classical reply"
+grep -q '"wrap":"mlkem768x25519"' "$(of "$T/rk" reply)" || die "missing the signed wrap"
 both "a reply sealed to an address" "$T/rk" ok
 [ "identity words: $IW" = "$(grep '^identity words: ' "$T/py.txt")" ] || { echo "DIFFER: the identity words of a reply to an address differ"; rc=1; }
 grep -q '"seal":"recipient"' "$(of "$T/rk" reply)" || { echo "DIFFER: the reply record of a reply to an address does not say recipient"; rc=1; }
-bean check-bundle -key "$T/ben.key" "$T/reply-key.bean" >"$T/go.txt" 2>&1 </dev/null
-grep -q '^This is a reply to a share' "$T/go.txt" || { echo "DIFFER: bean does not open the reply to an address with its key"; rc=1; }
-bean check-bundle -key "$T/other.key" "$T/reply-key.bean" >"$T/go.txt" 2>&1 </dev/null && { echo "DIFFER: bean opens a reply to an address with another key"; rc=1; }
-rm -rf "$T/rk2"; "$PY" -I "$HERE/unseal.py" -key "$T/other.key" "$T/reply-key.bean" "$T/rk2" >/dev/null 2>&1 </dev/null && { echo "DIFFER: unseal.py opens a reply to an address with another key"; rc=1; }
+# A recognized reply and a locked one both exit 1. Check what bean saw.
+bean -dir "$T/empty" check-bundle -key "$T/ben.key" "$T/reply-key.bean" >"$T/go.txt" 2>&1 </dev/null
+[ $? = 1 ] && grep -q '^This is a reply to a share' "$T/go.txt" && grep -q '^Hybrid seal' "$T/go.txt" || { echo "DIFFER: bean does not recognize the hybrid reply with its key"; rc=1; }
+bean -dir "$T/empty" check-bundle -key "$T/other.key" "$T/reply-key.bean" >"$T/go.txt" 2>&1 </dev/null
+[ $? = 1 ] && grep -q 'sealed to another address' "$T/go.txt" || { echo "DIFFER: bean did not refuse the other key for a reply"; rc=1; }
+rm -rf "$T/rk2"; "$PY" -I "$HERE/unseal.py" -key "$T/wrong.key" "$T/classical.bean" "$T/rk2" >/dev/null 2>&1 </dev/null && { echo "DIFFER: unseal.py opens a reply to an address with another key"; rc=1; }
 # bean accept -key opens it and lists its notes. It asks on a terminal, and
 # -yes does not go with -key, so a script takes nothing.
 ben accept -key "$T/ben.key" "$T/reply-key.bean" >"$T/accept.txt" 2>"$T/err" </dev/null && { echo "DIFFER: bean accept -key took notes with no terminal"; rc=1; }
 grep -q 'Sealed to your address' "$T/accept.txt" && grep -q 'at a terminal' "$T/err" || { echo "DIFFER: bean accept -key does not list the reply to an address: $(cat "$T/err")"; rc=1; }
 ben accept -key "$T/ben.key" -yes -words "$IW" "$T/reply-key.bean" >/dev/null 2>&1 </dev/null; [ $? = 2 ] || { echo "DIFFER: bean accept takes -yes with -key"; rc=1; }
-# Where the age tool is installed, it opens the reply with the key file.
-if command -v age >/dev/null; then
-  age -d -i "$T/ben.key" -o "$T/reply-key.zip" "$T/reply-key.bean" 2>"$T/err" && bean check-bundle "$T/reply-key.zip" 2>&1 </dev/null | grep -q '^This is a reply to a share' || { echo "DIFFER: the age tool does not open a reply to an address: $(cat "$T/err")"; rc=1; }
-fi
+bean -dir "$T/empty" check-bundle "$T/reply-key.zip" 2>&1 </dev/null | grep -q '^This is a reply to a share' || die "age did not give a reply"
 
 # Damage that needs no key.
 copy "$T/r"; rm "$(of "$T/d" note)";        both "a listed note is not there" "$T/d" bad

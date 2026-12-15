@@ -15,11 +15,11 @@ This file is the one place for open paths: what bean does now, what comes next, 
 
 **Done: every build of the earlier 0.9.** First release 0.8.8 (DECISIONS 361). Then the exchange by hand, with the key file beside it: built in 0.8.9 (DECISIONS 362). Then trial 1: built in `examples/delivery/` (DECISIONS 364). Then the host and the client, in `bean-courier`: built, and the host is live since 2026-11-30. A first live test of two users passed on 2026-12-01 (DECISIONS 368). Then the standing permission: released in 0.8.10 (DECISIONS 370). Then `bean-packs`: built and tagged (DECISIONS 371). Then the client's part of a second host: built and tagged (DECISIONS 374). Then the cards for finding a peer: built and tagged (DECISIONS 375).
 
-**To build, in order (DECISIONS 376 (j)).** None is started. Each gets a design scope of its own, with its full laps. A build that has a design gets a plan in [plans/](plans/), and its row names it (DECISIONS 377). A person or an assistant can run a plan, one phase at a time.
+**To build, in order (DECISIONS 376 (j)).** The first build is in review. Each gets a design scope of its own, with its full laps. A build that has a design gets a plan in [plans/](plans/), and its row names it (DECISIONS 377). A person or an assistant can run a plan, one phase at a time.
 
 | # | Bet | Plan | Why now |
 |---|---|---|---|
-| 1 | Hybrid encryption in bean, with the one exception. bean pins `age` v1.2.1, which has no hybrid recipient. A release can stop here. | [Hybrid encryption by default](plans/2026-12-14-hybrid-encryption.md) | A host may keep a sealed package for good. The part of `bean-deliver` has a plan of its own, in `bean-courier`. |
+| 1 | Hybrid encryption in bean, with the one exception. H1 prepares 0.8.13 (DECISIONS 379). The owner still reviews the stop and `context.wrap`. A release can stop here. | [Hybrid encryption by default](plans/2026-12-14-hybrid-encryption.md) | A host may keep a sealed package for good. The part of `bean-deliver` has a plan of its own, in `bean-courier`. |
 | 2 | The store named in the notice, and the fetch from it. The sender uploads to a store that the sender can write to. | not written | |
 | 3 | A card with the route. | not written | |
 | 4 | A list of requests and a block list. | not written | |

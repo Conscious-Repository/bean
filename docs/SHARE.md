@@ -9,7 +9,7 @@ bean share -out for-ana 3fa9c1 7b8b81              # these records
 bean share -out lipids -type 'comparison.*'        # every saved comparison, each with its reading
 bean share -out with-files -files 7b8b81           # also the files those records keep
 bean share -seal -out for-ana.bean 3fa9c1          # one file that only its reader can open, with six words
-bean share -for age1... -out for-ana.bean 3fa9c1   # one file that is sealed to the reader's address
+bean share -for age1pq1... -out for-ana.bean 3fa9c1   # one file that is sealed to the reader's address
 ```
 
 ## Seal it for one reader
@@ -47,7 +47,7 @@ Your log's share record says `"seal": "passphrase"`. It does not hold the words.
 
 ## Seal it to a reader's address
 
-Two people who both run bean can share with no words read out. The reader makes a key file once, and gives its address to the sender. The sender seals each package to that address, and the reader's key file opens it.
+Both people need bean 0.8.13 or later to use a new address. Read the eight address words to each other once. The reader makes a key file once, and gives its address to the sender. The sender seals each package to that address, and the reader's key file opens it.
 
 ```
 # the reader, once, at a terminal that no assistant reads
@@ -55,31 +55,33 @@ $ bean address -out ~/keys/bean-reader.key
 Choose a passphrase for the new key file /Users/ana/keys/bean-reader.key. ...
 Type the passphrase again, then Enter:
 wrote the key file /Users/ana/keys/bean-reader.key, with a passphrase
-address age1c66cfc86n0mk5kf3lsq8twsqlfyvahd3wvf50wwdzulm66y6pvqsu7l2az
-address words table nothing proud slender scare away clay cherry
+address age1pq1...
+address words <eight words>
 ...
 
 # the sender, for each package
-$ bean share -for age1c66cfc86n0mk5kf3lsq8twsqlfyvahd3wvf50wwdzulm66y6pvqsu7l2az \
-    -address-words "table nothing proud slender scare away clay cherry" -out for-ana.bean 3fa9c1
+$ bean share -for "$address" -out for-ana.bean 3fa9c1
 
 # the reader
 $ bean check-bundle -key ~/keys/bean-reader.key for-ana.bean
 ```
 
+Here `$address` holds the complete address you received. The example shortens it. Give the eight words when bean asks.
+
 **The key file and the address.**
 
-- **An address** is a recipient of the age format for X25519: the text `age1…`, 62 characters. It is not a secret.
+- **A new address** starts with `age1pq1` and has 1959 characters. Copy only that text into a message or a separate file. Never send the key file. Give the eight words by another channel.
+- **An old address** starts with `age1` and has 62 characters. It uses X25519 alone. bean calls it classical. Keep the old file to read old packages. See the [upgrade steps](../UPGRADING.md).
 - **Its key** is a standard age identity file. You place it. bean keeps no such key and no list of them, and no copy of a log holds one.
 - **`bean address -out <new file>`** makes a key. bean asks for mode 0600, and writes over no file. It makes no folder: the folder must be there. The key file holds the line `# public key: <address>`, as `age-keygen` writes it, and the secret.
 - **On a terminal it asks for a passphrase, twice,** and protects the file with it ([below](#a-key-file-with-a-passphrase)). With no terminal it makes no key. `-plain` writes the file with no passphrase, as bean did before 0.8.9.
 - **It needs no log.** When it finds a log, it refuses a place inside the log's folder, also through a link. A copy of the log would carry the key.
 - **It prints the address only after the file is written, synced and read back.**
 - **`bean address -key <file>`** shows the address of a key file. It works the address out from the secret, and prints nothing secret. For a protected file it asks for the passphrase: the address is inside.
-- **A key from `age-keygen` works.** Run `bean address -key` on it before you give the address away. It prints the address words, and what you must know.
-- **The eight address words** are made from the address as identity words are made from an id. Take the SHA-256 of the address text, in ASCII, with no line end. Its first 88 bits are eight numbers of 11 bits, and each is a word of the BIP-39 English list. So a tool other than bean can make them. The address in the example has the words in the example.
+- **A key from `age-keygen -pq` works.** Run `bean address -key` on it before you give the address away. It prints the address words, and what you must know.
+- **The eight address words** are made from the address as identity words are made from an id. Take the SHA-256 of the address text, in ASCII, with no line end. Its first 88 bits are eight numbers of 11 bits, and each is a word of the BIP-39 English list. So a tool other than bean can make them. One classical example for a check is `age1c66cfc86n0mk5kf3lsq8twsqlfyvahd3wvf50wwdzulm66y6pvqsu7l2az`. Its words are `table nothing proud slender scare away clay cherry`.
 
-**What `bean address` says each time, before you give the address away.** First: give the address by one channel, and the address words by another, such as a call. Then, for a plain key file:
+**What `bean address` says before you give a hybrid address away.** First: give the address by one channel, and the address words by another, such as a call. Then, for a plain key file:
 
 - The key is this one file. `bean restore`, `bean export` and a copy of your log do not hold it.
 - Without the file you cannot open what was sealed to it. Then make a new address, and ask for a new share.
@@ -98,7 +100,7 @@ For a key file with a passphrase, bean says the lines that differ in other words
 **A key file with a passphrase.**
 
 - **The format is what `age -p` makes of a plain key file:** an age file, not in armor, with exactly one stanza, `-> scrypt`. Its payload is the plain key file. bean invents no cipher.
-- **So you can leave with it.** `age -d -i <key file>` reads it and asks for the passphrase. `age -d <key file>` gives the plain file back. `tools/second/unseal.py -key` reads it too.
+- **So you can leave with it.** `age -d -i <key file>` reads it and asks for the passphrase. `age -d <key file>` gives the plain file back. `tools/second/unseal.py -key` reads a classical key only.
 - **bean writes scrypt work factor 18,** as `age -p` does. One guess costs about half a second and 256 MiB on a new laptop.
 - **bean reads a work factor up to 20,** which is 1 GiB and about two seconds. It reads the factor from the header before any work. A higher factor is refused, with what to do. The limit is bean's, and no rule of the format ([DECISIONS 362](DECISIONS.md)).
 - **bean takes the passphrase from the terminal only.** No flag, variable, file or descriptor takes one. `unseal.py`, a tool for checks, reads it from standard input, as it reads the six words. bean turns the echo off with a call to the kernel.
@@ -118,6 +120,8 @@ For a key file with a passphrase, bean says the lines that differ in other words
 
 **The sender's side.**
 
+- **A hybrid seal** wraps the file key with ML-KEM-768 and X25519 together. It has one [`mlkem768x25519` stanza](https://c2sp.org/age@v1.1.0#mlkem768x25519-recipient-stanza), with no second recipient. A host can see the kind. A copy of the reader key still opens past packages. Sizes and times remain visible. Signatures, notices and the six-word seal stay as before.
+- **An old address stops a share or reply after the eight words.** Ask for a new address. Only typing `classical once` at a terminal allows this one package. The next package asks again. Both standard input and standard error must be terminals, even with `-yes`. An assistant never types this for you. An older bean can still seal the old way.
 - **`-for <address>` seals to the address.** It implies `-seal`, and bean writes one recipient. The file is an age file, and the `age` tool opens it with the key file.
 - **The address has one spelling.** bean reads it with the age library, and takes only the lower-case text that the library writes back. For any other text it stops. An empty address is not "no address": bean stops.
 - **bean asks for the eight address words that the reader gave you.** It does not print them here. `-address-words` gives them for a script, and `-yes` never stands in for them. Without a terminal and without `-address-words`, bean stops.
@@ -130,13 +134,13 @@ For a key file with a passphrase, bean says the lines that differ in other words
 - **The review says what this seal means, before it asks:**
   - The package is sealed to an address. Whoever holds the key file of that address can open it.
   - bean checked only that the address words belong to the address.
-  - A reader with only a browser, or with an earlier bean, cannot open it. Such a reader needs a package that is sealed with words.
+  - A reader with only a browser needs a package sealed with words. A hybrid address needs bean 0.8.13 or later, or age 1.3.0 or later.
   - If the reader's key file has no passphrase, a program that runs as the reader opens it with no word typed. bean cannot tell whether it has one.
   - It stays closed only while the key file stays with the reader and the cipher holds. That is so for as long as any copy of the file exists.
   - You cannot open this file again, unless the address is your own. To keep a copy, do not delete those records, or keep a `bean export`.
   - Your share record names no address. A `-note` can say who the package is for. The note is signed, and travels to the reader and to whoever gets the bundle later.
-- **What bean prints when the share is written.** Your identity words and the start of the share's id, as for any share. It prints no six words. It says again that you cannot open this file, and that an earlier bean does not open it.
-- **bean opens what it sealed once, with the file's own key,** and checks what came out. It does not open the part that is for the reader: only the reader's key does. `make bundles` opens bean's packages with a reader's key, with bean and with Python.
+- **What bean prints when the share is written.** Your identity words and the start of the share's id, as for any share. It prints no six words. It names the kind of seal and says again when you cannot open this file.
+- **bean opens what it sealed once, with the file's own key,** and checks what came out. It does not open the part that is for the reader: only the reader's key does. `make bundles` opens hybrid packages with bean and age. Python opens classical copies and checks the signed contents.
 
 **The reader's side.**
 
@@ -149,15 +153,16 @@ For a key file with a passphrase, bean says the lines that differ in other words
 - **The id is the stronger form of `-signer`.** Eight words are 88 bits of the id, and the whole id is 256 bits. Use the id when you have it from the signer by a way that you trust.
 - **Neither flag shows that the key is still the signer's.** A thief with an old key signs as the same identity, and `-signer` matches. `-share` refuses a share that the signer did not name to you.
 - **`bean reply -to` says the same,** before it signs a note: what a key shows, and what to ask the signer.
+- **The seal on the file** is what `check-bundle` reports after opening it. The signed `context.wrap` records what the signer says they used. The record can precede a failed write. It does not prove delivery. Someone can seal the same records again under a different kind without changing that field.
 - **A share that someone sealed again.** A share that bean sealed to an address says `"seal": "recipient"` in its share record. A package can open with a key when its record does not say so. Then the check says that the signer's record does NOT say so: someone sealed it again, or another tool sealed it.
 - **That check looks one way only.** It does not mark a package that opened with words and whose record says `recipient`. A record that says `recipient` shows what the signer wrote, and not for which address.
 - **A file for two readers is refused,** though the `age` tool opens it. A package names one reader. An `age` file in armor is refused too: the `age` tool opens it.
 - **A key file that is protected with a passphrase opens, from 0.8.9.** An earlier bean refuses it.
 - **A key file that other users can read gets a warning.** bean reads the mode of the file, and says how to mend it: `chmod 600`. It still uses the key. That holds for `bean address -key` too.
 - **A file that is not such a key gets one fixed line,** with nothing of the file in it. So does each fault of a passphrase.
-- **Without bean.** `age -d -i <key file> for-ana.bean > bundle.zip` opens a package, and `bean check-bundle bundle.zip` or `checkbundle.py` then checks it. `tools/second/unseal.py -key <key file> for-ana.bean <new folder>` opens one too, and shares no code with bean. On these ways nothing says what a key shows: anyone who has your address can seal to it.
+- **Without bean.** Use age 1.3.0 or later for a hybrid file. In a private folder, run `age -d -i reader.key -o bundle.zip for-ana.bean`. Extract the zip into a new folder, then give that folder to `tools/second/checkbundle.py`. The zip and folder contain unencrypted records. The age tool and bean share a library. For a classical file, `tools/second/unseal.py -key reader.key for-ana.bean <new folder>` opens it directly into a folder. Anyone who has your address can seal to it. Check who signed and which share arrived.
 - **The check page does not open such a package.** It says that the file is sealed to a key, and that it cannot open it. A forged page that took a key would open every package of that key.
-- **An earlier bean does not open it.** [UPGRADING.md](../UPGRADING.md) says what release 0.7.2 prints. Both people update first.
+- **A hybrid package needs bean 0.8.13 or later.** Release 0.8.12 still opens classical packages. [UPGRADING.md](../UPGRADING.md) says what release 0.7.2 prints. Both people update first.
 - **A reply can go to an address too.** `bean reply -for <address>` seals it to an address that the sender gave you ([below](#a-reply-to-an-address)). Without `-for`, a reply makes six words, also when the share came sealed to your address.
 
 **What bean says when a package and a key do not go together.**
@@ -167,7 +172,8 @@ For a key file with a passphrase, bean says the lines that differ in other words
 | Sealed to a key, and no `-key` | It is sealed to a key, not with words. Open it with `-key <your key file>`. If you no longer have the file, you cannot open it: ask the sender to share again, for a new address. |
 | `-key` with a package that is sealed with words | It is sealed with words. `-key` is not used: give the six words. Then bean asks for them. |
 | `-key` with a folder or a plain zip file | It is not sealed. `-key` is not used. Then bean checks it. |
-| The key does not open it | It was sealed to another address, or it was changed on the way. bean cannot tell which. `bean address -key <file>` shows the address of a key file. |
+| The header and your key name different kinds | The header says classical and the key is hybrid, or the other way round. Try the older or newer key file, as directed. |
+| A key of the same kind does not open it | It was sealed to another address, or it was changed on the way. bean cannot tell which. `bean address -key <file>` shows the address of a key file. |
 | `bean accept` on a file that is sealed to a key, and no `-key` | It is sealed to a key. Open it with `bean accept -key <your key file>`. |
 
 **What bean says of a key file that does not open.** Each is one line that starts "the key file `<path>`".
@@ -199,11 +205,13 @@ For a key file with a passphrase, bean says the lines that differ in other words
 
 ## A standing permission
 
+**Use a hybrid address.** `permit make` and `share -permit` refuse classical addresses. There is no one-time exception. Show and stop older permissions as before. Use a new label and folder for the new address ([step 8](../UPGRADING.md)). Version 0.2.0 of `bean-deliver` cannot send hybrid packages. Use a compatible client or hand the files over yourself.
+
 To send later results to one reader, state the terms once. bean then prepares each later share from them. You read each package and answer, and your assistant delivers the file ([DECISIONS 370](DECISIONS.md)).
 
 ```
 # you, once, at your terminal
-$ bean permit make -for age1c66cfc86n0mk5kf3lsq8twsqlfyvahd3wvf50wwdzulm66y6pvqsu7l2az \
+$ bean permit make -for "$address" \
     -label Ana -type 'lab.*' -type 'comparison.*' -since 2026-12-01 -out ~/bean-outbox/ana
 
 # you, after each import that bean import says has records for Ana
@@ -293,9 +301,11 @@ Your delivery tool sends a package that waits. After the tool says that it went,
 
 - A package that a host still holds can be fetched until the host deletes it. Take it back with your delivery tool.
 - A reader who fetched a package keeps it. A stop ends the next share, not the last one.
-- To resume, run `make` again for the same label and address.
+- To resume a hybrid permission, run `make` again for the same label and address. A classical permission needs a new address, label and folder.
 
-**When a package is lost.** A host deletes a package after 7 days, or nobody sent it. The reader must tell you.
+**When a package is lost.** For an old address, send nothing from that folder. Check the record IDs under `context.records` with `bean show <share id>`. Follow [step 8 of the upgrade](../UPGRADING.md). The commands below need a hybrid permission.
+
+A host deletes a package after 7 days, or nobody sent it. The reader must tell you.
 
 - A file that waits in the folder goes as usual. Your assistant sends a file from `sent` again only on your word, and only while `bean permit show` says `in-force`.
 - An assistant sends only a file that `show` lists on a `share` line as `waiting`, and nothing while `show` gives a `warning`. A file in `stopped` is one that you took back.
@@ -501,11 +511,13 @@ The reader can seal the reply to an address of yours, so that no six words are r
 
 ```
 # the reader
-bean reply -to for-ana.bean -for age1... -address-words "table nothing ..." -out reply-to-ben.bean 3fa9c1 "Looks fine to me."
+bean reply -to for-ana.bean -key ~/keys/bean-reader.key -for "$address" -out reply-to-ben.bean 3fa9c1 "Looks fine to me."
 
 # you, at your own terminal
 bean accept -key ~/keys/bean-ben.key -label Ana reply-to-ben.bean
 ```
+
+Here `$address` is your complete address for the reply. The reader types its eight words when bean asks.
 
 **The reader's side.**
 
@@ -515,15 +527,15 @@ bean accept -key ~/keys/bean-ben.key -label Ana reply-to-ben.bean
 - **Before it writes, bean says what this seal means:**
   - The reply is sealed to an address. Whoever holds the key file of that address can open it.
   - bean checked only that the address words belong to the address.
-  - The person you reply to needs a bean that has `bean accept -key`. An earlier bean does not open it.
+  - The person you reply to needs `bean accept -key`. For a hybrid address they need bean 0.8.13 or later.
   - If that person's key file has no passphrase, a program that runs as that person opens it with no word typed. bean cannot tell whether it has one.
   - It stays closed only while the key file stays with that person and the cipher holds. That is so for as long as any copy of the file exists.
   - You cannot open this reply again, unless the address is your own. Your log keeps a record that you replied, and not the notes.
-- **Then it asks, on a terminal.** `-yes` writes without the question. Without a terminal and without `-yes`, nothing is written. `-yes` and `-address-words` go with `-for` only.
+- **Then it asks, on a terminal.** `-yes` skips this final question only. A classical address still needs `classical once` for this reply. Without a terminal and without `-yes`, nothing is written. `-yes` and `-address-words` go with `-for` only.
 - **It prints no six words.** It prints your identity words and the start of the reply's id, as for any reply.
 - **The order of work is that of a share to an address.** bean seals in memory, and opens the result with the file's own key. It checks what came out. It makes the file, new and empty. It adds the `reply` record. Then it writes the bytes.
 - **When the file cannot be written whole,** bean says what it did, as for a share. It names the path and the id of the reply record, and says that a part of such a file can open.
-- **Your `reply` record says `"seal": "recipient"`.** It names no address. A reply with six words says `"seal": "passphrase"`.
+- **Your `reply` record says `"seal": "recipient"`.** From 0.8.13 it also records `context.wrap`, as a share does. It names no address. A reply with six words says `"seal": "passphrase"`.
 - **Reply before you delete a key that you made for one sender.** `-to` needs the key to open the package. Or unpack the package first, and reply to the folder.
 
 **Your side.**
@@ -534,8 +546,8 @@ bean accept -key ~/keys/bean-ben.key -label Ana reply-to-ben.bean
 - **`-yes` does not go with `-key`.** `bean accept -key` asks on a terminal, and takes nothing into your log without one. A program that runs as you and holds a plain key file opens such a reply with no word typed. It can make the eight identity words from the reply itself, so `-words` is no check for it.
 - **What that rule does not do.** It guards your log, and not what such a program reads. Without a terminal, `bean accept -key` still lists the notes. The `age` tool opens the file with the key. A program that makes a terminal of its own can answer the question. The rule stops the flag that a script would use, and it is no wall.
 - **What that rule costs.** A person who hands the work to an assistant runs `bean accept -key` themselves. `-yes` never gives or skips a passphrase, and the rule holds for both kinds of key file.
-- **Without `-key`,** bean says that the file is sealed to a key, and how to open it. With another key, bean says that it was sealed to another address, or changed on the way.
-- **An earlier bean does not take it.** [UPGRADING.md](../UPGRADING.md) says what release 0.8.0 prints. Both people update first.
+- **Without `-key`,** bean says that the file is sealed to a key, and how to open it. If the header and key name different kinds, bean suggests which file to try. Otherwise it reports a different address or a changed file.
+- **A hybrid reply needs bean 0.8.13 or later.** Release 0.8.12 still takes classical replies. [UPGRADING.md](../UPGRADING.md) says what release 0.8.0 prints. Both people update first.
 
 ### The reply, exactly
 
@@ -550,7 +562,7 @@ A reply is a sealed package like a share: record files under `objects/`, packed 
 
 `bean accept` adds what only your log can tell. `to` is your identity. `share` is a share record of yours. Each note is about a record that the share lists, or about the share record. The reply is one sealed file of at most 64 MiB. No note says that it was written later than a day from now. The reply's key is not a key that you unpaired. A note about a record that you deleted is left out, and so is a note that you deleted. The chain holds every head of that identity that you recorded before. The name is not one that another identity or an agent has.
 
-`bean reply` and `tools/second/checkreply.py` both implement these six rules, and share no code. The Python tool reads the folder that `tools/second/unseal.py` opens a reply into. `bean check-bundle` on a reply says that it is one, when it passes the six rules.
+`bean reply` and `tools/second/checkreply.py` both implement these six rules, and share no code. The Python tool checks a folder of opened records. For a hybrid reply, decrypt with age 1.3.0 or later. Extract the resulting zip into a new private folder before checking it. `bean check-bundle` on a reply says that it is one, when it passes the six rules.
 
 Your record of the name is an `agent.pair` record with `value.role` `peer`. Its `value` also has `key`, `label`, `identity`, and `head`: the id of the last record of the reader's chain as the reply showed it.
 
@@ -592,6 +604,7 @@ The share record is an ordinary record:
 | `context.files` | absent, or one entry per file in `files/`. An entry has `blob` (the id by which a listed record names the file) and `record` (that record). It also has `sha256` (64 hex digits) and `bytes` (a whole number) of the plaintext. A stored file that stays home has no entry: its own record names it. |
 | `context.note` | the `-note`, if any |
 | `context.seal` | `"passphrase"` when the share left sealed with six words. `"recipient"` when it left sealed to an address: the record names no address, and no hash of one. Absent for a folder. No rule of a bundle reads it. `bean check-bundle` reads it once, for a package that a key opened ([above](#seal-it-to-a-readers-address)). |
+| `context.wrap` | From 0.8.13, `"mlkem768x25519"` for a hybrid address and `"x25519"` for a classical one. Absent for words and folders. Absence makes no claim. No validity rule depends on it. |
 | `context.series` | absent, or 32 hex digits in lower case: the series of the standing permission that the share was made under. It names no reader and no address, and gives no order. No rule of a bundle reads it, and `bean check-bundle` does not print it. Optional. |
 
 A bundle passes when all of this holds. A list in the share record that is not as the table says fails the check; it is never read in a kinder way.

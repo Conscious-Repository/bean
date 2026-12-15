@@ -198,6 +198,7 @@ Replays current lab readings against local, digest-pinned reference packs and as
 Writes chosen records into a new or empty folder, a bundle, that anyone can check without your log or keys. With `-seal` it writes one new file instead: the bundle, encrypted, with six words that open it. It prints the words once and does not keep them. With `-for` it writes one new file that is sealed to a reader's address. [SHARE.md](SHARE.md) says what goes in, what a reader can tell, and the format.
 
 - `-for <address>` seals to a reader's address, and implies `-seal`. The reader makes the address with `bean address`. bean takes it only as the lower-case text that the age library writes, and stops for any other text.
+- After the words, an old address stops the share. Type `classical once` to allow just this file. Both standard input and standard error must be terminals. Neither `-yes` nor any other flag allows it. The summary says which kind you used.
 - `-address-words` are the eight address words that the reader gave you. Without the flag bean asks for them on a terminal, and `-yes` never stands in for them. Without a terminal and without the flag it writes nothing. When they are not the words of the address, it writes nothing.
 - With `-for`, bean prints no six words. It makes the file, new and empty, then adds the share record, then writes the package. If the file cannot be written whole, it says what it did.
 
@@ -226,13 +227,15 @@ Shares what waits under a standing permission ([SHARE.md](SHARE.md#a-standing-pe
 
 ### `permit make -for <address> -label <name> -type <type>... -since <time> -out <folder> [-continue <share id>]`
 
-States a standing permission: to whom later results of these types go. The person runs it at a terminal.
+States a standing permission for later results of these types. The person runs it at a terminal.
+
+Only a hybrid address works. `share -permit` also refuses an old address, even under a saved permission. There is no exception. You can still show and stop that permission. See step 8 of [UPGRADING.md](../UPGRADING.md).
 
 - Each flag but `-continue` is required. `-type` may repeat. Each is a type, or a prefix that ends in `*`. A `*` alone is refused, exit 2.
 - `-since` is the start. A date is read in the zone of the machine. Without it, exit 2.
 - `-out` is a folder that is there and outside the log. It is no folder of another permission, also through a link, and lies neither inside one nor around one.
 - On a file that does not pass its tag, `make` signs none of its lines. It keeps the file as `<series>.unchecked-<time>` and starts a new one.
-- On a stopped permission, `make` says so: the new terms resume it.
+- On a stopped hybrid permission, `make` says so. The new terms resume it. A classical permission cannot resume.
 - It stops on a frozen identity, exit 4, before it asks for anything. Then it asks for the eight address words. Wrong words write nothing.
 - It shows the terms, what the permission means, and how many current records the terms cover today, by type, and asks.
 - A label that is there, compared without regard to case, with the same address adds new terms to that permission. With another address it is refused.
@@ -253,7 +256,7 @@ Shows each permission, or one. It needs no terminal and shows no value. It shows
 - When the folder of a permission in force is not there, a `warning` line says so: `share -permit` refuses until it is.
 - A `warning` line also names a part of a package, which can open with the reader's key. Another names a file in the folder with no share record. Another names a package made under earlier terms, which the terms of today do not recall. Send it only on the person's word. If it went already, move it into `sent`.
 - An assistant sends only a file that a `share` line lists as `waiting`, and nothing while a `warning` line shows. After the delivery tool says that it went, the assistant moves it into `sent`, beside it. bean never does.
-- A `lost` line names a share with no package on this machine, and how to make it again. It is no warning: the package can have been sent and deleted since.
+- A `lost` line names a share with no package on this machine. For a hybrid address it says how to make it again. For a classical address it says how to check which records it held. It is no warning: the package can have been sent and deleted since.
 - A package in the `sent` of a folder of a kept file counts as sent. A file name that bean does not make is counted, and not printed.
 - `make` and `share -permit` drop what was typed before their review shows.
 - `made` is the time of the terms that are in force. For terms that do not pass their tag, `show` gives no terms and no label, only the series. That label is text that any hand that writes `local/` chose. In `-json` the warnings are a list.
@@ -271,7 +274,9 @@ Takes a permission back. It adds a stop line, and moves each whole package of th
 
 Makes a key file for packages that are sealed to you, or shows the address of one. [SHARE.md](SHARE.md) ("Seal it to a reader's address") says what a key file is and what it costs.
 
-- `-out` makes a key and writes it into a new file with mode 0600. It writes over no file. When a log is found, a place inside the log's folder is refused.
+- New addresses start with `age1pq1` and have 1959 characters. A classical address starts with `age1` and has 62. Copy the entire address, without spaces or line breaks.
+- `-key` reads either kind. Keep your old file to open packages for its address. `check-bundle -key` reports the seal on the file it opened.
+- `-out` makes a hybrid key and writes it into a new file with mode 0600. It writes over no file. When a log is found, a place inside the log's folder is refused.
 - On a terminal, `-out` asks twice for a passphrase. It writes what `age -p` makes of a key file: an age file with one scrypt stanza, work factor 18. An empty passphrase, or two that differ, makes no key.
 - With no terminal, `-out` makes no key, and reads nothing.
 - `-plain` writes a plain age identity file, with no passphrase, as bean did before 0.8.9. A script passes it. A program that runs as you then opens each package that is sealed to the address.
@@ -327,6 +332,7 @@ Signs notes about records that someone shared with you, and seals them for that 
 - It needs your own log and key: a note is signed with your key, about the other person.
 - Without `-for`, it writes one new file, sealed with six words, and prints the words and your identity words. That is so also when the share came sealed to your address. Your log gets a `reply` record: to whom, to which share, how many notes. The notes are in the file only.
 - `-for <address>` seals the reply to an address that the person you reply to gave you. bean takes an address from this flag only. It asks for that person's eight address words before it opens what you received, or takes `-address-words`. `-yes` never stands in for them.
+- An old address stops the reply after the address words. Only `classical once` at a terminal permits this reply. A previous share or reply gives no permission. The summary names the seal.
 - With `-for`, bean says before it writes that you cannot open the reply again, and what such a seal means. On a terminal it then asks `Write the reply with <n> notes? [y/N]`. `-yes` skips that. Without a terminal and without `-yes` it writes nothing. `-address-words` and `-yes` go with `-for` only.
 - With `-for` it prints no six words. It makes the file new and empty, then adds the `reply` record, which says `"seal": "recipient"`, then writes the bytes.
 - `-key` with a protected key file asks for its passphrase. `-yes` never gives or skips it: with no terminal, bean opens nothing.

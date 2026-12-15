@@ -8,6 +8,8 @@ It was step 3 of the path of DECISIONS 325. Six drafts were written. Reviewers w
 
 **bean is not a diagnosing tool.** Nothing here says whether a value is healthy.
 
+**Update for 0.8.13 (DECISIONS 379).** The original plan below describes classical addresses. New addresses use the [hybrid plan](plans/2026-12-14-hybrid-encryption.md). The header scan also takes one `mlkem768x25519` stanza. Old keys still open old packages. The signed record can state the kind. [SHARE.md](SHARE.md) gives the current rules and the limits of the Python reader.
+
 ## The need
 
 Two people who both run bean share more than once. Today each package needs a call: the sender reads six words to the reader. The owner asked for a package that needs no words read out. He also wants a package that can lie on a file host, with a link sent.

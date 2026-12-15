@@ -303,7 +303,7 @@ func undatedLines(l *core.Loaded, pk permitPick) []string {
 func permitFolder(out string) error {
 	info, err := os.Stat(out)
 	if err != nil {
-		return fmt.Errorf("the folder %s is not there: make it, or make the permission again with another -out", out)
+		return fmt.Errorf("the folder %s is not there: a permission needs an existing folder outside the log", out)
 	}
 	if !info.IsDir() {
 		return fmt.Errorf("%s is not a folder", out)
@@ -400,6 +400,9 @@ func permitMake(s *core.Store, args []string) {
 	to, err := bundle.ParseAddress(*forFlag)
 	if err != nil {
 		fail(fmt.Errorf("nothing was written: %w", err))
+	}
+	if !bundle.IsHybrid(to) {
+		fail(errors.New("nothing was written: a standing permission needs a hybrid address. Ask the reader for a new address from bean 0.8.13 or later"))
 	}
 	out, err := filepath.Abs(*outFlag)
 	if err != nil {
@@ -766,8 +769,9 @@ func fileOut(outs []string, id string) string {
 //
 // settled reports a record that no package needs to carry again: no longer
 // current, or outside the terms of today. A share all of whose records are
-// carried by another package, or settled, is not named.
-func undelivered(shares []*core.Record, outs []string, label, first string, settled func(string) bool) []string {
+// carried by another package, or settled, is not named. An empty
+// againLabel means that -again cannot seal to this address.
+func undelivered(shares []*core.Record, outs []string, againLabel, first string, settled func(string) bool) []string {
 	var lines []string
 	from, _ := time.Parse(time.RFC3339, first)
 	// The state of each package once, and the records that a package that
@@ -802,7 +806,13 @@ func undelivered(shares []*core.Record, outs []string, label, first string, sett
 		if mended {
 			continue // -again made it again
 		}
-		lines = append(lines, fmt.Sprintf("  The share %s, made %s, has no package waiting or in sent: its file is %s. Its %d records count as gone. To make it again: bean share -permit %s -again %s", sh.ID[7:19], whenText(sh), state[sh.ID], len(ids), shellWord(label), sh.ID[7:19]))
+		line := fmt.Sprintf("  The share %s, made %s, has no package waiting or in sent: its file is %s. Its %d records count as gone.", sh.ID[7:19], whenText(sh), state[sh.ID], len(ids))
+		if againLabel == "" {
+			line += " Before replacing the permission, check context.records with bean show " + sh.ID
+		} else {
+			line += fmt.Sprintf(" To make it again: bean share -permit %s -again %s", shellWord(againLabel), sh.ID[7:19])
+		}
+		lines = append(lines, line)
 	}
 	return lines
 }
@@ -893,7 +903,7 @@ func viewPermit(l *core.Loaded, deleted map[string]bool, p *core.Permit) permitV
 			}
 		}
 		if sh.File == "not-whole" {
-			warn("a part of a package of this permission is in its folder: it can open with the reader's key. Send nothing of it: delete it. While the permission is in force, -again makes the package again")
+			warn("a part of a package of this permission is in its folder: it can open with the reader's key. Send nothing of it: delete it")
 		}
 	}
 	if v.State != "in-force" {
@@ -907,6 +917,11 @@ func viewPermit(l *core.Loaded, deleted map[string]bool, p *core.Permit) permitV
 		return v
 	}
 	t := p.Terms
+	againLabel := t.Label
+	if to, err := bundle.ParseAddress(t.Address); err != nil || !bundle.IsHybrid(to) {
+		againLabel = ""
+		warn("this permission needs a new hybrid address. Send nothing from its folder. See step 8 of UPGRADING.md")
+	}
 	if err := permitFolder(t.Out); err != nil {
 		warn("its folder is not there, or is no folder: bean share -permit refuses until it is")
 	}
@@ -944,7 +959,7 @@ func viewPermit(l *core.Loaded, deleted map[string]bool, p *core.Permit) permitV
 	// A share with no package is named, and is no warning: a package that
 	// left and was deleted since is one too, and an assistant must not be
 	// stopped for good by it. The person decides whether to make it again.
-	for _, line := range undelivered(lost, outs, t.Label, p.First, settledBy(l, deleted, t)) {
+	for _, line := range undelivered(lost, outs, againLabel, p.First, settledBy(l, deleted, t)) {
 		v.Lost = append(v.Lost, strings.TrimSpace(line))
 	}
 	pk := pickForPermit(l, deleted, t, p.Series)
@@ -1181,6 +1196,10 @@ func permitWaitLines(s *core.Store) []string {
 		case !p.InForce():
 			continue
 		}
+		if to, err := bundle.ParseAddress(p.Terms.Address); err != nil || !bundle.IsHybrid(to) {
+			lines = append(lines, fmt.Sprintf("your permission for %s needs a new hybrid address. See step 8 of UPGRADING.md", p.Terms.Label))
+			continue
+		}
 		pk := pickForPermit(l, deleted, p.Terms, p.Series)
 		if n := len(pk.waiting); n > 0 {
 			lines = append(lines, fmt.Sprintf("%d records wait under your permission for %s: run bean share -permit %s to read them and decide", n, p.Terms.Label, shellWord(p.Terms.Label)))
@@ -1256,12 +1275,19 @@ func cmdSharePermit(s *core.Store, label, again, note string, pos []string, give
 	if err := permitFolder(t.Out); err != nil {
 		fail(fmt.Errorf("nothing was shared: %w", err))
 	}
-	if !p.InForce() {
-		fail(fmt.Errorf("nothing was shared: your permission for %s is not in force: it is stopped. Make it again to resume it", t.Label))
-	}
 	to, err := bundle.ParseAddress(t.Address)
+	if !p.InForce() {
+		next := "Make it again to resume it"
+		if !bundle.IsHybrid(to) {
+			next = "Use a new address, label and folder. See step 8 of UPGRADING.md"
+		}
+		fail(fmt.Errorf("nothing was shared: your permission for %s is not in force: it is stopped. %s", t.Label, next))
+	}
 	if err != nil {
 		fail(fmt.Errorf("nothing was shared: the address of the permission does not read: %w", err))
+	}
+	if !bundle.IsHybrid(to) {
+		fail(fmt.Errorf("nothing was shared: the permission for %s names an address of the old kind, and a standing permission never seals that way. Ask the reader for a new address. Then see step 8 of UPGRADING.md", t.Label))
 	}
 	deleted := deletedByPerson(l)
 	pk := pickForPermit(l, deleted, t, p.Series)
@@ -1448,7 +1474,7 @@ func cmdSharePermit(s *core.Store, label, again, note string, pos []string, give
 	for _, r := range proof {
 		proofIDs = append(proofIDs, r.ID)
 	}
-	ctx := map[string]any{"records": ids, "proof": proofIDs, "seal": bundle.SealRecipient, "series": p.Series}
+	ctx := map[string]any{"records": ids, "proof": proofIDs, "seal": bundle.SealRecipient, "wrap": bundle.WrapName(to), "series": p.Series}
 	if note != "" {
 		ctx["note"] = note
 	}
@@ -1465,7 +1491,7 @@ func cmdSharePermit(s *core.Store, label, again, note string, pos []string, give
 	for _, r := range append(slices.Clone(shared), proof...) {
 		bundleFiles[core.PathOf(r.ID)] = r.Bytes
 	}
-	data, err := sealPackageTo(final, bundleFiles, to, func(in bundle.Input) bool { return bundle.Check(in).OK })
+	data, err := sealPackageTo(final, bundleFiles, to, false, func(in bundle.Input) bool { return bundle.Check(in).OK })
 	if err != nil {
 		fail(fmt.Errorf("nothing was shared: %w", err))
 	}
@@ -1524,6 +1550,7 @@ func cmdSharePermit(s *core.Store, label, again, note string, pos []string, give
 	}
 	fmt.Printf("shared %d records in %s\n", len(shared), final)
 	fmt.Printf("share record %s\n", shareID)
+	fmt.Println(bundle.WrapLine(bundle.WrapName(to)))
 	if later > 0 {
 		fmt.Printf("%d more records wait: run bean share -permit %s again\n", later, shellWord(t.Label))
 	}

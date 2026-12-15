@@ -24,8 +24,8 @@ import (
 // A sealed package is a bundle that only its reader can open: the bundle's
 // folder as one zip file, encrypted with a passphrase in the age format
 // (age-encryption.org/v1). The passphrase is six words that bean makes and
-// the sender gives to the reader by another way than the file. Any tool
-// that reads age files opens a package: bean invents no cipher.
+// the sender gives to the reader by another way than the file. A reader address
+// uses the same format with one hybrid or classical recipient.
 
 const (
 	// sealWords words of a list of 2048 are 66 bits that no person chose.
@@ -57,7 +57,7 @@ func isArmor(data []byte) bool {
 }
 
 // maxHeader is how far into a file its header may reach. A header for one
-// reader has about 200 bytes.
+// hybrid reader fits in 2 KiB.
 const maxHeader = 4 << 10
 
 // Asks is the one scan that decides what a file is. It returns "" for a
@@ -66,18 +66,25 @@ const maxHeader = 4 << 10
 //
 // The lines after the first, split on LF, up to the first line that starts
 // "---", hold the stanzas: one for each reader, and any that a tool adds.
-// bean opens a file that has exactly one, for words or for an X25519 key.
+// bean opens a file that has exactly one, for words or for one reader key.
 // A file for two readers is refused, though the age tool opens it: a
 // package is for one reader. A carriage return is
 // refused, since some tools end a line at one and would count other lines.
 func Asks(data []byte) (asks, why string) {
+	asks, _, why = scanHeader(data)
+	return asks, why
+}
+
+// wrap is set only for one recipient. It comes from the file itself,
+// never from the signed record inside, which someone can seal again.
+func scanHeader(data []byte) (asks, wrap, why string) {
 	// An age file in armor is sealed, and is not a package as bean writes
 	// one. The age tool opens it, or takes the armor off.
 	if isArmor(data) {
-		return AsksOther, "it is an age file in armor, which bean does not open. The age tool opens such a file"
+		return AsksOther, "", "it is an age file in armor, which bean does not open. The age tool opens such a file"
 	}
 	if !IsSealed(data) {
-		return "", ""
+		return "", "", ""
 	}
 	head := data[len(sealHeader):min(len(data), maxHeader)]
 	readers, kind, closed := 0, AsksOther, false
@@ -88,11 +95,13 @@ func Asks(data []byte) (asks, why string) {
 		case bytes.HasPrefix(line, []byte("---")):
 			closed = true
 		case bytes.IndexByte(line, '\r') >= 0:
-			return AsksOther, "its header holds a carriage return, which no package has"
+			return AsksOther, "", "its header holds a carriage return, which no package has"
 		case bytes.HasPrefix(line, []byte("-> scrypt ")):
 			readers, kind = readers+1, AsksWords
 		case bytes.HasPrefix(line, []byte("-> X25519 ")):
-			readers, kind = readers+1, AsksKey
+			readers, kind, wrap = readers+1, AsksKey, classicalWrap
+		case bytes.HasPrefix(line, []byte("-> mlkem768x25519 ")):
+			readers, kind, wrap = readers+1, AsksKey, hybridWrap
 		case bytes.HasPrefix(line, []byte("->")):
 			// A reader of another kind is counted, and judged below: beside
 			// a reader that bean knows, it makes two readers.
@@ -101,13 +110,13 @@ func Asks(data []byte) (asks, why string) {
 	}
 	switch {
 	case !closed:
-		return AsksOther, "its header is damaged, or longer than a package has"
+		return AsksOther, "", "its header is damaged, or longer than a package has"
 	case readers != 1:
-		return AsksOther, fmt.Sprintf("its header has %d stanzas. bean opens a package that has one, for one reader, though the age tool opens one with more", readers)
+		return AsksOther, "", fmt.Sprintf("its header has %d stanzas. bean opens a package that has one, for one reader, though the age tool opens one with more", readers)
 	case kind == AsksOther:
-		return AsksOther, "it is sealed in a way that bean does not open: not with words, and not to an address"
+		return AsksOther, "", "it is sealed in a way that bean does not open: not with words, and not to an address"
 	}
-	return kind, ""
+	return kind, wrap, ""
 }
 
 // NewWords makes the words for one package.
@@ -220,18 +229,76 @@ func readOpened(r io.Reader, limit int64) ([]byte, error) {
 	return packed, nil
 }
 
-// ParseAddress reads a reader's address: a recipient of the age format for
-// X25519. bean adds no decoder of its own. It takes only the text that the
-// library writes back, so one address has one spelling, and one set of
-// address words.
-func ParseAddress(text string) (*age.X25519Recipient, error) {
-	to, err := age.ParseX25519Recipient(text)
-	// Library 1.2.1 refuses capitals and spaces by itself. The comparison
-	// holds the rule against a later library that reads more.
-	if err != nil || to.String() != text {
-		return nil, errors.New("this is not an address in lower case: an address starts with age1 and has 62 characters")
+// Key and Address are the two native kinds of reader key and recipient
+// that bean reads. No plugin or other key file is consulted.
+type Key interface {
+	age.Identity
+	fmt.Stringer
+}
+
+type Address interface {
+	age.Recipient
+	fmt.Stringer
+}
+
+func AddressOf(key Key) Address {
+	switch k := key.(type) {
+	case *age.HybridIdentity:
+		return k.Recipient()
+	case *age.X25519Identity:
+		return k.Recipient()
 	}
-	return to, nil
+	return nil
+}
+
+func IsHybrid(to Address) bool {
+	_, ok := to.(*age.HybridRecipient)
+	return ok
+}
+
+const (
+	hybridWrap    = "mlkem768x25519"
+	classicalWrap = "x25519"
+)
+
+// WrapName is the spelling in a signed record. It names no reader.
+func WrapName(to Address) string {
+	if IsHybrid(to) {
+		return hybridWrap
+	}
+	return classicalWrap
+}
+
+// WrapLine describes the actual seal, for the sender and the reader.
+func WrapLine(wrap string) string {
+	switch wrap {
+	case hybridWrap:
+		return "Hybrid seal (ML-KEM-768 and X25519). Open with bean 0.8.13 or later, or age 1.3.0 or later."
+	case classicalWrap:
+		return "Classical seal (X25519)."
+	}
+	return ""
+}
+
+// ParseAddress accepts only the spelling that the library writes back.
+// Thus a reader has just one set of address words for a given address.
+func ParseAddress(text string) (Address, error) {
+	var to Address
+	var err error
+	switch len(text) {
+	case 1959:
+		to, err = age.ParseHybridRecipient(text)
+	case 62:
+		to, err = age.ParseX25519Recipient(text)
+	}
+	if err == nil && to != nil && to.String() == text {
+		return to, nil
+	}
+	why := "this is not an address in lower case"
+	if strings.ContainsAny(text, " \t\r\n") {
+		why += ". It contains a space or a line break"
+	}
+	return nil, errors.New(why + ". A hybrid address from bean 0.8.13 starts with age1pq1 and has 1959 characters. A classical address starts with age1 and has 62 characters")
 }
 
 // AddressWords are eight words made from the SHA-256 of the address text,
@@ -257,13 +324,13 @@ var ErrKeyFile = errors.New("it is not a key file that bean reads: a file with e
 // exactly one identity. bean tries that key and no other. A protected key
 // file is an age file, whose first line is no identity: ScanKey and OpenKey
 // read it.
-func ParseKey(data []byte) (*age.X25519Identity, error) {
+func ParseKey(data []byte) (Key, error) {
 	ids, err := age.ParseIdentities(bytes.NewReader(data))
 	if err != nil || len(ids) != 1 {
 		return nil, ErrKeyFile
 	}
-	key, ok := ids[0].(*age.X25519Identity)
-	if !ok {
+	key, ok := ids[0].(Key)
+	if !ok || AddressOf(key) == nil {
 		return nil, ErrKeyFile
 	}
 	return key, nil
@@ -294,7 +361,10 @@ func (o *ownKey) Unwrap([]*age.Stanza) ([]byte, error) { return o.key, nil }
 //
 // This does not open the one stanza that is for the reader: only the
 // reader's key does that. A test with test keys holds that code.
-func SealTo(name string, packed []byte, to *age.X25519Recipient) ([]byte, Input, error) {
+func SealTo(name string, packed []byte, to Address, classicalOnce bool) ([]byte, Input, error) {
+	if !IsHybrid(to) && !classicalOnce {
+		return nil, Input{}, errors.New("sealing to a classical address needs permission for this one package")
+	}
 	own := &ownKey{to: to}
 	defer func() { clear(own.key) }()
 	var out bytes.Buffer
@@ -307,6 +377,9 @@ func SealTo(name string, packed []byte, to *age.X25519Recipient) ([]byte, Input,
 	}
 	if err := w.Close(); err != nil {
 		return nil, Input{}, err
+	}
+	if _, wrap, _ := scanHeader(out.Bytes()); wrap != WrapName(to) {
+		return nil, Input{}, errors.New("the sealed package does not have the one recipient of the expected kind")
 	}
 	return out.Bytes(), FromPackageKey(name, out.Bytes(), own), nil
 }
@@ -393,7 +466,7 @@ func FromPackage(name string, data []byte, words string) Input {
 // FromPackageKey reads a bundle from a package that is sealed to a key,
 // with that key. It tries the one key and no other.
 func FromPackageKey(name string, data []byte, key age.Identity) Input {
-	asks, why := Asks(data)
+	asks, wrap, why := scanHeader(data)
 	locked := func(format string, a ...any) Input {
 		return Input{Fatal: []string{fmt.Sprintf(format, a...)}, Locked: true, Asks: asks}
 	}
@@ -404,6 +477,14 @@ func FromPackageKey(name string, data []byte, key age.Identity) Input {
 		return locked("%s was not opened: %s", name, why)
 	case AsksWords:
 		return locked("%s is sealed with words, and a key does not open it: give the six words", name)
+	}
+	if reader, ok := key.(Key); ok {
+		if IsHybrid(AddressOf(reader)) && wrap == classicalWrap {
+			return locked("%s was not opened: the header says the address is of the old kind (classical), and this key file is of the new kind (hybrid). Try your older key file.", name)
+		}
+		if !IsHybrid(AddressOf(reader)) && wrap == hybridWrap {
+			return locked("%s was not opened: the header says the address is of the new kind (hybrid), and this key file is of the old kind (classical). Try your newer key file.", name)
+		}
 	}
 	r, err := age.Decrypt(bytes.NewReader(data), key)
 	if err != nil {
@@ -418,6 +499,6 @@ func FromPackageKey(name string, data []byte, key age.Identity) Input {
 		return locked("%s was not opened: %s", name, err)
 	}
 	in := FromZip(name, packed)
-	in.Opened, in.Asks = true, asks
+	in.Opened, in.Asks, in.Wrap = true, asks, wrap
 	return in
 }

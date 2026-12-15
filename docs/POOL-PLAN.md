@@ -85,7 +85,7 @@ It is `tools/pool/` and `make pool`. **It is built (DECISIONS 334).** [tools/poo
 - Each log gets one reading, a saved comparison with the survey pack, and one more record that is not shared.
 - Each log shares once: `bean share -for <address> -address-words "…" -yes -note "synthetic contributor" -out <new file> -type 'comparison.*'`.
 - Its header says what is for made-up logs only: `-yes`, address words read from the operator's own output, and one key file for every sender.
-- It opens each package with the key file (`unseal.py`). A package that does not open is named and left out. That line is the script's.
+- It opens each package with the key file. The original trial used `unseal.py`. The hybrid trial uses `bean check-bundle -key` with `-unpack`. A package that does not open is named and left out. That line is the script's.
 - What it hands on is a folder of opened bundles. From there on, nothing can tell a share that was meant for the operator from one that was passed on.
 
 ### The builder

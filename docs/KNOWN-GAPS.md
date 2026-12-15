@@ -12,6 +12,9 @@ What bean does not do well today, said out loud. [ROADMAP.md](ROADMAP.md) says w
 
 ## Known gaps
 
+- **Hybrid packages (DECISIONS 379).** bean and the `age` command use the same library. The independent Python opener handles only a classical key or six words. The Python checkers still read the opened records.
+- **Changing a reader address takes both people.** Each must check new words, change pins and replace permissions. Version 0.2.0 of `bean-deliver` cannot carry the new packages. Old copies stay under their original seal.
+
 - After `purge` and `gc`, the summary counts the tombstone as `1 held` for good. This is what the spec says, but it reads like a fault.
 - From the re-audit of `ff4ef77` (DECISIONS 194):
   - A removed record or a removed newest succession goes unnoticed; the signed sealed lists could catch part of it.

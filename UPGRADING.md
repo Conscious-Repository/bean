@@ -38,6 +38,27 @@ Do not run `purge` or `gc` on the copies. Only they erase anything.
 
 ## Changes
 
+### 0.8.13 (in preparation)
+
+**Change your reader address together.** New reader keys use the hybrid seal of [age](https://github.com/FiloSottile/age/releases/tag/v1.3.0). Old packages and log records stay as they were. No signing key changes.
+
+**Check the client before steps 5 and 6.** `bean-deliver` v0.2.0 cannot use hybrid addresses. Until both clients support them, skip those two steps, keep the old pins and exchange sealed files by hand.
+
+1. Both people install bean 0.8.13 or later first. Check with `bean version`. Release 0.8.12 cannot read the new address or open a package sealed to it.
+2. Each person runs `bean address -out <new file>` at their own terminal. An assistant never makes this key or sees its passphrase.
+3. Keep your old key file for now. It opens every package sealed to its address. Keep its passphrase too.
+4. Copy only the text starting with `age1pq1` into a message or a separate file. Never send the key file. Read the eight address words over a call. Both people check the changed address again.
+5. With `bean-deliver`, write a new contact file with `me -address <new address> -out <new file>`. Publish your card again if you use one.
+6. With `bean-deliver`, remove the file of your peer's old pin. Run `contact add` with their new contact file. Check their delivery key and identity words again by voice.
+7. Ask for a new address before you send. After the address words, an old address stops each share and each reply. Only typing `classical once` at the terminal allows that one file.
+8. For each old permission, run `bean permit show <label>`. Note the types, start time and waiting IDs. Run `bean permit stop <label>`. Check its `stopped/` folder and ask the reader which shares arrived. For missing or stopped packages, check the IDs in `context.records` with `bean show <share id>`. Run `bean permit make` yourself with the new address, a new label and a new folder that exists. The old label stays taken. The `-since` cutoff uses observation time. A delivery date can skip records still owed. Keep the old start to cover the same period, or handle earlier records separately. The new permission can repeat records already sent. Check the new list with `bean permit show` before sharing.
+9. Remove older builds from your machine. An older bean still seals to an old address without asking about the kind, also with `share -permit`.
+10. For an old package, give `-key` the old file. To reply, give `-for` the sender's new address.
+11. You decide whether to keep the old key. Whoever gets it and its passphrase can open any copies sealed to that address. Without it you lose that access. A backup can still hold a copy.
+12. A script with `-address-words` and `-yes` stops at an old address. Give it the new address and the words you checked.
+
+New shares and replies to addresses record the kind in `context.wrap`. A record without that field makes no claim about the kind. New records use `bean@0.8.13` in `source.adapter`.
+
 ### 0.8.12 (2026-12-13)
 
 No record changes, and `bean verify`, `bean ls` and `bean rotate` print the same for an existing log ([DECISIONS 373](docs/DECISIONS.md)).

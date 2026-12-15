@@ -12,8 +12,6 @@ import (
 	"strings"
 	"time"
 
-	"filippo.io/age"
-
 	"github.com/Conscious-Repository/bean/core"
 	"github.com/Conscious-Repository/bean/internal/bundle"
 	"github.com/Conscious-Repository/bean/internal/reply"
@@ -89,7 +87,7 @@ func readPackage(path string, in *bufio.Reader, keyFile string) bundle.Input {
 var replyForKeyLines = []string{
 	"The reply is sealed to an address. Whoever holds the key file of that address can open it.",
 	"bean checked only that the address words belong to the address.",
-	"The person you reply to needs a bean that has bean accept -key. An earlier bean does not open it.",
+	"The person you reply to needs bean accept -key. For a hybrid address they need bean 0.8.13 or later.",
 	"If that person's key file has no passphrase, a program that runs as that person opens it with no word typed. bean cannot tell whether it has one.",
 	"It stays closed only while the key file stays with that person and the cipher holds. That is so for as long as any copy of the file exists.",
 	"You cannot open this reply again, unless the address is your own. Your log keeps a record that you replied, and not the notes.",
@@ -130,7 +128,7 @@ func cmdReply(s *core.Store, args []string) {
 	// -for seals the reply to an address that the person you reply to gave
 	// you. bean takes an address from this flag only, never from what you
 	// received.
-	var addr *age.X25519Recipient
+	var addr bundle.Address
 	if given["for"] {
 		if addr, err = bundle.ParseAddress(*forFlag); err != nil {
 			fail(fmt.Errorf("nothing was written: %w", err))
@@ -158,8 +156,10 @@ func cmdReply(s *core.Store, args []string) {
 	stdin := bufio.NewReader(os.Stdin)
 	// The gate against a wrong address, before anything is read or
 	// written. -yes never stands in for the address words.
+	classicalOnce := false
 	if addr != nil {
 		askAddressWords(addr, *wordsFlag, given["address-words"], stdin, replyGate)
+		classicalOnce = askClassicalOnce(addr, stdin)
 	}
 	// What was received must pass its check: a note is about a record of a
 	// share that is what its sender signed.
@@ -239,16 +239,17 @@ func cmdReply(s *core.Store, args []string) {
 	}
 	// The reply record: your own record of what you sent, and to whom. It
 	// lists the notes and does not hold their text, and names no address.
-	seal := bundle.SealPassphrase
+	ctx := map[string]any{"to": got.Identity, "share": got.Share, "notes": noteIDs, "seal": bundle.SealPassphrase}
 	if addr != nil {
-		seal = bundle.SealRecipient
+		ctx["seal"] = bundle.SealRecipient
+		ctx["wrap"] = bundle.WrapName(addr)
 	}
 	line := core.Canonical(map[string]any{
 		"type":    reply.Type,
 		"value":   map[string]any{"n": float64(len(noteIDs)), "unit": "{note}"},
 		"times":   map[string]any{"observed": map[string]any{"start": now.Truncate(time.Minute).Format(time.RFC3339), "precision": "minute"}},
 		"source":  map[string]any{"system": reply.System, "adapter": core.Adapter, "ref": nil},
-		"context": map[string]any{"to": got.Identity, "share": got.Share, "notes": noteIDs, "seal": seal},
+		"context": ctx,
 	})
 	replyID, replyBytes, err := s.SignPartial(line)
 	if err != nil {
@@ -270,7 +271,7 @@ func cmdReply(s *core.Store, args []string) {
 		fail(errors.New("nothing was written: the reply does not pass its own check"))
 	}
 	if addr != nil {
-		writeReplyTo(s, *out, files, addr, replyID, replyBytes, len(noteIDs), l.ID)
+		writeReplyTo(s, *out, files, addr, classicalOnce, replyID, replyBytes, len(noteIDs), l.ID)
 		return
 	}
 	data, words, err := sealPackage(*out, files, func(in bundle.Input) bool { return reply.Check(in).OK })
@@ -311,8 +312,8 @@ func replyWho(person, replyID string) string {
 // written: the file, new and empty; the reply record; the bytes. Such a
 // reply can be opened the moment it is written, so the log never knows less
 // than what left.
-func writeReplyTo(s *core.Store, out string, files map[string][]byte, addr *age.X25519Recipient, replyID string, replyBytes []byte, notes int, person string) {
-	data, err := sealPackageTo(out, files, addr, func(in bundle.Input) bool { return reply.Check(in).OK })
+func writeReplyTo(s *core.Store, out string, files map[string][]byte, addr bundle.Address, classicalOnce bool, replyID string, replyBytes []byte, notes int, person string) {
+	data, err := sealPackageTo(out, files, addr, classicalOnce, func(in bundle.Input) bool { return reply.Check(in).OK })
 	if err != nil {
 		fail(fmt.Errorf("nothing was written: %w", err))
 	}
@@ -321,6 +322,7 @@ func writeReplyTo(s *core.Store, out string, files map[string][]byte, addr *age.
 	}
 	fmt.Printf("wrote %d notes in %s\n", notes, out)
 	fmt.Printf("reply record %s\n", replyID)
+	fmt.Println(bundle.WrapLine(bundle.WrapName(addr)))
 	fmt.Println("The reply is sealed to the address that you gave. Whoever holds the key file of that address can open it.")
 	fmt.Println("You cannot open this reply again, unless the address is your own. bean keeps a record that you replied, and not the notes.")
 	fmt.Print(replyWho(person, replyID))
@@ -579,6 +581,7 @@ func printReplySealNotice(in bundle.Input, res reply.Result) {
 		return
 	}
 	fmt.Println("The reply was sealed to your address. Anyone who has your address can seal to it, also an older reply of the signer. bean cannot tell who sealed it.")
+	fmt.Println(bundle.WrapLine(in.Wrap))
 	// It looks one way only, as the check of a share does.
 	if res.Seal != bundle.SealRecipient {
 		fmt.Println("The signer's record does NOT say that this reply was sealed to a key. Someone sealed it again, or another tool sealed it.")

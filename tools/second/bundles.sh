@@ -4,7 +4,8 @@
 # docs/SHARE.md and shares no code with bean) give the same verdict on each:
 # both pass, or both refuse. A package that is sealed with words must open
 # for bean, for the page and for a Python reader of its format. One that is
-# sealed to a key must open for bean and for that Python reader. The page that checks a bundle in a browser
+# sealed to a hybrid key opens with bean and the pinned age tool. The
+# Python reader opens the classical copy. The page that checks a bundle
 # (tools/page) is built and asked too, without a browser: it must print what
 # bean prints, from a folder and from a zip file. It also computes a shared
 # comparison again from its bundle alone.
@@ -13,8 +14,8 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../.." && pwd)
 PY=${PY:-python3}
 NODE=${NODE:-node}
-T=$(mktemp -d); trap 'git -C "$ROOT" worktree remove --force "$T/v089" >/dev/null 2>&1; rm -rf "$T"' EXIT
-(cd "$ROOT" && go build -o "$T/bin/" ./cmd/bean ./cmd/bean-import-nhanes) || { echo "build failed"; exit 1; }
+T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+(cd "$ROOT" && go build -o "$T/bin/" ./cmd/bean ./cmd/bean-import-nhanes filippo.io/age/cmd/age filippo.io/age/cmd/age-keygen) || { echo "build failed"; exit 1; }
 command -v "$NODE" >/dev/null || { echo "node is needed, to run the page's check without a browser"; exit 1; }
 (cd "$ROOT" && go run ./tools/page -o "$T/bean-check.html" >/dev/null) || { echo "page build failed"; exit 1; }
 export PATH="$T/bin:$PATH" BEAN_NOW=2026-11-09T12:00:00Z
@@ -45,7 +46,7 @@ rc=0; n=0
 # both <name> <folder> <want: ok|bad>: the two checkers must give that verdict.
 both() {
   n=$((n + 1))
-  bean check-bundle "$2" >"$T/go.txt" 2>&1; g=$?
+  bean -dir "$T/empty" check-bundle "$2" >"$T/go.txt" 2>&1; g=$?
   "$PY" -I "$HERE/checkbundle.py" "$2" >"$T/py.txt" 2>&1; p=$?
   want=0; [ "$3" = ok ] || want=1
   if [ "$g" != "$want" ] || [ "$p" != "$want" ]; then
@@ -98,7 +99,7 @@ for base, _, names in sorted(os.walk(sys.argv[1])):
         full = os.path.join(base, n); rel = "for-ana/" + os.path.relpath(full, sys.argv[1])
         z.write(full, rel); z.writestr("__MACOSX/" + os.path.dirname(rel) + "/._" + n, b"x")
 z.writestr("for-ana/.DS_Store", b"x")' "$T/cmpf" "$T/cmpf.zip"
-n=$((n + 1)); bean check-bundle "$T/cmpf" >"$T/go.txt" 2>&1
+n=$((n + 1)); bean -dir "$T/empty" check-bundle "$T/cmpf" >"$T/go.txt" 2>&1
 "$NODE" "$ROOT/tools/page/check.mjs" "$T/bean-check.html" "$T/cmpf.zip" >"$T/js.txt" 2>&1 && cmp -s "$T/go.txt" "$T/js.txt" || { echo "DIFFER: the page reads a zip file differently from its folder"; diff "$T/go.txt" "$T/js.txt" | head -6; rc=1; }
 "$PY" -I -c 'import sys; d = bytearray(open(sys.argv[1], "rb").read()); i = d.index(b"objects/") + 200; d[i] ^= 1; open(sys.argv[2], "wb").write(d)' "$T/cmpf.zip" "$T/bad.zip"
 n=$((n + 1)); "$NODE" "$ROOT/tools/page/check.mjs" "$T/bean-check.html" "$T/bad.zip" >"$T/js.txt" 2>&1 && { echo "DIFFER: the page passed a zip file with a changed byte"; rc=1; }
@@ -112,7 +113,7 @@ WORDS=$(sed -n 's/^  //p' "$T/seal.txt" | head -1)
 # opens <name> <file> <words> <want: ok|bad>
 opens() {
   n=$((n + 1)); want=0; [ "$4" = ok ] || want=1
-  echo "$3" | bean check-bundle "$2" >"$T/go.txt" 2>/dev/null; g=$?
+  echo "$3" | bean -dir "$T/empty" check-bundle "$2" >"$T/go.txt" 2>/dev/null; g=$?
   # The page's script shows the box for words only when its check says that
   # the file asks for words: check.mjs exits 3 when the check says otherwise.
   "$NODE" "$ROOT/tools/page/check.mjs" -asks words "$T/bean-check.html" "$2" "$3" >"$T/js.txt" 2>&1; j=$?
@@ -150,25 +151,30 @@ grep -aq "$(echo "$R1" | cut -c8-30)" "$T/sealed.bean" && { echo "DIFFER: a seal
 mkdir "$T/alone"; b share -yes -seal -files -out "$T/alone/p.bean" "$C1" $FR >/dev/null 2>&1
 [ "$(ls -A "$T/alone")" = "p.bean" ] || { echo "DIFFER: a sealed share wrote more than the package: $(ls -A "$T/alone" | tr '\n' ' ')"; rc=1; }
 
-# A package that is sealed to a reader's address. bean with the key file and
-# the Python opener in its key mode, which share no code, must both open it,
-# and neither without the key, with another key, or after a change. The page
-# opens no such package. Its check must say what the file asks for, before
-# the page shows a box for words, and must print what bean prints.
-bean address -plain -out "$T/reader.key" >"$T/addr.txt" 2>"$T/err" || { echo "bean address failed: $(cat "$T/err")"; exit 1; }
-bean address -plain -out "$T/other.key" >/dev/null 2>&1 || { echo "bean address failed"; exit 1; }
+# The pinned age program opens a hybrid package from bean. It uses the
+# same library. Give the independent Python opener a classical copy of
+# those very bytes, including the signed record of the original seal.
+bean -dir "$T/empty" address -plain -out "$T/hybrid.key" >"$T/addr.txt" 2>"$T/err" || { echo "bean address failed: $(cat "$T/err")"; exit 1; }
 ADDR=$(sed -n 's/^address \(age1.*\)/\1/p' "$T/addr.txt"); AW=$(sed -n 's/^address words //p' "$T/addr.txt")
-b share -yes -files -note "to a key" -for "$ADDR" -address-words "$AW" -out "$T/forkey.bean" "$C1" $FR >"$T/for.txt" 2>"$T/err" || { echo "share -for failed: $(cat "$T/err")"; exit 1; }
+b share -yes -files -note "to a key" -for "$ADDR" -address-words "$AW" -out "$T/hybrid.bean" "$C1" $FR >"$T/for.txt" 2>"$T/err" || { echo "share -for failed: $(cat "$T/err")"; exit 1; }
 grep -q 'six words' "$T/for.txt" && { echo "DIFFER: a share to an address prints a line about six words"; rc=1; }
+
+age -d -i "$T/hybrid.key" -o "$T/hybrid.zip" "$T/hybrid.bean" &&
+  bean -dir "$T/empty" check-bundle -key "$T/hybrid.key" "$T/hybrid.bean" | grep -q '^Hybrid seal' &&
+  bean -dir "$T/empty" check-bundle "$T/hybrid.zip" >/dev/null &&
+  age-keygen -pq=false -o "$T/reader.key" 2>"$T/err" &&
+  age-keygen -pq=false -o "$T/other.key" 2>"$T/err" || { echo "hybrid package or key generation failed"; exit 1; }
+OLDADDR=$(age-keygen -y "$T/reader.key") || exit 1
+age -r "$OLDADDR" -o "$T/forkey.bean" "$T/hybrid.zip" || exit 1
 # keyopens <name> <file> <key file, or ""> <want: ok|bad> [what the file asks for: key|other]
 keyopens() {
   n=$((n + 1)); want=0; [ "$4" = ok ] || want=1
   rm -rf "$T/opened"; p=1
   if [ -n "$3" ]; then
-    bean check-bundle -key "$3" "$2" >"$T/go.txt" 2>/dev/null </dev/null; g=$?
+    bean -dir "$T/empty" check-bundle -key "$3" "$2" >"$T/go.txt" 2>/dev/null </dev/null; g=$?
     if "$PY" -I "$HERE/unseal.py" -key "$3" "$2" "$T/opened" >"$T/py.txt" 2>&1 </dev/null; then "$PY" -I "$HERE/checkbundle.py" "$T/opened" >>"$T/py.txt" 2>&1; p=$?; fi
   else
-    bean check-bundle "$2" >"$T/go.txt" 2>/dev/null </dev/null; g=$?
+    bean -dir "$T/empty" check-bundle "$2" >"$T/go.txt" 2>/dev/null </dev/null; g=$?
     if echo "abandon ability able about above absent" | "$PY" -I "$HERE/unseal.py" "$2" "$T/opened" >"$T/py.txt" 2>&1; then "$PY" -I "$HERE/checkbundle.py" "$T/opened" >>"$T/py.txt" 2>&1; p=$?; fi
   fi
   if [ "$g" != "$want" ] || [ "$p" != "$want" ]; then
@@ -179,13 +185,14 @@ keyopens() {
   fi
   # The page: its check gets no key. It says what the file asks for, opens
   # nothing, also when six words are typed, and prints bean's own lines.
-  bean check-bundle "$2" >"$T/nokey.txt" 2>/dev/null </dev/null
+  bean -dir "$T/empty" check-bundle "$2" >"$T/nokey.txt" 2>/dev/null </dev/null
   "$NODE" "$ROOT/tools/page/check.mjs" -asks "${5:-key}" "$T/bean-check.html" "$2" "abandon ability able about above absent" >"$T/js.txt" 2>&1; j=$?
   if [ "$j" != 1 ] || ! cmp -s "$T/nokey.txt" "$T/js.txt"; then
     echo "DIFFER $1: the page's check (exit $j) does not refuse it as bean does with no key"; diff "$T/nokey.txt" "$T/js.txt" | head -4 | sed 's/^/    /'; rc=1
   fi
 }
 keyopens "a package for a key, with its key" "$T/forkey.bean" "$T/reader.key" ok
+grep -q '^Classical seal' "$T/go.txt" && grep -lq '"wrap":"mlkem768x25519"' "$T"/opened/objects/*/*.json || { echo "DIFFER: the current seal and the signed wrap"; rc=1; }
 grep -q '^The package was sealed to your address' "$T/go.txt" || { echo "DIFFER: the check does not say what a key shows"; rc=1; }
 grep -q 'does NOT say' "$T/go.txt" && { echo "DIFFER: a package that bean sealed to a key is marked as sealed again"; rc=1; }
 keyopens "a package for a key, with another key" "$T/forkey.bean" "$T/other.key" bad
@@ -206,7 +213,9 @@ if how == "cut": d = d[:-100]
 if how == "cut-one": d = d[:-1]
 if how == "two-readers": d = d[:start] + stanza + d[start:]
 if how == "return": d = d[:mac] + b"\r" + d[mac:]
-if how == "kind": d = d.replace(b"-> X25519 ", b"-> ssh-ed25519 ", 1)
+if how == "kind":
+    assert stanza.startswith(b"-> X25519 ")
+    d = d.replace(b"-> X25519 ", b"-> ssh-ed25519 ", 1)
 if how == "grease": d = d[:mac + 1] + b"-> grease AAAA\nAAAA\n" + d[mac + 1:]
 open(sys.argv[2], "wb").write(d)' "$T/forkey.bean" "$T/v.bean" "$change"
   asks=key; case $change in two-readers|return|kind|grease) asks=other;; esac
@@ -250,14 +259,20 @@ bean -dir "$PL" init >/dev/null 2>&1 && bean -dir "$PL" add lab.ldl 120 -unit mg
 "$PY" -I "$T/tty.py" "reader gave you, then Enter:" "$AW" "? [y/N] " y -- bean -dir "$PL" permit make -for "$ADDR" -label Ana -type 'lab.*' -since 2026-11-01 -out "$T/outbox" >"$T/err" 2>&1 || { echo "permit make failed: $(cat "$T/err")"; exit 1; }
 "$PY" -I "$T/tty.py" "? [y/N] " y -- bean -dir "$PL" share -permit Ana >"$T/err" 2>&1 || { echo "share -permit failed: $(cat "$T/err")"; exit 1; }
 PK=$(ls "$T/outbox"/*.bean)
-keyopens "a package under a standing permission, with its key" "$PK" "$T/reader.key" ok
-"$PY" -I "$HERE/unseal.py" -key "$T/reader.key" "$PK" "$T/opened" >/dev/null 2>&1
+bean -dir "$T/empty" check-bundle -key "$T/hybrid.key" "$PK" >/dev/null &&
+  age -d -i "$T/hybrid.key" -o "$T/permit.zip" "$PK" &&
+  age -r "$OLDADDR" -o "$T/permit.bean" "$T/permit.zip" || { echo "the hybrid permission package failed"; exit 1; }
+keyopens "a package under a standing permission, with its key" "$T/permit.bean" "$T/reader.key" ok
 grep -lq '"series":"[0-9a-f]\{32\}"' "$T"/opened/objects/*/*.json || { echo "DIFFER: the share under a permission carries no series"; rc=1; }
-if git -C "$ROOT" rev-parse -q --verify v0.8.9 >/dev/null; then
-  git -C "$ROOT" worktree add -q --detach "$T/v089" v0.8.9 && (cd "$T/v089" && go build -o "$T/v089bin/" ./cmd/bean) || { echo "the build of 0.8.9 failed"; exit 1; }
-  git -C "$ROOT" worktree remove --force "$T/v089"
-  n=$((n + 1)); "$T/v089bin/bean" check-bundle -key "$T/reader.key" "$PK" >"$T/old.txt" 2>&1 </dev/null || { echo "DIFFER: release 0.8.9 refuses a package under a permission"; tail -2 "$T/old.txt"; rc=1; }
-fi
+# Older releases read the signed records once the hybrid seal is open.
+# These archives contain code only. They need no checkout of their own.
+for tag in v0.8.9 v0.8.12; do
+  if git -C "$ROOT" rev-parse -q --verify "$tag" >/dev/null; then
+    mkdir "$T/$tag" && git -C "$ROOT" archive "$tag" | tar -xf - -C "$T/$tag" &&
+      (cd "$T/$tag" && go build -o "$T/old" ./cmd/bean) || { echo "the build of $tag failed"; exit 1; }
+    n=$((n + 1)); "$T/old" -dir "$T/empty" check-bundle -key "$T/reader.key" "$T/permit.bean" >"$T/old.txt" 2>&1 </dev/null || { echo "DIFFER: $tag refuses the share under a permission"; tail -2 "$T/old.txt"; rc=1; }
+  fi
+done
 # Key files of many shapes: bean and the Python opener read the same ones
 # as a key, and refuse the same ones.
 for shape in good crlf comment-first vt-after ff-after fs-after cr-in-comment cr-cr-lf lower two none space-after blank-lines other-letters long-after second-late; do
@@ -275,9 +290,9 @@ out = {
   "second-late": secret + "\n" + "# a comment line\n" * 5000 + secret.replace("Q", "P", 1) + "\n",
 }[how]
 open(sys.argv[2], "w", newline="", encoding="utf-8").write(out)' "$T/reader.key" "$T/shape.key" "$shape"
-  bean address -key "$T/shape.key" >/dev/null 2>&1; g=$?
+  bean -dir "$T/empty" address -key "$T/shape.key" >/dev/null 2>&1; g=$?
   rm -rf "$T/opened"; "$PY" -I "$HERE/unseal.py" -key "$T/shape.key" "$T/forkey.bean" "$T/opened" >"$T/py.txt" 2>&1; p=$?
-  bean check-bundle -key "$T/shape.key" "$T/forkey.bean" >/dev/null 2>&1; c=$?
+  bean -dir "$T/empty" check-bundle -key "$T/shape.key" "$T/forkey.bean" >/dev/null 2>&1; c=$?
   if [ "$g" != "$p" ] || [ "$g" != "$c" ]; then echo "DIFFER a key file, $shape: bean address exit $g, bean check-bundle exit $c, unseal.py exit $p"; rc=1; fi
 done
 # The log says "recipient", and names no address.
@@ -285,23 +300,19 @@ b ls -json -type share | grep -q '"seal":"recipient"' || { echo "DIFFER: the sha
 b ls -all -json | grep -q "$(echo "$ADDR" | cut -c5-40)" && { echo "DIFFER: the log names the address"; rc=1; }
 # A package that someone sealed again to the reader's address: the signer's
 # record does not say that it was sealed to a key, and the check marks it.
-if command -v age >/dev/null && command -v age-keygen >/dev/null; then
-  n=$((n + 1))
-  ("$PY" -I -c 'import shutil, sys; shutil.make_archive(sys.argv[2], "zip", sys.argv[1])' "$T/cmpf" "$T/cmpf-plain") && age -r "$ADDR" -o "$T/again.bean" "$T/cmpf-plain.zip" || { echo "the age tool failed"; exit 1; }
-  keyopens "a plain bundle that the age tool sealed to the reader" "$T/again.bean" "$T/reader.key" ok
-  grep -q "^The signer's record does NOT say that this share was sealed to a key" "$T/go.txt" || { echo "DIFFER: a share that was sealed again is not marked"; rc=1; }
-  # The age tool opens what bean sealed, with the key file that bean made.
-  age -d -i "$T/reader.key" -o "$T/by-age.zip" "$T/forkey.bean" 2>"$T/err" && bean check-bundle "$T/by-age.zip" >/dev/null 2>&1 || { echo "DIFFER: the age tool does not open what bean sealed: $(cat "$T/err")"; rc=1; }
-  # bean reads a key file of age-keygen, and shows the address that it has.
-  age-keygen -o "$T/keygen.key" 2>/dev/null
-  [ "$(bean address -key "$T/keygen.key" | sed -n 's/^address \(age1.*\)/\1/p')" = "$(age-keygen -y "$T/keygen.key")" ] || { echo "DIFFER: bean address -key does not show the address of a key of age-keygen"; rc=1; }
-  # A file for two readers: the age tool opens it, and neither opener does.
-  age -r "$ADDR" -r "$(age-keygen -y "$T/keygen.key")" -o "$T/two.bean" "$T/cmpf-plain.zip"
-  age -d -i "$T/reader.key" "$T/two.bean" >/dev/null 2>&1 || { echo "the age tool does not open a file for two readers"; exit 1; }
-  keyopens "a file that the age tool sealed for two readers" "$T/two.bean" "$T/reader.key" bad other
-else
-  echo "bundles: the age tool is not here, so it was not asked to open what bean sealed"
-fi
+n=$((n + 1))
+("$PY" -I -c 'import shutil, sys; shutil.make_archive(sys.argv[2], "zip", sys.argv[1])' "$T/cmpf" "$T/cmpf-plain") && age -r "$OLDADDR" -o "$T/again.bean" "$T/cmpf-plain.zip" || { echo "the age tool failed"; exit 1; }
+keyopens "a plain bundle that the age tool sealed to the reader" "$T/again.bean" "$T/reader.key" ok
+grep -q "^The signer's record does NOT say that this share was sealed to a key" "$T/go.txt" || { echo "DIFFER: a share that was sealed again is not marked"; rc=1; }
+# The age tool also opens the classical copy.
+age -d -i "$T/reader.key" -o "$T/by-age.zip" "$T/forkey.bean" 2>"$T/err" && bean -dir "$T/empty" check-bundle "$T/by-age.zip" >/dev/null 2>&1 || { echo "DIFFER: the age tool does not open what bean sealed: $(cat "$T/err")"; rc=1; }
+# bean reads a key file of age-keygen, and shows the address that it has.
+age-keygen -pq=false -o "$T/keygen.key" 2>/dev/null
+[ "$(bean -dir "$T/empty" address -key "$T/keygen.key" | sed -n 's/^address \(age1.*\)/\1/p')" = "$(age-keygen -y "$T/keygen.key")" ] || { echo "DIFFER: bean address -key does not show the address of a key of age-keygen"; rc=1; }
+# A file for two readers: the age tool opens it, and neither opener does.
+age -r "$OLDADDR" -r "$(age-keygen -y "$T/keygen.key")" -o "$T/two.bean" "$T/cmpf-plain.zip"
+age -d -i "$T/reader.key" "$T/two.bean" >/dev/null 2>&1 || { echo "the age tool does not open a file for two readers"; exit 1; }
+keyopens "a file that the age tool sealed for two readers" "$T/two.bean" "$T/reader.key" bad other
 
 # A correction travels without the record it replaces, and the reader is told.
 K1=$(b add weight 82.5 -unit kg -at 2026-11-02 -corrects "$W1")
@@ -316,7 +327,7 @@ grep -q '^reproduced ' "$T/repro.txt" || { echo "DIFFER: nothing reproduced from
 # Damage: each copy of a good bundle with one change must be refused by both.
 damage() { rm -rf "$T/d"; cp -R "$1" "$T/d"; }
 damage "$T/cmpf"; rm "$(obj "$T/d" "$R1")";                                   both "a listed record removed" "$T/d" bad
-grep -q '^note: for a friend' <(bean check-bundle "$T/type") || { echo "DIFFER: a good bundle does not show its note"; rc=1; }
+grep -q '^note: for a friend' <(bean -dir "$T/empty" check-bundle "$T/type") || { echo "DIFFER: a good bundle does not show its note"; rc=1; }
 damage "$T/type"; mkdir -p "$T/d/files"; echo x >"$T/d/files/stray";          both "a bundle with a note, and a stray file" "$T/d" bad
 damage "$T/cmpf"; f=$(obj "$T/d" "$W1"); mkdir -p "$(dirname "$f")"; cp "$(obj "$L" "$W1")" "$f"; both "a record added" "$T/d" bad
 damage "$T/cmpf"; f=$(ls "$T/d/files" | head -1); printf x >>"$T/d/files/$f";  both "a file changed" "$T/d" bad
@@ -473,5 +484,5 @@ grep -q '"type":"agent.pair"' "$T"/unpaired/objects/*/*.json && { echo "DIFFER: 
 both "a folder that is not a bundle" "$T/bin" bad
 both "a whole log, not a bundle" "$L" bad
 
-[ "$rc" = 0 ] && echo "bundles: bean check-bundle and checkbundle.py agree on $n bundles, good and damaged, bean and unseal.py open the same packages with words and with a key, the page that checks one in a browser says what bean says, and a shared comparison computes again from its bundle"
+[ "$rc" = 0 ] && echo "bundles: bean check-bundle and checkbundle.py agree on $n bundles, good and damaged, age opens hybrid packages and unseal.py opens classical and six-word packages, the page that checks one in a browser says what bean says, and a shared comparison computes again from its bundle"
 exit $rc

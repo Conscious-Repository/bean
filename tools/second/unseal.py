@@ -6,9 +6,10 @@
         (for a key file with a passphrase: the passphrase on standard input)
 
 A sealed package is the folder of a bundle as one zip file, encrypted in
-the age format (age-encryption.org/v1). It is sealed in one of two ways.
+the age format (age-encryption.org/v1). This program opens two kinds.
+For a hybrid address use age 1.3.0 or later.
 With words: a scrypt recipient, whose passphrase is the six words in lower
-case, with one space between. To an address: an X25519 recipient, which the
+case, with one space between. To a classical address: an X25519 recipient, which the
 key file of that address opens. A key file is an age identity file with
 exactly one identity, plain or protected with a passphrase as `age -p`
 makes it: an age file with one scrypt stanza, whose payload is the plain
@@ -98,6 +99,8 @@ def scan(data):
         return "words", lines, at
     if readers[0].startswith(b"-> X25519 "):
         return "key", lines, at
+    if readers[0].startswith(b"-> mlkem768x25519 "):
+        raise Refused("this tool does not open a hybrid package. Use bean 0.8.13 or age 1.3.0 or later")
     raise Refused("it is sealed in a way that this tool does not open: not with words, and not to an address")
 
 
@@ -156,10 +159,10 @@ def open_key(data):
     """The secret of a key file that is protected with a passphrase. The
     work factor is read from the header before any work."""
     try:
-        kind, _, _ = scan(data)
+        header = scan(data)
     except Refused as err:
         raise Refused("the key file is an age file that this tool does not open: %s" % err)
-    if kind != "words":
+    if header[0] != "words":
         raise Refused("the key file is an age file that is sealed to a key, and no passphrase opens it")
     # A tool for checks and tests reads the passphrase as it reads the six
     # words: one line on standard input, with no prompt and with no echo
@@ -170,7 +173,7 @@ def open_key(data):
     if not passphrase:
         raise Refused("the key file did not open: no passphrase was given")
     try:
-        plain = unseal(data, passphrase, None, KEY_WORK, KEY_FILE)
+        plain = unseal(data, header, passphrase, None, KEY_WORK, KEY_FILE)
     except Refused as err:
         why = str(err)
         if why == WRONG_WORDS:
@@ -179,7 +182,7 @@ def open_key(data):
     try:
         return parse_key(plain)
     except Refused:
-        raise Refused("the key file opened, and does not hold an age identity file with exactly one identity")
+        raise Refused("the key file opened, but this tool needs one classical X25519 identity")
 
 
 def parse_key(data):
@@ -195,6 +198,8 @@ def parse_key(data):
         if len(lines) != 1:
             raise ValueError("not one identity")
         text = lines[0].decode("ascii")
+        if text.startswith("AGE-SECRET-KEY-PQ-1"):
+            raise Refused("this tool needs one classical X25519 identity. Use bean 0.8.13 or age 1.3.0 or later for a hybrid key")
         if text != text.upper():
             raise ValueError("not in capitals")
         secret = bech32(text, "age-secret-key-")
@@ -250,12 +255,12 @@ def file_key_from_words(lines, passphrase, work_max):
         raise Refused(WRONG_WORDS)
 
 
-def unseal(data, words, secret=None, work_max=WORK, limit=MAX_OPEN):
+def unseal(data, scanned, words, secret=None, work_max=WORK, limit=MAX_OPEN):
     """The packed bundle of a sealed package. secret is the 32 bytes of a
     key file, or None for a package that opens with words. words are text
     for a package, and bytes for a key file. work_max and limit are the most
     work that is done, and the most that it may hold once open."""
-    kind, lines, at = scan(data)
+    kind, lines, at = scanned
     if kind == "key" and secret is None:
         raise Refused("it is sealed to a key, not with words: open it with -key <key file>")
     if kind == "words" and secret is not None:
@@ -352,12 +357,13 @@ def main(argv):
         sys.stderr.write(__doc__)
         return 2
     try:
-        # The words are asked for only when no key file is named.
-        secret = read_key(key_file) if key_file is not None else None
-        words = clean(sys.stdin.readline()) if key_file is None else ""
+        # Refuse an unsupported package before reading a key or passphrase.
         with open(argv[1], "rb") as f:
             data = f.read()
-        files = entries(unseal(data, words, secret))
+        header = scan(data)
+        secret = read_key(key_file) if key_file is not None else None
+        words = clean(sys.stdin.readline()) if key_file is None else ""
+        files = entries(unseal(data, header, words, secret))
         os.mkdir(argv[2])
     except FileExistsError:
         print("not opened: %s is there already: give a new folder" % argv[2])

@@ -71,7 +71,7 @@ bean-pack-nhanes -unknown-files -out "$T/other.pack" "${SYN[0]}" "${SYN[2]}" >/d
 SURVEY=$(sha "$T/syn.pack")
 
 # The operator makes an address. The key file stays with the operator.
-bean address -plain -out "$T/operator.key" >"$T/address.txt" 2>&1 || { echo "the operator's address was not made"; exit 1; }
+bean -dir "$T/empty" address -plain -out "$T/operator.key" >"$T/address.txt" 2>&1 || { echo "the operator's address was not made"; exit 1; }
 ADDR=$(sed -n 's/^address \(age1[0-9a-z]*\)$/\1/p' "$T/address.txt")
 WORDS=$(sed -n 's/^address words //p' "$T/address.txt")
 [ -n "$ADDR" ] && [ -n "$WORDS" ] || { echo "the address or its words were not read"; exit 1; }
@@ -85,7 +85,7 @@ share() {
   local n=$1 name=$2; shift 2
   b "$n" share -for "$ADDR" -address-words "$WORDS" -yes -out "$T/in/$name.bean" "$@" </dev/null >/dev/null 2>&1 || say "log $n: the share $name was not made"
 }
-unseal() { "$PY" -I -B "$ROOT/tools/second/unseal.py" -key "$T/operator.key" "$T/in/$1.bean" "$T/open/$1" >/dev/null 2>&1; }
+unseal() { bean -dir "$T/empty" check-bundle -key "$T/operator.key" -unpack "${2:-$T/open}/$1" "$T/in/$1.bean" >/dev/null 2>&1; }
 claims() { b "$1" ls -json -type comparison.percentile; }
 
 # Forty good contributors: one reading, one saved comparison, one record
@@ -280,7 +280,7 @@ new_log unicode; b unicode add lab.hdl-cholesterol 64 -unit mg/dL >/dev/null 2>&
 forge unicode 'c["reference"]["measure"] = "\u540d\u524d\ntaken     a line that the builder did not write"'
 UNI=$(claims unicode | "$PY" -I -B -c 'import json, sys; print([r["id"] for r in map(json.loads, sys.stdin) if r["context"]["reference"]["measure"] != "LBDHDD"][0])' 2>/dev/null)
 share unicode unicode -note "synthetic contributor" "$UNI"
-"$PY" -I -B "$ROOT/tools/second/unseal.py" -key "$T/operator.key" "$T/in/unicode.bean" "$T/uni/unicode" >/dev/null 2>&1 || say "the package with the claim in other letters did not open"
+unseal unicode "$T/uni" || say "the package with the claim in other letters did not open"
 "$PY" -I -B - "$HERE" -synthetic -survey "$T/syn.pack" -survey-url u -archive-url u -out "$T/uni.pack" -archive "$T/uni.zip" "$T/uni" >"$T/uni.txt" 2>&1 <<'PYEOF'
 import io, sys
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="ascii")

@@ -353,11 +353,11 @@ send() {
   [[ $share =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "send: a share id is sha256: and 64 hex digits, as bean prints it after share record. Nothing was sent"; return 2; }
   [ -f "$file" ] && [ ! -L "$file" ] || { echo "send: $file is not a file. Nothing was sent"; return 2; }
   # A package of bean sealed to an address is an age file whose first
-  # stanza is X25519. This refuses plain text, a key file with a passphrase
+  # stanza is mlkem768x25519 or X25519. This refuses plain text, a key file with a passphrase
   # and a package sealed with words, which are scrypt. It cannot tell one
   # package sealed to an address from another.
   head -c 22 "$file" | cmp -s - <(printf 'age-encryption.org/v1\n') || { echo "send: $file is not a sealed package: it does not start as an age file does. Nothing was sent"; return 2; }
-  [ "$(sed -n '2{s/^\(-> X25519 \).*/\1/p;q;}' "$file" 2>/dev/null)" = "-> X25519 " ] || { echo "send: $file is not sealed to an address: it may be a key file with a passphrase, or a package sealed with words. Nothing was sent"; return 2; }
+  LC_ALL=C sed -n '2p;2q' "$file" 2>/dev/null | LC_ALL=C grep -Eq '^-> (mlkem768x25519|X25519) ' || { echo "send: $file is not sealed to an address: it may be a key file with a passphrase, or a package sealed with words. Nothing was sent"; return 2; }
   allowed "$relay" && allowed "$host" || { echo "send: nothing was sent"; return 2; }
   key=$(secret "$me/delivery.key") || { echo "send: there is no delivery key in $me. Nothing was sent"; return 2; }
   h=$(sha "$file"); n=$(size "$file")

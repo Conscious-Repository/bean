@@ -19,8 +19,6 @@ import (
 	"time"
 	"unicode"
 
-	"filippo.io/age"
-
 	"github.com/Conscious-Repository/bean/core"
 	"github.com/Conscious-Repository/bean/internal/bundle"
 	"github.com/Conscious-Repository/bean/internal/nhanes"
@@ -153,7 +151,7 @@ func cmdShare(s *core.Store, args []string) {
 	// -for seals to a reader's address, and implies -seal. The address is
 	// read with the age library, and only in the one spelling that the
 	// library writes.
-	var to *age.X25519Recipient
+	var to bundle.Address
 	if given["for"] {
 		if to, err = bundle.ParseAddress(*forFlag); err != nil {
 			fail(fmt.Errorf("nothing was written: %w", err))
@@ -181,8 +179,10 @@ func cmdShare(s *core.Store, args []string) {
 	// The gate against a wrong address, before anything is written to the
 	// log. bean does not show the address words here: the person gives the
 	// eight that the reader gave them. -yes never stands in for them.
+	classicalOnce := false
 	if to != nil {
 		askAddressWords(to, *wordsFlag, given["address-words"], stdin, shareGate)
+		classicalOnce = askClassicalOnce(to, stdin)
 	}
 	// A comparison whose reading is gone must not leave: clean up first.
 	sweepComparisons(s)
@@ -228,6 +228,7 @@ func cmdShare(s *core.Store, args []string) {
 	case to != nil:
 		// It names no address, and no hash of one.
 		ctx["seal"] = bundle.SealRecipient
+		ctx["wrap"] = bundle.WrapName(to)
 	case *seal:
 		ctx["seal"] = bundle.SealPassphrase
 	}
@@ -295,7 +296,7 @@ func cmdShare(s *core.Store, args []string) {
 		// key. Such a package can be opened the moment it is written. So the
 		// share record goes into the log before the first byte goes into the
 		// file, and the log never knows less than what left.
-		data, err := sealPackageTo(out, bundleFiles, to, func(in bundle.Input) bool { return bundle.Check(in).OK })
+		data, err := sealPackageTo(out, bundleFiles, to, classicalOnce, func(in bundle.Input) bool { return bundle.Check(in).OK })
 		if err != nil {
 			fail(fmt.Errorf("nothing was shared: %w", err))
 		}
@@ -369,6 +370,7 @@ func cmdShare(s *core.Store, args []string) {
 	// open such a package (DECISIONS 361).
 	page := "The check page in a browser does not take -signer and -share."
 	if to != nil {
+		fmt.Println(bundle.WrapLine(bundle.WrapName(to)))
 		fmt.Println("The package is sealed to the address that you gave. Whoever holds the key file of that address can open it.")
 		fmt.Println("You cannot open this file again, unless the address is your own. To keep a copy, do not delete those records, or keep a bean export.")
 		fmt.Println(who)
@@ -738,7 +740,7 @@ const forKeyGateLine = "bean checked only that the address words belong to the a
 var forKeyLines = []string{
 	"The package is sealed to an address. Whoever holds the key file of that address can open it.",
 	forKeyGateLine,
-	"A reader with only a browser, or with an earlier bean, cannot open it. Such a reader needs a package that is sealed with words.",
+	"A reader with only a browser needs a package sealed with words. A hybrid address needs bean 0.8.13 or later, or age 1.3.0 or later.",
 	"If the reader's key file has no passphrase, a program that runs as the reader opens it with no word typed. bean cannot tell whether it has one.",
 	"It stays closed only while the key file stays with the reader and the cipher holds. That is so for as long as any copy of the file exists.",
 	"You cannot open this file again, unless the address is your own. To keep a copy, do not delete those records, or keep a bean export.",
@@ -748,7 +750,7 @@ var forKeyLines = []string{
 // addressGate reports whether words are the address words of the address.
 // It catches a wrong or swapped address only when the words came by another
 // channel than the address.
-func addressGate(to *age.X25519Recipient, words string) bool {
+func addressGate(to bundle.Address, words string) bool {
 	return bundle.CleanAddressWords(words) == bundle.AddressWords(to.String())
 }
 
@@ -768,7 +770,7 @@ var (
 // (given) or on a terminal. bean does not show the words of the address.
 // When the words are missing or not those of the address, it ends the
 // command, and nothing was written.
-func askAddressWords(to *age.X25519Recipient, words string, given bool, stdin *bufio.Reader, g gateWords) {
+func askAddressWords(to bundle.Address, words string, given bool, stdin *bufio.Reader, g gateWords) {
 	if !given {
 		if !isTerminal(os.Stdin) || !isTerminal(os.Stderr) {
 			fail(fmt.Errorf("nothing was written: %s needs the eight address words of %s address, and there is no terminal to ask on. Pass them with -address-words. %s gets them from bean address -key <file>", g.cmd, g.whose, g.Whom))
@@ -784,16 +786,38 @@ func askAddressWords(to *age.X25519Recipient, words string, given bool, stdin *b
 	}
 }
 
+// askClassicalOnce runs only after the address words passed. It returns
+// permission for this call alone. There is no flag or stored answer.
+func askClassicalOnce(to bundle.Address, stdin *bufio.Reader) bool {
+	if bundle.IsHybrid(to) {
+		return false
+	}
+	if !isTerminal(os.Stdin) || !isTerminal(os.Stderr) {
+		fail(errors.New("nothing was written: this address is the old kind, and there is no terminal to ask at. Ask the reader for a new address"))
+	}
+	fmt.Fprintln(os.Stderr, `Nothing was sealed. This address is the old kind, called classical.
+Someone who keeps a copy of this package could open it years from now.
+Safest: ask its owner for a new address. They run bean address -out with bean 0.8.13 or later.
+Then hear its eight words in a call.
+To seal this one package the old way, type: classical once
+Anything else cancels.`)
+	answer, err := stdin.ReadString('\n')
+	if err != nil || answer != "classical once\n" {
+		fail(errors.New("nothing was written: the classical seal was cancelled"))
+	}
+	return true
+}
+
 // sealPackageTo packs files and seals them to a reader's address. bean
 // opens the result once more with the file's own key: passes says whether
 // what came out is what was meant. It does not open the one stanza that is
 // for the reader.
-func sealPackageTo(name string, files map[string][]byte, to *age.X25519Recipient, passes func(bundle.Input) bool) ([]byte, error) {
+func sealPackageTo(name string, files map[string][]byte, to bundle.Address, classicalOnce bool, passes func(bundle.Input) bool) ([]byte, error) {
 	packed, err := bundle.PackFiles(files)
 	if err != nil {
 		return nil, err
 	}
-	data, back, err := bundle.SealTo(name, packed, to)
+	data, back, err := bundle.SealTo(name, packed, to, classicalOnce)
 	if err != nil {
 		return nil, err
 	}
@@ -1040,7 +1064,8 @@ func cmdCheckBundle(args []string) {
 	}
 	if !ok {
 		// A reply is not a bundle, and its reader has another command.
-		if reply.Check(in).OK {
+		if checked := reply.Check(in); checked.OK {
+			printReplySealNotice(in, checked)
 			how := "bean accept"
 			if in.Asks == bundle.AsksKey {
 				how = "bean accept -key <their key file>"

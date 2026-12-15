@@ -114,7 +114,7 @@ func TestAcceptExpect(t *testing.T) {
 		t.Fatal(err)
 	}
 	to, _ := bundle.ParseAddress(address)
-	reSealedBytes, _, err := bundle.SealTo("replay.bean", packed, to)
+	reSealedBytes, _, err := bundle.SealTo("replay.bean", packed, to, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,7 +141,7 @@ func TestAcceptExpect(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tamperedSeal, _, err := bundle.SealTo("tampered.bean", tamperedZip, to)
+	tamperedSeal, _, err := bundle.SealTo("tampered.bean", tamperedZip, to, false)
 	if err != nil {
 		t.Fatal(err)
 	}

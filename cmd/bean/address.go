@@ -19,7 +19,7 @@ import (
 // bean address makes a reader's key, or shows the address of one
 // (docs/SHARE.md, "Seal it to a reader's address").
 //
-// An address is a recipient of the age format for X25519, and its key is a
+// An address is a recipient of the age format, and its key is a
 // standard age identity file. The person places the file. bean keeps no
 // such key and no list of them, and no copy of a log holds one.
 
@@ -71,7 +71,7 @@ func cmdAddress(s *core.Store, args []string) {
 		usage()
 	}
 	stdin := bufio.NewReader(os.Stdin)
-	var key *age.X25519Identity
+	var key bundle.Key
 	protected := !*plain
 	if *keyFile != "" {
 		var err error
@@ -102,11 +102,11 @@ func cmdAddress(s *core.Store, args []string) {
 				fail(err)
 			}
 		}
-		if key, err = age.GenerateX25519Identity(); err != nil {
+		if key, err = age.GenerateHybridIdentity(); err != nil {
 			fail(err)
 		}
 		// The comment line that age-keygen writes, then the secret.
-		text := []byte("# public key: " + key.Recipient().String() + "\n" + key.String() + "\n")
+		text := []byte("# public key: " + bundle.AddressOf(key).String() + "\n" + key.String() + "\n")
 		if protected {
 			if text, err = bundle.ProtectKey(text, passphrase); err != nil {
 				fail(fmt.Errorf("no key was made: %w", err))
@@ -130,9 +130,20 @@ func cmdAddress(s *core.Store, args []string) {
 			fmt.Printf("wrote the key file %s\n", path)
 		}
 	}
-	address := key.Recipient().String()
+	to := bundle.AddressOf(key)
+	address := to.String()
 	fmt.Println("address", address)
 	fmt.Println("address words", bundle.AddressWords(address))
+	if !bundle.IsHybrid(to) {
+		fmt.Println("This key is the old kind, called classical. A future computer could open every package sealed to it.")
+		fmt.Println("bean still opens old packages with it. Give this address to no new sender.")
+		fmt.Println("For a new address, run bean address -out <new file>.")
+		fmt.Println("Keep the old file and any passphrase secret. Without them you cannot open old packages.")
+		return
+	}
+	fmt.Println("This hybrid address starts with age1pq1 and has 1959 characters. It mixes two locks.")
+	fmt.Println("Copy only the text starting with age1pq1 into a message or a separate file. Never send the key file.")
+	fmt.Println("Each of you needs bean 0.8.13 or later.")
 	// First, since the words are worth nothing when they travel with the
 	// address: whoever changes one on the way changes both.
 	fmt.Println("\nGive the address by one channel, and the address words by another, such as a call.")
@@ -163,8 +174,8 @@ func errThere(path string) error {
 // address is shown only for a file that reads back as that key: an address
 // whose key file is not there opens nothing. A file that does not read
 // back is removed.
-func readBack(path string, key *age.X25519Identity, passphrase string) error {
-	if back, err := readKeyData(path, func(data []byte) (*age.X25519Identity, error) {
+func readBack(path string, key bundle.Key, passphrase string) error {
+	if back, err := readKeyData(path, func(data []byte) (bundle.Key, error) {
 		if passphrase == "" {
 			return bundle.ParseKey(data)
 		}
@@ -184,9 +195,9 @@ func readBack(path string, key *age.X25519Identity, passphrase string) error {
 // says of a file that is not such a key holds nothing of the file. It
 // warns, on standard error, when the mode of the file lets other users
 // read it. It reports whether the file is protected.
-func readKey(path string, in *bufio.Reader) (*age.X25519Identity, bool, error) {
+func readKey(path string, in *bufio.Reader) (bundle.Key, bool, error) {
 	protected := false
-	key, err := readKeyData(path, func(data []byte) (*age.X25519Identity, error) {
+	key, err := readKeyData(path, func(data []byte) (bundle.Key, error) {
 		var err error
 		if protected, err = bundle.ScanKey(data); err != nil || !protected {
 			if err != nil {
@@ -210,7 +221,7 @@ func readKey(path string, in *bufio.Reader) (*age.X25519Identity, bool, error) {
 // readKeyData reads a key file of at most bundle.MaxKeyFile bytes, and gives it
 // to parse. An error of parse is the end of a line that starts "the key
 // file <path> ". It warns when the mode of the file lets others read it.
-func readKeyData(path string, parse func([]byte) (*age.X25519Identity, error)) (*age.X25519Identity, error) {
+func readKeyData(path string, parse func([]byte) (bundle.Key, error)) (bundle.Key, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, fmt.Errorf("the key file cannot be read: %w", err)

@@ -30,7 +30,7 @@ const (
 // under the race detector. It returns the path, the address and its words.
 func cheapKey(t *testing.T, passphrase string) (string, string, string) {
 	t.Helper()
-	key, err := age.GenerateX25519Identity()
+	key, err := age.GenerateHybridIdentity()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,8 +61,8 @@ func protectAt(t *testing.T, n int, passphrase string, plain []byte) []byte {
 // for a passphrase and writes what age -p writes. The passphrase is the
 // bytes as typed: a space at its end and letters outside ASCII are kept.
 // It is not echoed, and the echo is back when bean ends. bean address -key
-// asks for it, and shows the same address. unseal.py opens a package with
-// the file, and shares no code with bean.
+// asks for it, and shows the same address. unseal.py recognizes the hybrid
+// package without asking for the passphrase of a key it cannot use.
 func TestAddressWithAPassphrase(t *testing.T) {
 	t.Setenv("BEAN_TEST_ECHO", "1")
 	const pass = "grüße 鍵 ключ "
@@ -104,7 +104,7 @@ func TestAddressWithAPassphrase(t *testing.T) {
 	}
 	var plain bytes.Buffer
 	plain.ReadFrom(r)
-	if key, err := bundle.ParseKey(plain.Bytes()); err != nil || key.Recipient().String() != address || !strings.HasPrefix(plain.String(), "# public key: "+address+"\n") {
+	if key, err := bundle.ParseKey(plain.Bytes()); err != nil || bundle.AddressOf(key).String() != address || !strings.HasPrefix(plain.String(), "# public key: "+address+"\n") {
 		t.Errorf("what is inside is not the plain key file: %v", err)
 	}
 	if info, _ := os.Stat(path); info.Mode().Perm() != 0o600 {
@@ -116,8 +116,7 @@ func TestAddressWithAPassphrase(t *testing.T) {
 	if code != 0 || lineAfter(seen, "address ") != address || strings.Contains(seen, "ключ") || !strings.Contains(seen, protectedLines[1]) || strings.Contains(seen, "Write the address") {
 		t.Errorf("address -key with the passphrase: %d\n%s", code, seen)
 	}
-	// unseal.py opens a package that is sealed to the address, with the
-	// passphrase on standard input.
+	// With no passphrase, the unsupported package must be named first.
 	py, err := exec.LookPath("python3")
 	if err != nil || exec.Command(py, "-I", "-c", "import cryptography").Run() != nil {
 		t.Skip("python3 with cryptography is needed for unseal.py")
@@ -129,12 +128,9 @@ func TestAddressWithAPassphrase(t *testing.T) {
 	if out, errs, code := run(t, log, "", "share", "-yes", "-for", address, "-address-words", lineAfter(seen, "address words "), "-out", pkg, strings.TrimSpace(rec)); code != 0 {
 		t.Fatalf("share -for: %d\n%s%s", code, out, errs)
 	}
-	for typed, want := range map[string]string{pass: "opened into", strings.TrimSpace(pass): "the key file did not open: this is not its passphrase, or the file was changed"} {
-		cmd := exec.Command(py, "-I", "../../tools/second/unseal.py", "-key", path, pkg, filepath.Join(t.TempDir(), "opened"))
-		cmd.Stdin = strings.NewReader(typed + "\n")
-		if out, _ := cmd.CombinedOutput(); !strings.Contains(string(out), want) {
-			t.Errorf("unseal.py with %q: %s", typed, out)
-		}
+	cmd := exec.Command(py, "-I", "../../tools/second/unseal.py", "-key", path, pkg, filepath.Join(t.TempDir(), "opened"))
+	if out, err := cmd.CombinedOutput(); err == nil || !strings.Contains(string(out), "does not open a hybrid package") {
+		t.Errorf("unseal.py without a passphrase: %s", out)
 	}
 }
 
@@ -419,8 +415,8 @@ func TestKeyFileKinds(t *testing.T) {
 // TestOpenWithAProtectedKey: check-bundle, reply -to and accept open with
 // a protected key file, on a terminal, and ask for the passphrase only for
 // a package that is sealed to a key. With no terminal they read nothing.
-// -yes never stands in for the passphrase. unseal.py opens the same
-// package with the same file, and shares no code with bean.
+// -yes never stands in for the passphrase. unseal.py still opens a
+// classical package with a protected key.
 func TestOpenWithAProtectedKey(t *testing.T) {
 	const pass = "ben's passphrase"
 	key, address, words := cheapKey(t, pass)
@@ -459,15 +455,29 @@ func TestOpenWithAProtectedKey(t *testing.T) {
 	if seen, code := onTerminal(t, reader, nil, "check-bundle", "-key", key, plain); code != 0 || strings.Contains(seen, typeKey) {
 		t.Errorf("a folder with -key: %d\n%s", code, seen)
 	}
-	// unseal.py opens it with the passphrase on standard input.
+	// For the Python opener use a classical key with the same passphrase.
 	if py, err := exec.LookPath("python3"); err == nil && exec.Command(py, "-I", "-c", "import cryptography").Run() == nil {
+		old := classicalKey(t)
+		key := filepath.Join(f.where, "old.key")
+		if err := os.WriteFile(key, protectAt(t, 10, pass, []byte(old.String()+"\n")), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		pkg := filepath.Join(f.where, "classical.bean")
+		a := old.Recipient().String()
+		seen, code := onTerminal(t, f.log, [][2]string{{classicalPrompt, "classical once"}}, "share", "-yes", "-for", a, "-address-words", bundle.AddressWords(a), "-out", pkg, strings.TrimSpace(id))
+		if code != 0 {
+			t.Fatalf("classical package: %s", seen)
+		}
+		if got, code := onTerminal(t, reader, [][2]string{{typeKey, pass}}, "check-bundle", "-key", key, pkg); code != 0 || !strings.Contains(got, "bundle ok") {
+			t.Fatalf("old protected key: %s", got)
+		}
 		opened := filepath.Join(t.TempDir(), "opened")
-		cmd := exec.Command(py, "-I", "../../tools/second/unseal.py", "-key", key, f.pkg, opened)
+		cmd := exec.Command(py, "-I", "../../tools/second/unseal.py", "-key", key, pkg, opened)
 		cmd.Stdin = strings.NewReader(pass + "\n")
 		if out, err := cmd.CombinedOutput(); err != nil || !strings.Contains(string(out), "opened into") {
 			t.Errorf("unseal.py with a protected key file: %v\n%s", err, out)
 		}
-		cmd = exec.Command(py, "-I", "../../tools/second/unseal.py", "-key", key, f.pkg, opened+"2")
+		cmd = exec.Command(py, "-I", "../../tools/second/unseal.py", "-key", key, pkg, opened+"2")
 		cmd.Stdin = strings.NewReader("not it\n")
 		if out, err := cmd.CombinedOutput(); err == nil || !strings.Contains(string(out), "the key file did not open") {
 			t.Errorf("unseal.py with a wrong passphrase: %v\n%s", err, out)
@@ -476,7 +486,7 @@ func TestOpenWithAProtectedKey(t *testing.T) {
 		head, rest, _ := bytes.Cut(bytes.Clone(mustRead(t, key)[len("age-encryption.org/v1\n"):]), []byte("\n"))
 		costly := append(append([]byte("age-encryption.org/v1\n"), head[:bytes.LastIndexByte(head, ' ')+1]...), "21\n"...)
 		os.WriteFile(filepath.Join(f.where, "costly.key"), append(costly, rest...), 0o600)
-		cmd = exec.Command(py, "-I", "../../tools/second/unseal.py", "-key", filepath.Join(f.where, "costly.key"), f.pkg, opened+"3")
+		cmd = exec.Command(py, "-I", "../../tools/second/unseal.py", "-key", filepath.Join(f.where, "costly.key"), pkg, opened+"3")
 		cmd.Stdin = strings.NewReader(pass + "\n")
 		if out, err := cmd.CombinedOutput(); err == nil || !strings.Contains(string(out), "it asks for scrypt work factor 21, and this tool does at most 20") {
 			t.Errorf("unseal.py with a work factor over its ceiling: %v\n%s", err, out)

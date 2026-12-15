@@ -88,7 +88,7 @@ func ScanKey(data []byte) (protected bool, err error) {
 
 // OpenKey opens a key file that ScanKey found protected, with the
 // passphrase as it was typed, and reads the key file inside it.
-func OpenKey(data []byte, passphrase string) (*age.X25519Identity, error) {
+func OpenKey(data []byte, passphrase string) (Key, error) {
 	if protected, err := ScanKey(data); err != nil {
 		return nil, err
 	} else if !protected {
@@ -124,7 +124,7 @@ func OpenKey(data []byte, passphrase string) (*age.X25519Identity, error) {
 		}
 		return nil, ErrKeyDamaged
 	}
-	// What opens is read by today's rules: exactly one X25519 identity.
+	// What opens is read by today's rules: exactly one native reader identity.
 	// A payload that is itself an age file is not one: its first line is no
 	// identity.
 	key, err := ParseKey(plain)
@@ -135,8 +135,7 @@ func OpenKey(data []byte, passphrase string) (*age.X25519Identity, error) {
 }
 
 // MaxKeyFile is the most that a key file holds, plain or open. One
-// identity with its comment lines has about 200 bytes, and a protected one
-// about 330.
+// hybrid identity with its address in a comment fits in 3 KiB.
 const MaxKeyFile = 64 << 10
 
 // tried is an identity that remembers whether it gave a file key.
