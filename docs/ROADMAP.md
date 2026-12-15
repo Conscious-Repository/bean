@@ -69,13 +69,13 @@ Candidates for a client that talks to a network, none of them audited (DECISIONS
 
 **Live two-person run on real relays and Blossom hosts.** A first live test passed on 2026-12-01: two users ran a share, a signed reply and a take-back through the live host (DECISIONS 368). Left: the six tests of the release evidence above, after the builds before them (DECISIONS 376). The second person needs no host of their own. Record where each person needed help and what failed.
 
-**Start with one relay (DECISIONS 381).** A person who knows one relay can look for pack announcements before they know a publisher. The [reader change](EXTERNAL-PACKS.md#start-with-one-relay) is under review. The tag `cmd/bean-packs/v0.1.1` lacks `browse` and `find -keep`.
+**Start with one relay (DECISIONS 381).** A person who knows one relay can look for pack announcements before they know a publisher. The [reader release](EXTERNAL-PACKS.md#start-with-one-relay) `cmd/bean-packs/v0.2.0` includes `browse` and `find -keep`.
 
 To repeat the 0.9 pack trial, start with just a relay. Check a publisher key independently. Fetch from a Blossom server or another HTTPS host you choose. Check the bytes against the hash and compare offline. Record the key, event ID, relays and pack hash for the trial with made-up data. Discovery needs no personal readings.
 
 The same path could later carry a pack built from voluntary contributions. [The pool plan](POOL-PLAN.md) still needs consent and a way to protect each person's values before that step. A pack announcement names a public file by hash. A peer card is a public statement signed by a delivery key. It can give a reader address for private exchanges. Discovery needs no card.
 
-**Keep the chosen event (DECISIONS 382).** The reader can keep a signed event by ID. The offline [link helper](EXTERNAL-PACKS.md#keep-the-announcement-with-a-comparison) ties that exact claim to a saved comparison. A repeated choice stops the check. Existing comparisons stay unchanged. The reader changes await release.
+**Keep the chosen event (DECISIONS 382).** The reader can keep a signed event by ID. The offline [link helper](EXTERNAL-PACKS.md#keep-the-announcement-with-a-comparison) ties that exact claim to a saved comparison. A repeated choice stops the check. Existing comparisons stay unchanged.
 
 **Public trial, 2026-12-15 (DECISIONS 383).** One relay returned all 13 [signed announcements](EXTERNAL-PACKS.md#find-and-fetch-with-bean-packs) to a fresh reader with no keys. After a separate key check, the reader kept one event and fetched the pack from a chosen HTTPS host. A second program reproduced both synthetic comparisons offline and checked the link without the reader's file.
 

@@ -38,9 +38,9 @@ Do not run `purge` or `gc` on the copies. Only they erase anything.
 
 ## Changes
 
-### Public pack discovery and signed links (in preparation)
+### Public pack discovery with bean-packs v0.2.0 and signed links in this checkout
 
-**Refresh the rules for an assistant.** Copy rules 6 and 7 of [ONBOARDING.md](docs/ONBOARDING.md) again. You choose the relay, publisher and host separately. Saving an event requires its full ID and a separate request. The reader tag `cmd/bean-packs/v0.1.1` lacks both `browse` and `find -keep`.
+**Refresh the rules for an assistant.** Copy rules 6 and 7 of [ONBOARDING.md](docs/ONBOARDING.md) again. You choose the relay, publisher and host separately. Saving an event requires its full ID and a separate request. [Install the reader](docs/EXTERNAL-PACKS.md#find-and-fetch-with-bean-packs) at `cmd/bean-packs/v0.2.0` for `browse` and `find -keep`.
 
 Existing comparisons stay unchanged. A new [optional signed link](docs/EXTERNAL-PACKS.md#keep-the-announcement-with-a-comparison) can disclose the linked comparison when shared. Review standing permissions that include `reference.*` or a broader set before adding a link.
 
