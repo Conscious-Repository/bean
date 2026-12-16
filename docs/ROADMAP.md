@@ -23,7 +23,7 @@ The [hybrid plan](plans/2026-12-14-hybrid-encryption.md) was build 1. Two test p
 
 | # | Bet | Plan | Why now |
 |---|---|---|---|
-| 2 | The store named in the notice, and the fetch from it. The sender uploads to a store that the sender can write to. | not written | |
+| 2 | Name the store in a sealed notice and fetch from it. | [Courier plan](https://github.com/Conscious-Repository/bean-courier/blob/ca5e3778ea84828b5bd6101b1c906742d9e113f9/docs/plans/2026-12-16-named-store.md) | The sender chooses a writable store. The reader approves its exact origin. The two peers still need a shared relay. |
 | 3 | A card with the route. | not written | |
 | 4 | A list of requests and a block list. | not written | |
 | 5 | An open mode of the reference host, beside the closed mode of today, with a new public statement. | not written | |
