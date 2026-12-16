@@ -38,9 +38,9 @@ Do not run `purge` or `gc` on the copies. Only they erase anything.
 
 ## Changes
 
-### Public pack discovery and signed links (in preparation)
+### Public pack discovery with bean-packs v0.2.0 and signed links in this checkout
 
-**Refresh the rules for an assistant.** Copy rules 6 and 7 of [ONBOARDING.md](docs/ONBOARDING.md) again. You choose the relay, publisher and host separately. Saving an event requires its full ID and a separate request. The reader tag `cmd/bean-packs/v0.1.1` lacks both `browse` and `find -keep`.
+**Refresh the rules for an assistant.** Copy rules 6 and 7 of [ONBOARDING.md](docs/ONBOARDING.md) again. You choose the relay, publisher and host separately. Saving an event requires its full ID and a separate request. [Install the reader](docs/EXTERNAL-PACKS.md#find-and-fetch-with-bean-packs) at `cmd/bean-packs/v0.2.0` for `browse` and `find -keep`.
 
 Existing comparisons stay unchanged. A new [optional signed link](docs/EXTERNAL-PACKS.md#keep-the-announcement-with-a-comparison) can disclose the linked comparison when shared. Review standing permissions that include `reference.*` or a broader set before adding a link.
 
@@ -48,16 +48,16 @@ Existing comparisons stay unchanged. A new [optional signed link](docs/EXTERNAL-
 
 **Change your reader address together.** New reader keys use the hybrid seal of [age](https://github.com/FiloSottile/age/releases/tag/v1.3.0). Old packages and log records stay as they were. No signing key changes.
 
-**Check the client before steps 5 and 6.** `bean-deliver` v0.2.0 cannot use hybrid addresses. Until both clients support them, skip those two steps, keep the old pins and exchange sealed files by hand.
+**Check the client before steps 5 and 6.** Both peers need a client that pins hybrid addresses and sends hybrid packages ([C2](https://github.com/Conscious-Repository/bean-courier/pull/16)). `bean-deliver` v0.2.0 does neither. C1 can pin a hybrid address but sends only classical packages. Until both clients can send hybrid packages, skip those two steps, keep the old pins and exchange sealed files by hand.
 
 1. Both people install bean 0.8.13 or later first. Check with `bean version`. Release 0.8.12 cannot read the new address or open a package sealed to it.
 2. Each person runs `bean address -out <new file>` at their own terminal. An assistant never makes this key or sees its passphrase.
 3. Keep your old key file for now. It opens every package sealed to its address. Keep its passphrase too.
 4. Copy only the text starting with `age1pq1` into a message or a separate file. Never send the key file. Read the eight address words over a call. Both people check the changed address again.
 5. With `bean-deliver`, write a new contact file with `me -address <new address> -out <new file>`. Publish your card again if you use one.
-6. With `bean-deliver`, remove the file of your peer's old pin. Run `contact add` with their new contact file. Check their delivery key and identity words again by voice.
+6. Get the new contact file. Check the delivery key digits, identity words and new address words by voice first. Move the old pin from `contacts/` to a private folder outside it. Run `bean-deliver contact add` with the new file. If it fails, you can put the old file back. Confirm the current address before sending.
 7. Ask for a new address before you send. After the address words, an old address stops each share and each reply. Only typing `classical once` at the terminal allows that one file.
-8. For each old permission, run `bean permit show <label>`. Note the types, start time and waiting IDs. Run `bean permit stop <label>`. Check its `stopped/` folder and ask the reader which shares arrived. For missing or stopped packages, check the IDs in `context.records` with `bean show <share id>`. Run `bean permit make` yourself with the new address, a new label and a new folder that exists. The old label stays taken. The `-since` cutoff uses observation time. A delivery date can skip records still owed. Keep the old start to cover the same period, or handle earlier records separately. The new permission can repeat records already sent. Check the new list with `bean permit show` before sharing.
+8. The hybrid build refuses to seal under a classical permission. That permission stays in force until you stop it. For each old permission, run `bean permit show <label>`. Note the types, start time and waiting IDs. Run `bean permit stop <label>`. Check its `stopped/` folder and ask the reader which shares arrived. For missing or stopped packages, check the IDs in `context.records` with `bean show <share id>`. Run `bean permit make` yourself with the new address, a new label and a new folder that exists. The old label stays taken. The `-since` cutoff uses observation time. A delivery date can skip records still owed. Keep the old start to cover the same period, or handle earlier records separately. The new permission can repeat records already sent. Check the new list with `bean permit show` before sharing.
 9. Remove older builds from your machine. An older bean still seals to an old address without asking about the kind, also with `share -permit`.
 10. For an old package, give `-key` the old file. To reply, give `-for` the sender's new address.
 11. You decide whether to keep the old key. Whoever gets it and its passphrase can open any copies sealed to that address. Without it you lose that access. A backup can still hold a copy.

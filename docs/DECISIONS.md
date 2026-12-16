@@ -761,6 +761,13 @@ Source: a fourth lap, on the merged loop, measured against what bean is for: the
    - **Further review.** For a lost classical package, `permit show` names the share to inspect. The old permission cannot seal it again. The Python opener refuses a hybrid package before reading the key or asking for its passphrase.
    - **Left for the owner.** Read the stop in the plan and decide whether to keep `context.wrap`. Tag and release separately. The roadmap moves on only after both releases.
 
+380. **H1 merged with the signed `context.wrap` (2026-12-15).** This closes the review in 379. The owner approved [the merge](https://github.com/Conscious-Repository/bean/pull/120) and waived a separate reading of the warning for H1.
+
+   - The sender still types `classical once` at a terminal for each classical share or reply. A standing permission has no exception.
+   - The check passed on the [merge commit](https://github.com/Conscious-Repository/bean/actions/runs/49553051338). A signed hybrid share and reply crossed a courier on loopback with made-up contacts.
+   - The client at v0.2.0 cannot pin a hybrid address or send a hybrid package. It can fetch one if it can read its pins.
+   - The owner still decides on tags and releases separately. H2 waits for bean 0.8.13 and the client tag.
+
 381. **Browse public pack announcements from a chosen relay (2026-12-15).** This narrows choices four and nine of 371 (c) for a new command in `bean-packs`.
    - **Need.** The owner wants discovery before a person knows which publishers or packs exist. The person chooses what to trust after discovery.
    - **What changes.** The reader under review adds `browse`. One relay line suffices. The filter carries the kind, the mark and a limit. It carries no author list.
