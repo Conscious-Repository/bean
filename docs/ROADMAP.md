@@ -15,11 +15,14 @@ This file is the one place for open paths: what bean does now, what comes next, 
 
 **Done: every build of the earlier 0.9.** First release 0.8.8 (DECISIONS 361). Then the exchange by hand, with the key file beside it: built in 0.8.9 (DECISIONS 362). Then trial 1: built in `examples/delivery/` (DECISIONS 364). Then the host and the client, in `bean-courier`: built, and the host is live since 2026-11-30. A first live test of two users passed on 2026-12-01 (DECISIONS 368). Then the standing permission: released in 0.8.10 (DECISIONS 370). Then `bean-packs`: built and tagged (DECISIONS 371). Then the client's part of a second host: built and tagged (DECISIONS 374). Then the cards for finding a peer: built and tagged (DECISIONS 375).
 
-**To build, in order (DECISIONS 376 (j)).** The first build is in review. Each gets a design scope of its own, with its full laps. A build that has a design gets a plan in [plans/](plans/), and its row names it (DECISIONS 377). A person or an assistant can run a plan, one phase at a time.
+**Released on 2026-12-15.** [bean 0.8.13](https://github.com/Conscious-Repository/bean/releases/tag/v0.8.13) makes hybrid reader keys. [`cmd/bean-deliver/v0.3.0`](https://github.com/Conscious-Repository/bean-courier/tree/4bdb0ca5268a7eddff765f6a719c6aacb3906c9e/cmd/bean-deliver) reads the new addresses and refuses a classical package for a hybrid pin. Both peers [upgrade together](../UPGRADING.md#0813-2026-12-15). The host stays the same.
+
+The [hybrid plan](plans/2026-12-14-hybrid-encryption.md) was build 1. Two test peers exchanged a sealed share and a signed reply on loopback. The trial with two people remains open.
+
+**To build, in order (DECISIONS 376 (j)).** Each build gets its own design and review. A build that has a design gets a plan in [plans/](plans/), and its row names it (DECISIONS 377). A person or an assistant can run a plan, one phase at a time.
 
 | # | Bet | Plan | Why now |
 |---|---|---|---|
-| 1 | Hybrid encryption in bean, with the one exception. [H1](https://github.com/Conscious-Repository/bean/pull/120) merged with `context.wrap` (DECISIONS 380). H2 waits for the 0.8.13 release and the client tag. | [Hybrid encryption by default](plans/2026-12-14-hybrid-encryption.md) | A host may keep a sealed package for good. The client has separate changes for [addresses](https://github.com/Conscious-Repository/bean-courier/pull/15) and [sending](https://github.com/Conscious-Repository/bean-courier/pull/16). |
 | 2 | The store named in the notice, and the fetch from it. The sender uploads to a store that the sender can write to. | not written | |
 | 3 | A card with the route. | not written | |
 | 4 | A list of requests and a block list. | not written | |

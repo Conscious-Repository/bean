@@ -44,11 +44,11 @@ Do not run `purge` or `gc` on the copies. Only they erase anything.
 
 Existing comparisons stay unchanged. A new [optional signed link](docs/EXTERNAL-PACKS.md#keep-the-announcement-with-a-comparison) can disclose the linked comparison when shared. Review standing permissions that include `reference.*` or a broader set before adding a link.
 
-### 0.8.13 (in preparation)
+### 0.8.13 (2026-12-15)
 
 **Change your reader address together.** New reader keys use the hybrid seal of [age](https://github.com/FiloSottile/age/releases/tag/v1.3.0). Old packages and log records stay as they were. No signing key changes.
 
-**Check the client before steps 5 and 6.** Both peers need a client that pins hybrid addresses and sends hybrid packages ([C2](https://github.com/Conscious-Repository/bean-courier/pull/16)). `bean-deliver` v0.2.0 does neither. C1 can pin a hybrid address but sends only classical packages. Until both clients can send hybrid packages, skip those two steps, keep the old pins and exchange sealed files by hand.
+**Check the client before steps 5 and 6.** Both peers need [`bean-deliver` v0.3.0](https://github.com/Conscious-Repository/bean-courier/tree/4bdb0ca5268a7eddff765f6a719c6aacb3906c9e/cmd/bean-deliver) or later to pin hybrid addresses and send hybrid packages. Version 0.2.0 does neither. Until both clients can send hybrid packages, skip those two steps, keep the old pins and exchange sealed files by hand.
 
 1. Both people install bean 0.8.13 or later first. Check with `bean version`. Release 0.8.12 cannot read the new address or open a package sealed to it.
 2. Each person runs `bean address -out <new file>` at their own terminal. An assistant never makes this key or sees its passphrase.
