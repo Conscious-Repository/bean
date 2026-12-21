@@ -797,3 +797,12 @@ Source: a fourth lap, on the merged loop, measured against what bean is for: the
    - The test hands three signed files from Courier to the link helper. It covers repeated claims for one pack and a Unicode title.
    - A recipient with the link and comparison can verify the claim about the comparison. The calculation needs both the reading and the pack.
    - **Limit.** Publication used one operator. A second signer and an independent Blossom mirror ran only on loopback. This leaves the private exchange trial open.
+
+384. **Rehearse both sides before the two-person trial (2026-12-20).** This follows 376 (g) and (h).
+   - **Need.** The owner will run both sides first. A single person can check the programs and the instructions. Only a second participant can confirm their own choices.
+   - **Choice.** The [field guide](plans/2026-12-20-two-person-trial.md) pins both source revisions. It separates the local run, service checks and two people's reports.
+   - Use named readers on the open reference host. Leave private delivery alone. Try the second round entirely on outside services chosen by the participants.
+   - **Rehearsal.** The four loopback exchanges passed, including the named-reader host. The checked reply stopped for consent. Other services were test fixtures.
+   - In a separate run, discovery began with one Stele relay. Bean and a second implementation reproduced 64.4 offline for the synthetic reading.
+   - Changing one pack byte stopped the comparison and left the log unchanged. The offline reader also checked the sealed share against the original pack.
+   - **Limit.** No live exchange follows from these results. Keep the choices and evidence private. All six release checks with two people remain open.

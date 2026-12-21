@@ -1,0 +1,360 @@
+# Two people choose their couriers
+
+- **Date:** 2026-12-20
+- **Project:** bean
+- **Agent:** codex
+- **Model:** gpt-6.3-astra
+- **Effort:** high
+- **Owns:** R1: this plan, docs/ROADMAP.md and docs/DECISIONS.md
+
+Build 6 of [decision 376](../DECISIONS.md). Keep the [six release checks](../ROADMAP.md#now-toward-09) open until two people run them.
+Use made-up data throughout. No change to the protocol, no default operators and no need for a main Nostr identity.
+
+| Phase | Work | Check | Status |
+| --- | --- | --- | --- |
+| R1 | Rehearse both sides on one machine | Four exchanges on loopback and the named tests below | Local only |
+| R2 | Choose services and try them with disposable keys | Operator statements and observed results | Open |
+| R3 | Two people, first across services, then wholly on third-party services | Both private reports, including failures | Open |
+
+## One person first
+
+Use a new private folder outside any checkout. Start a fresh shell on macOS or Linux with Git and Go as in [go.mod](../../go.mod).
+Run the lines in order. Stop on any unexpected result. Keep this shell for the commands below.
+
+```sh
+umask 077
+export GOWORK=off
+work=$(mktemp -d "$HOME/bean-trial.XXXXXXXX")
+cd "${work:?}"
+git clone https://github.com/Conscious-Repository/bean.git bean
+git clone https://github.com/Conscious-Repository/bean-courier.git courier
+git -C bean checkout --detach 10d319b3e38a00a016306c863e99a58b1ecfc667
+git -C courier checkout --detach 7dea3b7bb1aae2cc7ff608c984a0e509e73ba613
+mkdir bin
+(cd bean && go build -trimpath -o "$work/bin/" ./cmd/bean ./cmd/bean-import-csv)
+(cd courier && go build -trimpath -o "$work/bin/" ./cmd/bean-deliver ./cmd/bean-packs .)
+export PATH="$work/bin:$PATH"
+go version -m "$work"/bin/*
+(cd courier/cmd/bean-deliver && BEAN="$work/bin/bean" go test -tags cross -count=1 -v -run '^TestHybridExchange$' .)
+```
+
+Check both revisions, clean builds and four passes for `private`, `separate_stores`, `signed_routes` and `open_host`.
+The last uses the actual reference host with named readers. Other services are stand-ins.
+The checked reply waits for consent. No live card, hosted inbox or signed acceptance follows from this test.
+Run the [controlled checks](#controlled-checks) too. A solo rehearsal can end here.
+
+## Before going live
+
+Each person decides separately whether to proceed. Each can stop at any step. Read [exit](#exit-even-on-failure) first.
+Use fresh test keys on separate devices. For a solo walk-through use separate shells and folders. Mark it solo.
+Publishing a card links the delivery key, address and receiving relay to a health tool. Copies can last forever.
+A sender can learn whether the reference host serves a key. Hosts can see network addresses, timing and sizes.
+Anyone with a store and file hash can copy the sealed bytes. Operators can log or keep data.
+Keep private keys, recovery words, passphrases, write lines, files and terminal output away from assistants and issue trackers.
+
+Choose these public origins independently of anything a notice or card says. Confirm each with the other person.
+Set the four shell variables below on both sides. Use lower-case hostnames, no path, no trailing slash and no explicit port 443.
+
+| Name | First round | Second round |
+| --- | --- | --- |
+| `owner_inbox`, `owner_store` | Named reader on the open reference host, its HTTPS store | Outside WSS relay and outside HTTPS Blossom store |
+| `guest_inbox`, `guest_store` | Outside WSS relay and outside HTTPS Blossom store | Outside WSS relay and outside HTTPS Blossom store |
+
+Both may choose the same outside services. Choose one public WSS relay in common for signed cards, separate from the inboxes.
+Never enter a private host path. Use no Bean server in round two, including for cards.
+
+**Operator.** Follow [open host setup](https://github.com/Conscious-Repository/bean-courier/blob/7dea3b7bb1aae2cc7ff608c984a0e509e73ba613/docs/OPEN-HOST.md).
+Keep the existing private service separate. Use `-readers-file`, start empty, and enroll only consenting delivery public keys.
+Publish the completed statement before use. Record the revision, binary SHA-256, TLS operator, limits, logging and retention as operator claims.
+Give only the owner the write line privately. Anyone holding it can upload repeatedly. The client also signs each upload.
+
+**Compatibility.** Check each service with its operator's permission using disposable fixtures before the rounds.
+Keep the observations separate from advertised features. Record a missing check as unverified and stop.
+
+- **Cards.** Both sides must finish an unfiltered kind 19944 lookup below the client limit, with no partial answer.
+  Publish a test route. From the other side see it and a replacement signed in a later second. Withdraw it and check again.
+- **Inbox.** Use the operator's agreed test session or witnessed results. Follow the [wire example](https://github.com/Conscious-Repository/bean-courier/blob/7dea3b7bb1aae2cc7ff608c984a0e509e73ba613/docs/OPEN-HOST.md#wire-examples) and [example frames](https://github.com/Conscious-Repository/bean-courier/blob/7dea3b7bb1aae2cc7ff608c984a0e509e73ba613/open_cross_test.go).
+  Use only two controlled, hosted test keys. Require a challenge on connection and an accepted signed kind 1059 event without sender AUTH.
+  On fresh connections sign kind 22242 for the exact origin and challenge. Require positive acknowledgements and each reader's own known, unexpired test event.
+  For the same subscription filter on the first key, check the answers without AUTH and as the second authenticated test reader.
+  Require zero events plus a matching policy refusal for authentication or access, or a documented complete empty EOSE for that subscription.
+  Empty EOSE shows only the relay's answer. A returned test event fails. Generic CLOSED, timeout, failed AUTH or partial results prove nothing.
+  Confirm the first reader still sees the exact same event ID afterwards. Never inspect other mailboxes.
+- **Store.** Check a small sealed fixture with a fresh upload key, signed octet-stream PUT, unsigned GET by hash and signed DELETE.
+  Require the original bytes, no redirects and a confirmed deletion response. A response cannot prove erasure.
+
+## Start a round
+
+Each person builds as above. Use a private terminal and a new folder per role and round.
+Keep the test folders until cleanup. No personal log, saved host or existing keys enter this exercise.
+
+```sh
+round=$(mktemp -d "${work:?}/round.XXXXXXXX")
+cd "${round:?}"
+bean -dir log init
+bean -dir log whoami
+bean -dir log address -out reader.key
+bean-deliver -dir delivery init
+```
+
+Set `address` to your full new hybrid address. Record its eight address words separately from your eight identity words.
+Write the chosen card relay alone on one line in `delivery/card-relays` with a text editor.
+
+```sh
+bean-deliver -dir delivery me -address "${address:?}" -out me.contact
+bean-deliver -dir delivery list
+bean-deliver -dir delivery card find
+```
+
+Check no host file, no pins and a complete card query. For round one the owner enrolls only their new delivery public key.
+The operator restarts the open host after changing the list. Neither a Bean address nor a pack publisher key belongs on it.
+Trade only the contacts privately. Save the other's as `owner.contact` or `guest.contact`.
+Compare both full delivery keys, identity words and address words by voice. Check for hybrid addresses on both sides.
+Set `other_words` to the other person's identity words and `other_address` to their checked address.
+Stop on any mismatch. No relay result can change a pin. The guest alone pins first.
+
+```sh
+bean-deliver -dir delivery contact add owner owner.contact
+bean-deliver -dir delivery list
+```
+
+## Round one
+
+### Discover, then compare offline
+
+Both start with [one relay](../EXTERNAL-PACKS.md#start-with-one-relay). The pack is public. No reading goes to the relay.
+The following pins identify one reproducible fixture. Check the publisher key and digest independently before adding either choice.
+
+```sh
+mkdir packs
+printf '%s\n' 'relay wss://stele.aion.bio/nostr' >packs/choices
+bean-packs -dir packs browse
+```
+
+Find this exact signed claim in the results. A title alone cannot identify a publisher.
+
+```sh
+publisher=4443e931e0b6d275beaa9da1545f01f727d67ea48d6bed022c6d32dafdc1f3ba
+event=b5bda7bf38de3be8c3e2d90e8369395ac983c377231d5d14960eac6bcbc3da21
+pack=67a39c4ed9cd00f0b84dd78c154edd104e5d4d9b0f140dfa96eb5d91ca93771f
+printf 'publisher %s stele\n' "$publisher" >>packs/choices
+bean-packs -dir packs find -keep "$event"
+bean-packs -dir packs find -file "packs/announcements/$event"
+```
+
+Check the signer, event and digest. Choose the download host separately.
+
+```sh
+printf '%s\n' 'host https://stele.aion.bio' >>packs/choices
+bean-packs -dir packs fetch "$pack"
+file="$PWD/packs/packs/$pack"
+shasum -a 256 "$file"
+```
+
+Both check the full digest. Disconnect. The guest imports this synthetic fixture and saves the comparison.
+The labels exercise the CSV parser. No laboratory supplied these data.
+
+```sh
+cat >trial.csv <<'CSV'
+id,time,value,test,panel,fixture
+synthetic-one,2026-12-01T12:00:00Z,1.6,ALBUMIN/GLOBULIN RATIO,COMPREHENSIVE METABOLIC PANEL,synthetic
+CSV
+bean -dir log import csv -system quest -type lab.albumin-globulin-ratio trial.csv
+bean -dir log compare -pack "$file" -accept-pack "$pack" -cohort male-20-29 -type lab.albumin-globulin-ratio -save
+bean -dir log verify
+bean -dir log ls -all -json
+```
+
+Expect 64.4 from 346 values. Check the comparison names this reading and digest.
+Set `reading` and `comparison` to their full record IDs. Use full `sha256:…` IDs for records throughout.
+
+### First send and missing route
+
+The guest seals the two records. Always compare the eight address words at the prompt.
+Record the printed `share record` as `share_id`. Reconnect before using Courier.
+
+```sh
+bean -dir log share -for "${other_address:?}" -out first.bean "${reading:?}" "${comparison:?}"
+shasum -a 256 first.bean
+```
+
+With no owner card yet, the guest runs these lines. Require a complete lookup and the specific refusal below.
+
+```sh
+bean-deliver -dir delivery send -inbox "${owner_inbox:?}" -store "${guest_store:?}" owner first.bean "${share_id:?}"
+bean-deliver -dir delivery list
+```
+
+Expect “no card was returned with a valid signature of the pinned key” and no new upload entry.
+An outage is inconclusive. Do not change hosts or try a private path.
+
+Now each person sets `inbox` to their own chosen inbox and publishes their route.
+Check the exact address, delivery key and inbox. A successful exit alone cannot establish a match.
+
+```sh
+bean-deliver -dir delivery card publish -address "${address:?}" -inbox "${inbox:?}"
+bean-deliver -dir delivery card find
+```
+
+The guest confirms the owner's card and repeats the same send. Require a confirmed upload, read-back and accepted notice.
+Privately exchange the full share ID, reading ID and file SHA-256. A relay receipt cannot show that anyone opened a package.
+
+### The owner decides
+
+Run one step at a time. Inspect the request with zero pins. Try receiving from the agreed store before pinning.
+
+```sh
+mkdir unknown blocked pending incoming
+bean-deliver -dir delivery requests -inbox "${owner_inbox:?}"
+bean-deliver -dir delivery list
+bean-deliver -dir delivery receive -inbox "$owner_inbox" -store "${guest_store:?}" -out unknown
+```
+
+Require the expected request, no pin, “from a key that is not pinned” and no file.
+Enter the guest's independently checked public delivery key at each block prompt. Never pin from a request.
+
+```sh
+bean-deliver -dir delivery block add
+bean-deliver -dir delivery contact add guest guest.contact
+bean-deliver -dir delivery card find
+bean-deliver -dir delivery receive -inbox "$owner_inbox" -store "$guest_store" -out blocked
+```
+
+Confirm the signed guest route, “Skipped by local block” and no file. Only instrumented tests can show zero store requests here.
+
+```sh
+bean-deliver -dir delivery block remove
+bean-deliver -dir delivery receive -inbox "$owner_inbox" -out pending
+bean-deliver -dir delivery list
+```
+
+Require a pending store claim, exit 1 and no file. Check the exact origin independently and confirm only the expected pin.
+Store approval covers **all** unblocked pins for that run. Now fetch.
+
+```sh
+bean-deliver -dir delivery receive -inbox "$owner_inbox" -store "$guest_store" -out incoming
+shasum -a 256 incoming/*.bean
+```
+
+Require one file named by its digest. Compare the full hash with the guest's. Set `received` to its path.
+Disconnect. Verify the expected signer and share, then the calculation. Stop on any difference or unchecked comparison.
+
+```sh
+bean -dir log check-bundle -key reader.key -signer "${other_words:?}" -share "${share_id:?}" -pack "$file" -accept-pack "$pack" "${received:?}"
+bean -dir log reply -to "$received" -key reader.key -for "${other_address:?}" -out reply.bean "${reading:?}" 'Synthetic trial reply'
+shasum -a 256 reply.bean
+```
+
+### Return the signed reply
+
+The owner sets `reply_id` from `reply record`. Confirm the guest's route. Reconnect.
+Enter the entire write line only at the sender's private prompt. Stop on refusal or uncertainty. Keep any deletion key.
+
+```sh
+bean-deliver -dir delivery send -write -inbox "${guest_inbox:?}" -store "${owner_store:?}" guest reply.bean "${reply_id:?}"
+```
+
+Give the guest the full reply ID and file digest privately. The guest checks their sole pin and approves the owner's store.
+
+```sh
+mkdir replies
+bean-deliver -dir delivery receive -inbox "${guest_inbox:?}" -store "${owner_store:?}" -out replies
+shasum -a 256 replies/*.bean
+```
+
+Match the single file as above. Set `back` to its path. Disconnect. Review the note, signer, target and ID before accepting.
+
+```sh
+bean -dir log accept -key reader.key -label owner -signer "${other_words:?}" -reply "${reply_id:?}" "${back:?}"
+bean -dir log verify
+bean -dir log ls -all -json
+```
+
+Require the accepted note on the intended reading. Check the hybrid wrap on both outgoing records. No classical exception belongs in either round.
+
+### One ongoing share
+
+The guest sets narrow terms. Confirm the reader, type and time bound. Only the second reading should wait.
+
+```sh
+mkdir outbox
+bean -dir log permit make -for "$other_address" -label owner -type lab.albumin-globulin-ratio -since 2026-12-02 -out "$PWD/outbox"
+cat >later.csv <<'CSV'
+id,time,value,test,panel,fixture
+synthetic-two,2026-12-03T12:00:00Z,1.3,ALBUMIN/GLOBULIN RATIO,COMPREHENSIVE METABOLIC PANEL,synthetic
+CSV
+bean -dir log import csv -system quest -type lab.albumin-globulin-ratio later.csv
+bean -dir log share -permit owner
+bean -dir log permit show owner
+```
+
+Approve only the expected package. Check permission again before any handoff or retry.
+Set `later_id` to the new full share ID. Check the file digest separately. Reconnect and send.
+
+```sh
+later="outbox/${later_id#sha256:}.bean"
+shasum -a 256 "$later"
+bean-deliver -dir delivery send -inbox "$owner_inbox" -store "$guest_store" owner "$later" "${later_id:?}"
+```
+
+The owner receives into a new empty folder and checks the new hash, signer and share ID offline as before.
+Omit `-pack` and `-accept-pack` for this reading alone. Verify that the expected later reading arrived.
+The guest stops the permission with `bean -dir log permit stop owner`. Confirm the stop, then [exit](#exit-even-on-failure).
+
+## Round two
+
+Start again with new folders and keys, including new contacts. Set all four origins anew.
+Use only the outside services for both people. Record which software each operator says it runs.
+Skip Stele, the reference host, the write line and any existing contacts.
+
+1. Repeat [start a round](#start-a-round). The owner now pins the guest too. Each publishes their new card and checks the other's route.
+2. The guest creates and imports just `trial.csv` as above. Select the new reading ID. Share only that reading, omitting the comparison argument.
+3. Send as above after publication. The owner receives directly into a fresh empty folder. Repeat the hash and offline checks without the pack flags.
+4. Make the reply as before. Send it **without** `-write`. The guest receives, checks the hash and accepts offline. Verify both logs.
+5. [Exit](#exit-even-on-failure) again. A failed outside service leaves this check open. No fallback to a Bean server counts.
+
+## Exit even on failure
+
+- Stop any active permission first. Keep each original sender folder. Inspect `bean-deliver -dir delivery list`, including unconfirmed uploads.
+- Offer take-back before shutdown. For each upload use its original origin and the **bare file digest**.
+  Run `bean-deliver -dir delivery take-back -store "${original_store:?}" "${digest:?}"`. Preserve keys on uncertainty. An outside store may remove other uploaders' copies too.
+- For each published card, wait until a later second. Run `bean-deliver -dir delivery card publish -empty`, then `bean-deliver -dir delivery card find`.
+  Check the other view too. Note any old answers. A relay can retain a copy. A withdrawal does not remove a pin.
+- The operator removes retired reader keys, replaces the shared write code and restarts the open host, or shuts down the pilot.
+  Notices can remain until expiry. Files can be copied or uploaded again. Report unfinished cleanup.
+
+## Controlled checks
+
+Each person runs or witnesses these tests from the clean builds. Use no outside services for failures.
+Require a named PASS for each test and its cases. A skip or no match leaves a gap.
+
+```sh
+(cd "$work/bean" && go test -count=1 -v -run '^(TestAnOldKeyOpensAnOldPackage|TestClassicalOnceAtATerminal|TestYesNeverGivesTheException|TestShareStopsAtAClassicalAddress|TestReplyStopsAtAClassicalAddress|TestPermitMakeRefusesAClassicalAddress|TestSharePermit|TestPermitStop|TestShareRecordSaysTheWrap)$' ./cmd/bean ./internal/bundle)
+(cd "$work/courier/cmd/bean-deliver" && go test -count=1 -v -run '^(TestSendRefusesAClassicalPackageForAHybridPin|TestSendRefusesWhatIsNotSealed|TestRouteSend|TestRouteRefusal|TestStoreMixed|TestStoreRecovery|TestStoreDelete|TestBlockDelivery|TestRequests|TestWriteRetry)$' .)
+(cd "$work/courier" && go test -count=1 -v -run '^(TestOpenInbox|TestOpenRestart|TestOpenBlobs|TestOpenState|TestIncompleteState|TestInterruptedParent)$' .)
+```
+
+Check old package reading, fresh classical prompts, refusal of downgrade and the hybrid wrap.
+Check refusal of unsealed input, a missing file, denied upload, changed route key, wrong digest and refused deletion.
+Inspect `TestRouteSend`, `TestStoreMixed`, `TestStoreRecovery` and `TestStoreDelete` for what remains to retry.
+`TestRequests` and `TestBlockDelivery` count store traffic locally. `TestOpenInbox` covers the reference implementation only.
+
+## Private worksheet
+
+Each person keeps a separate copy outside Git. Keep test outputs private. Share a summary only with consent.
+Record solo or paired, aliases, dates in UTC, elapsed time, help needed, device, builds and settings.
+List chosen origins by role and round, policy versions, operator claims and observed service checks separately.
+For each row note what you did or witnessed, expected and actual results, failures, retries, stops and cleanup.
+Keep signed record IDs and file hashes for private comparison. Omit secrets. Never publish package identifiers, contacts or raw logs.
+
+| Check | Owner report | Guest report | Result |
+| --- | --- | --- | --- |
+| Discovered pack, offline comparison, signed reply and later share | | | Open |
+| Different inboxes, missing route and retry | | | Open |
+| Outside round trip with no Bean server | | | Open |
+| Unknown sender, block after pin, store choice | | | Open |
+| Old package, hybrid exchange and classical prompts | | | Open |
+| Six controlled failures and recovery | | | Open |
+
+Both people confirm their own reports. Keep solo results separate. Name the services used and any unresolved gaps.
+A successful exchange cannot prove who controls a service, what code it ran or whether two operators are independent.
