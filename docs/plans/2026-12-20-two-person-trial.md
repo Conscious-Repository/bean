@@ -30,7 +30,7 @@ cd "${work:?}"
 git clone https://github.com/Conscious-Repository/bean.git bean
 git clone https://github.com/Conscious-Repository/bean-courier.git courier
 git -C bean checkout --detach 10d319b3e38a00a016306c863e99a58b1ecfc667
-git -C courier checkout --detach f9e211ce59ed38b1bb1bcdebe0de1a8b2a1d389d
+git -C courier checkout --detach fbb4fef6696578e4272c31f97a153b95132c4182
 mkdir bin
 go build -C bean -trimpath -o "$work/bin/" ./cmd/bean ./cmd/bean-import-csv
 go build -C courier -trimpath -o "$work/bin/bean-courier" .
@@ -73,7 +73,14 @@ Set the four shell variables below on both sides. Use lower-case hostnames, no p
 Both may choose the same outside services. Choose one public WSS relay in common for signed cards, separate from the inboxes.
 Never enter a private host path. Use no Bean server in round two, including for cards.
 
-**Operator.** Follow [open host setup](https://github.com/Conscious-Repository/bean-courier/blob/f9e211ce59ed38b1bb1bcdebe0de1a8b2a1d389d/docs/OPEN-HOST.md).
+**Choose how to send.** Each sender decides for each send before uploading. The commands below use the default, with no sender AUTH.
+Use the default for the reference inbox. For an outside inbox that requires sender AUTH, first confirm that it accepts a fresh key per connection.
+Only if you choose that mode, insert `-disposable-auth` just before `-inbox` in that send. Keep `-write` first when present.
+For example, the owner's reply in round one would start with `bean-deliver -dir delivery send -write -disposable-auth -inbox`.
+The relay still sees the recipient key, your network address and timing. The sender's choice changes neither cards nor reader authentication.
+A refusal never grants permission to change modes or try another service.
+
+**Operator.** Follow [open host setup](https://github.com/Conscious-Repository/bean-courier/blob/fbb4fef6696578e4272c31f97a153b95132c4182/docs/OPEN-HOST.md).
 Keep the existing private service separate. Use `-readers-file`, start empty, and enroll only consenting delivery public keys.
 Publish the completed statement before use. Record the revision, binary SHA-256, TLS operator, limits, logging and retention as operator claims.
 Give only the owner the write line privately. Anyone holding it can upload repeatedly. The client also signs each upload.
@@ -88,10 +95,14 @@ Keep the observations separate from advertised features. Record a missing check 
   Use `card find` on both sides. The kind 19944 query has no author filter. Its upper time bound is five minutes ahead.
   Require matching EOSE. Reject a failed relay or 1,000 events, even with exit 0.
   Publish a test route. From the other side confirm the event and a replacement signed in a later second. Withdraw and check both views.
-- **Inbox.** Use the operator's agreed test session or witnessed results. Follow the [wire example](https://github.com/Conscious-Repository/bean-courier/blob/f9e211ce59ed38b1bb1bcdebe0de1a8b2a1d389d/docs/OPEN-HOST.md#wire-examples) and [example frames](https://github.com/Conscious-Repository/bean-courier/blob/f9e211ce59ed38b1bb1bcdebe0de1a8b2a1d389d/open_cross_test.go).
-  Use only two controlled, hosted test keys. For the reference host, enroll both consenting disposable readers and restart before the check.
-  Require a challenge on connection and an accepted signed kind 1059 event without sender AUTH.
-  On fresh connections sign kind 22242 for the exact origin and challenge. Require positive acknowledgements and each reader's own known, unexpired test event.
+- **Inbox.** Use the operator's agreed test session or witnessed results. Follow the [wire example](https://github.com/Conscious-Repository/bean-courier/blob/fbb4fef6696578e4272c31f97a153b95132c4182/docs/OPEN-HOST.md#wire-examples) and [example frames](https://github.com/Conscious-Repository/bean-courier/blob/fbb4fef6696578e4272c31f97a153b95132c4182/open_cross_test.go).
+  Use only two controlled, hosted reader keys. For the reference host, enroll both consenting disposable readers and restart before the check.
+  Check a signed kind 1059 event in the chosen mode. By default, require acceptance without sender AUTH.
+  With disposable sender AUTH, require an immediate challenge. Sign kind 22242 once with a fresh key for that origin and challenge.
+  The very next message must acknowledge that AUTH event ID with a positive OK and a string message.
+  Only then submit kind 1059 once on that connection with a separate wrap key. Require a matching positive reply.
+  Check reader access separately regardless of the sender mode. On each fresh reader connection require a challenge before any subscription request.
+  Sign kind 22242 for the exact origin and challenge. Require positive acknowledgements and each reader's own known, unexpired test event.
   For the same subscription filter on the first key, check the answers without AUTH and as the second authenticated test reader.
   Require zero events plus a matching policy refusal for authentication or access, or a documented complete empty EOSE for that subscription.
   Empty EOSE shows only the relay's answer. A returned test event fails. Generic CLOSED, timeout, failed AUTH or partial results prove nothing.
@@ -270,11 +281,15 @@ shasum -a 256 reply.bean
 ### Return the signed reply
 
 The owner sets `reply_id` from `reply record`. Confirm the guest's route. Reconnect.
+If you chose disposable AUTH for the outside inbox, add `-disposable-auth` just before `-inbox` here.
 Enter the entire write line only at the sender's private prompt. Stop on refusal or uncertainty. Keep any deletion key.
 
 ```sh
 bean-deliver -dir delivery send -write -inbox "${guest_inbox:?}" -store "${owner_store:?}" guest reply.bean "${reply_id:?}"
 ```
+
+A failed sender handshake stops the notice after upload. Keep the upload key and follow [exit](#exit-even-on-failure).
+Once the notice goes out, a missing or negative answer cannot rule out delivery. Do not resend automatically.
 
 Give the guest the full reply ID and file digest privately. The guest checks their sole pin and approves the owner's store.
 
@@ -345,6 +360,7 @@ The guest stops the permission with `bean -dir log permit stop owner`. Confirm t
 Start again with new folders and keys, including new contacts. Set all four origins anew.
 Use only the outside services for both people. Record which software each operator says it runs.
 Skip Stele, the reference host, the write line and any existing contacts.
+Choose the sender mode again for each direction. For an explicit opt-in, use `send -disposable-auth -inbox`. Never pass that option to a reader.
 
 1. Repeat [start a round](#start-a-round). The owner now pins the guest too. Each publishes their new card and checks the other's route.
 2. The guest creates and imports just `trial.csv` as above. Select the new reading ID. Share only that reading, omitting the comparison argument.
@@ -360,7 +376,7 @@ Either person can stop without the other. Stopping cannot recall a file or remov
   Inspect `bean-deliver -dir delivery list`, including unconfirmed uploads. Reconnect for the network steps.
 - Offer take-back before shutdown. For each upload use its original origin and the **bare file digest**.
   Run `bean-deliver -dir delivery take-back -store "${original_store:?}" "${digest:?}"`. Preserve keys on uncertainty. An outside store may remove other uploaders' copies too.
-  For interrupted sends see [recovery](https://github.com/Conscious-Repository/bean-courier/blob/f9e211ce59ed38b1bb1bcdebe0de1a8b2a1d389d/cmd/bean-deliver/README.md#use-a-separate-store). Use the original round's file in place of the default inventory.
+  For interrupted sends see [recovery](https://github.com/Conscious-Repository/bean-courier/blob/fbb4fef6696578e4272c31f97a153b95132c4182/cmd/bean-deliver/README.md#use-a-separate-store). Use the original round's file in place of the default inventory.
   This private command shows only the line number, digest and store. Never print the whole file. It contains deletion keys.
 
   ```sh
@@ -382,7 +398,7 @@ Require a named PASS for each test and its cases. A skip or no match leaves a ga
 
 ```sh
 (cd "$work/bean" && go test -count=1 -v -run '^(TestAnOldKeyOpensAnOldPackage|TestClassicalOnceAtATerminal|TestYesNeverGivesTheException|TestShareStopsAtAClassicalAddress|TestReplyStopsAtAClassicalAddress|TestPermitMakeRefusesAClassicalAddress|TestSharePermit|TestPermitStop|TestShareRecordSaysTheWrap)$' ./cmd/bean ./internal/bundle)
-(cd "$work/courier/cmd/bean-deliver" && go test -count=1 -v -run '^(TestSendRefusesAClassicalPackageForAHybridPin|TestSendRefusesWhatIsNotSealed|TestRouteSend|TestRouteRefusal|TestStoreMixed|TestStoreRecovery|TestStoreDelete|TestStoreCreated|TestStoreDeleteNoContent|TestPrivateStoreStatus|TestBlockDelivery|TestRequests|TestWriteRetry)$' .)
+(cd "$work/courier/cmd/bean-deliver" && go test -count=1 -v -run '^(TestSendRefusesAClassicalPackageForAHybridPin|TestSendRefusesWhatIsNotSealed|TestRouteSend|TestRouteRefusal|TestDisposableSend|TestDisposableChallenge|TestDisposableRefusal|TestDisposableEvent|TestDisposablePrivate|TestDisposableOutput|TestDisposableOptions|TestStoreMixed|TestStoreRecovery|TestStoreDelete|TestStoreCreated|TestStoreDeleteNoContent|TestPrivateStoreStatus|TestBlockDelivery|TestRequests|TestWriteRetry)$' .)
 (cd "$work/courier" && go test -count=1 -v -run '^(TestOpenInbox|TestOpenRestart|TestOpenBlobs|TestOpenState|TestIncompleteState|TestInterruptedParent)$' .)
 ```
 
@@ -405,7 +421,8 @@ python3 -I -c 'import pty, cryptography'
 
 Check old package reading, fresh classical prompts, refusal of downgrade and the hybrid wrap.
 Check refusal of unsealed input, a missing file, denied upload, changed route key, wrong digest and refused deletion.
-`TestRouteRefusal` also checks failed AUTH with no fallback. `TestSendRefusesAClassicalPackageForAHybridPin` checks an existing pin.
+The `TestDisposable` cases cover per-send choice, key separation, rejected handshakes and uncertain publication without retry.
+`TestRouteRefusal` also checks failed reader AUTH with no fallback. `TestSendRefusesAClassicalPackageForAHybridPin` checks an existing pin.
 Inspect `TestRouteSend`, `TestStoreMixed`, `TestStoreRecovery` and `TestStoreDelete` for what remains to retry.
 `TestRequests` and `TestBlockDelivery` count store traffic locally. `TestOpenInbox` covers the reference implementation only.
 
@@ -414,6 +431,8 @@ Inspect `TestRouteSend`, `TestStoreMixed`, `TestStoreRecovery` and `TestStoreDel
 Each person keeps a separate copy outside Git. Keep test outputs private. Share a summary only with consent.
 Record solo or paired, aliases, dates in UTC, elapsed time, help needed, device, builds and settings.
 List chosen origins by role and round, policy versions, operator claims and observed service checks separately.
+For each send, record the chosen mode, observed acknowledgements and any upload that still needs cleanup. Omit challenge text.
+The client reports the notice acknowledgement. If you infer sender AUTH success from publication, label it as an inference.
 For each row note what you did or witnessed, expected and actual results, failures, retries, stops and cleanup.
 Keep signed record IDs and file hashes for private comparison. Omit secrets. Never publish package identifiers, contacts or raw logs.
 
