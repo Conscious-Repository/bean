@@ -18,7 +18,8 @@ Use made-up data throughout. No change to the protocol, no default operators and
 
 ## One person first
 
-Use a private folder outside any checkout. Start a fresh shell on macOS or Linux with Git, `shasum` and Go as in [go.mod](../../go.mod).
+Start a fresh shell outside any checkout on macOS or Linux.
+Use Git, `shasum`, Python 3 with `pty` and Go as in [go.mod](../../go.mod).
 Run the lines in order. Stop on any unexpected result. Keep this shell for the commands below.
 
 ```sh
@@ -48,7 +49,14 @@ Run the [controlled checks](#controlled-checks) too. A solo rehearsal can end he
 ## Before going live
 
 Each person decides separately whether to proceed. Each can stop at any step. Read [exit](#exit-even-on-failure) first.
-Use fresh test keys on separate devices. For a solo walk-through use separate shells and folders. Mark it solo.
+Two people use fresh test keys on separate devices.
+
+**Optional solo walk-through.** Open separate owner and guest terminals. Repeat setup in each. Keep each role's folder and variables in its own terminal.
+At a handoff, switch terminals. Compare against the original key, words, address, record ID and file digest shown by the sending role.
+For a call, read the other role's original output directly. Mark voice verification and independent choices pending.
+On one device, disconnect or reconnect both roles together. Label every observation solo. Never sign for a second person.
+This still requires suitable live services. The loopback tests above require none.
+
 Publishing a card links the delivery key, address and receiving relay to a health tool. Copies can last forever.
 A sender can learn whether the reference host serves a key. Hosts can see network addresses, timing and sizes.
 Anyone with a store and file hash can copy the sealed bytes. Operators can log or keep data.
@@ -70,7 +78,10 @@ Keep the existing private service separate. Use `-readers-file`, start empty, an
 Publish the completed statement before use. Record the revision, binary SHA-256, TLS operator, limits, logging and retention as operator claims.
 Give only the owner the write line privately. Anyone holding it can upload repeatedly. The client also signs each upload.
 
-**Compatibility.** Check each service with its operator's permission using disposable fixtures before the rounds.
+**Compatibility.** Use disposable fixtures in a permitted test session. The trial operator runs the inbox and store checks below with ordinary protocol clients.
+Where needed, give the service operator these checks and ask for a test session or witnessed results.
+Record dates, origins, response codes and cleanup outcomes. The stock delivery client cannot perform every check alone.
+Keep event and subscription IDs private. No one shares authorization headers, write lines or signing keys.
 Keep the observations separate from advertised features. Record a missing check as unverified and stop.
 
 - **Cards.** Use the [round setup](#start-a-round) with separate disposable contacts. Pin each by voice before publication.
@@ -87,6 +98,8 @@ Keep the observations separate from advertised features. Record a missing check 
   Confirm the first reader still sees the same event ID afterwards. Record subscription IDs, event IDs and response classes privately. Never inspect other mailboxes.
 - **Store.** Check a small sealed fixture with a fresh upload key, signed octet-stream PUT, unsigned GET by hash and signed DELETE.
   Require the original bytes and no redirects. Require HTTP 200 on each DELETE and then 404 on GET. A response cannot prove erasure.
+  The test uploader keeps the original digest, origin and deletion key, including after an interrupted upload.
+  They retry deletion with the original uploader. Courier cannot take back a standalone upload it never recorded.
 
 [Clean up](#exit-even-on-failure) after these checks too. Remove the disposable readers and restart before enrolling the owner. Use fresh keys for the rounds.
 
@@ -280,6 +293,7 @@ bean -dir log ls -all -json
 Require the accepted note on the intended reading.
 For every send in both rounds, each sender runs `bean -dir log verify` and `bean -dir log ls -all -json`.
 Match your own outgoing record ID and require `context.wrap` to be `mlkem768x25519`. Allow no classical exception.
+The reader independently checks for “Hybrid seal (ML-KEM-768 and X25519)” in `check-bundle` and `accept`, including in round two.
 
 ### One ongoing share
 
@@ -344,10 +358,13 @@ Either person can stop without the other. Stopping cannot recall a file or remov
   Inspect `bean-deliver -dir delivery list`, including unconfirmed uploads. Reconnect for the network steps.
 - Offer take-back before shutdown. For each upload use its original origin and the **bare file digest**.
   Run `bean-deliver -dir delivery take-back -store "${original_store:?}" "${digest:?}"`. Preserve keys on uncertainty. An outside store may remove other uploaders' copies too.
-- For each published card, wait until a later second. Run `bean-deliver -dir delivery card publish -empty`, then `bean-deliver -dir delivery card find`.
+  For interrupted sends follow [recovery](https://github.com/Conscious-Repository/bean-courier/blob/7dea3b7bb1aae2cc7ff608c984a0e509e73ba613/cmd/bean-deliver/README.md#use-a-separate-store). Inspect only fields 1 and 6 privately. The file contains keys.
+- Count refused and uncertain publications as possibly public. Offer withdrawal for each exposed card. An empty card can itself expose a key.
+  If chosen, wait until a later second. Run `bean-deliver -dir delivery card publish -empty`, then `bean-deliver -dir delivery card find`.
   Ask the other person to check too if available. Note any old answers. A relay can retain a copy. A withdrawal does not remove a pin.
 - Retire the trial folders and pins separately. Tell the operator which test keys to remove. Ask for confirmation.
   The operator removes retired reader keys, replaces the shared write code and restarts the open host, or shuts down the pilot.
+  Ask outside services about removal where applicable. A public key may remain usable there. Record what each operator confirmed.
   Notices can remain until expiry. Files can be copied or uploaded again. Report unfinished cleanup.
 
 ## Controlled checks
@@ -384,5 +401,6 @@ Keep signed record IDs and file hashes for private comparison. Omit secrets. Nev
 | Old package, hybrid exchange and classical prompts | | | Open |
 | Six controlled failures and recovery | | | Open |
 
-Both people confirm their own reports. Keep solo results separate. Name the services used and any unresolved gaps.
+The same two participants confirm their reports for all six rows. Witnessing means seeing the named test run and its outcome.
+A report cannot prove that two people were there. Keep solo results separate. Name the services used and any unresolved gaps.
 A successful exchange cannot prove who controls a service, what code it ran or whether two operators are independent.
