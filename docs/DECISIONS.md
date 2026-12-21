@@ -806,3 +806,8 @@ Source: a fourth lap, on the merged loop, measured against what bean is for: the
    - In a separate run, discovery began with one Stele relay. Bean and a second implementation reproduced 64.4 offline for the synthetic reading.
    - Changing one pack byte stopped the comparison and left the log unchanged. The offline reader also checked the sealed share against the original pack.
    - **Limit.** No live exchange follows from these results. Keep the choices and evidence private. All six release checks with two people remain open.
+
+385. **Check both public Blossom success replies in the trial (2026-12-21).** This updates 384.
+   - A public store returned 201 for a new upload and 204 for a delete. Another still served bytes just after acknowledging deletion.
+   - Pin [Courier decision 40](https://github.com/Conscious-Repository/bean-courier/blob/f9e211ce59ed38b1bb1bcdebe0de1a8b2a1d389d/docs/DECISIONS.md). Check the original bytes after PUT 200 or 201. Require DELETE 200 or 204 for each key and then GET 404.
+   - Keep contradictory answers in the report. The observations cannot establish erasure. The two-person trial stays open.

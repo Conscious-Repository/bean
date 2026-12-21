@@ -30,7 +30,7 @@ cd "${work:?}"
 git clone https://github.com/Conscious-Repository/bean.git bean
 git clone https://github.com/Conscious-Repository/bean-courier.git courier
 git -C bean checkout --detach 10d319b3e38a00a016306c863e99a58b1ecfc667
-git -C courier checkout --detach 7dea3b7bb1aae2cc7ff608c984a0e509e73ba613
+git -C courier checkout --detach f9e211ce59ed38b1bb1bcdebe0de1a8b2a1d389d
 mkdir bin
 go build -C bean -trimpath -o "$work/bin/" ./cmd/bean ./cmd/bean-import-csv
 go build -C courier -trimpath -o "$work/bin/bean-courier" .
@@ -73,7 +73,7 @@ Set the four shell variables below on both sides. Use lower-case hostnames, no p
 Both may choose the same outside services. Choose one public WSS relay in common for signed cards, separate from the inboxes.
 Never enter a private host path. Use no Bean server in round two, including for cards.
 
-**Operator.** Follow [open host setup](https://github.com/Conscious-Repository/bean-courier/blob/7dea3b7bb1aae2cc7ff608c984a0e509e73ba613/docs/OPEN-HOST.md).
+**Operator.** Follow [open host setup](https://github.com/Conscious-Repository/bean-courier/blob/f9e211ce59ed38b1bb1bcdebe0de1a8b2a1d389d/docs/OPEN-HOST.md).
 Keep the existing private service separate. Use `-readers-file`, start empty, and enroll only consenting delivery public keys.
 Publish the completed statement before use. Record the revision, binary SHA-256, TLS operator, limits, logging and retention as operator claims.
 Give only the owner the write line privately. Anyone holding it can upload repeatedly. The client also signs each upload.
@@ -88,7 +88,7 @@ Keep the observations separate from advertised features. Record a missing check 
   Use `card find` on both sides. The kind 19944 query has no author filter. Its upper time bound is five minutes ahead.
   Require matching EOSE. Reject a failed relay or 1,000 events, even with exit 0.
   Publish a test route. From the other side confirm the event and a replacement signed in a later second. Withdraw and check both views.
-- **Inbox.** Use the operator's agreed test session or witnessed results. Follow the [wire example](https://github.com/Conscious-Repository/bean-courier/blob/7dea3b7bb1aae2cc7ff608c984a0e509e73ba613/docs/OPEN-HOST.md#wire-examples) and [example frames](https://github.com/Conscious-Repository/bean-courier/blob/7dea3b7bb1aae2cc7ff608c984a0e509e73ba613/open_cross_test.go).
+- **Inbox.** Use the operator's agreed test session or witnessed results. Follow the [wire example](https://github.com/Conscious-Repository/bean-courier/blob/f9e211ce59ed38b1bb1bcdebe0de1a8b2a1d389d/docs/OPEN-HOST.md#wire-examples) and [example frames](https://github.com/Conscious-Repository/bean-courier/blob/f9e211ce59ed38b1bb1bcdebe0de1a8b2a1d389d/open_cross_test.go).
   Use only two controlled, hosted test keys. For the reference host, enroll both consenting disposable readers and restart before the check.
   Require a challenge on connection and an accepted signed kind 1059 event without sender AUTH.
   On fresh connections sign kind 22242 for the exact origin and challenge. Require positive acknowledgements and each reader's own known, unexpired test event.
@@ -97,7 +97,9 @@ Keep the observations separate from advertised features. Record a missing check 
   Empty EOSE shows only the relay's answer. A returned test event fails. Generic CLOSED, timeout, failed AUTH or partial results prove nothing.
   Confirm the first reader still sees the same event ID afterwards. Record subscription IDs, event IDs and response classes privately. Never inspect other mailboxes.
 - **Store.** Check a small sealed fixture with a fresh upload key, signed octet-stream PUT, unsigned GET by hash and signed DELETE.
-  Require the original bytes and no redirects. Require HTTP 200 on each DELETE and then 404 on GET. A response cannot prove erasure.
+  Require HTTP 200 or 201 for the public PUT. Fetch by hash from the chosen origin. Require HTTP 200, identical bytes and no redirects.
+  Require HTTP 200 or 204 on every signed DELETE and then 404 on the next GET. Record each status.
+  If a fetch still serves the file, keep the failed result even if a later fetch returns 404. No answer proves erasure.
   The test uploader keeps the original digest, origin and deletion key, including after an interrupted upload.
   They retry deletion with the original uploader. Courier cannot take back a standalone upload it never recorded.
 
@@ -358,7 +360,7 @@ Either person can stop without the other. Stopping cannot recall a file or remov
   Inspect `bean-deliver -dir delivery list`, including unconfirmed uploads. Reconnect for the network steps.
 - Offer take-back before shutdown. For each upload use its original origin and the **bare file digest**.
   Run `bean-deliver -dir delivery take-back -store "${original_store:?}" "${digest:?}"`. Preserve keys on uncertainty. An outside store may remove other uploaders' copies too.
-  For interrupted sends see [recovery](https://github.com/Conscious-Repository/bean-courier/blob/7dea3b7bb1aae2cc7ff608c984a0e509e73ba613/cmd/bean-deliver/README.md#use-a-separate-store). Use the original round's file in place of the default inventory.
+  For interrupted sends see [recovery](https://github.com/Conscious-Repository/bean-courier/blob/f9e211ce59ed38b1bb1bcdebe0de1a8b2a1d389d/cmd/bean-deliver/README.md#use-a-separate-store). Use the original round's file in place of the default inventory.
   This private command shows only the line number, digest and store. Never print the whole file. It contains deletion keys.
 
   ```sh
@@ -380,7 +382,7 @@ Require a named PASS for each test and its cases. A skip or no match leaves a ga
 
 ```sh
 (cd "$work/bean" && go test -count=1 -v -run '^(TestAnOldKeyOpensAnOldPackage|TestClassicalOnceAtATerminal|TestYesNeverGivesTheException|TestShareStopsAtAClassicalAddress|TestReplyStopsAtAClassicalAddress|TestPermitMakeRefusesAClassicalAddress|TestSharePermit|TestPermitStop|TestShareRecordSaysTheWrap)$' ./cmd/bean ./internal/bundle)
-(cd "$work/courier/cmd/bean-deliver" && go test -count=1 -v -run '^(TestSendRefusesAClassicalPackageForAHybridPin|TestSendRefusesWhatIsNotSealed|TestRouteSend|TestRouteRefusal|TestStoreMixed|TestStoreRecovery|TestStoreDelete|TestBlockDelivery|TestRequests|TestWriteRetry)$' .)
+(cd "$work/courier/cmd/bean-deliver" && go test -count=1 -v -run '^(TestSendRefusesAClassicalPackageForAHybridPin|TestSendRefusesWhatIsNotSealed|TestRouteSend|TestRouteRefusal|TestStoreMixed|TestStoreRecovery|TestStoreDelete|TestStoreCreated|TestStoreDeleteNoContent|TestPrivateStoreStatus|TestBlockDelivery|TestRequests|TestWriteRetry)$' .)
 (cd "$work/courier" && go test -count=1 -v -run '^(TestOpenInbox|TestOpenRestart|TestOpenBlobs|TestOpenState|TestIncompleteState|TestInterruptedParent)$' .)
 ```
 
