@@ -811,3 +811,9 @@ Source: a fourth lap, on the merged loop, measured against what bean is for: the
    - A public store returned 201 for a new upload and 204 for a delete. Another still served bytes just after acknowledging deletion.
    - Pin [Courier decision 40](https://github.com/Conscious-Repository/bean-courier/blob/f9e211ce59ed38b1bb1bcdebe0de1a8b2a1d389d/docs/DECISIONS.md). Check the original bytes after PUT 200 or 201. Require DELETE 200 or 204 for each key and then GET 404.
    - Keep contradictory answers in the report. The observations cannot establish erasure. The two-person trial stays open.
+
+386. **Choose sender authentication per outside send in the trial (2026-12-21).** This extends 385.
+   - An outside inbox accepted readers but required sender AUTH. Pin [Courier decision 41](https://github.com/Conscious-Repository/bean-courier/blob/fbb4fef6696578e4272c31f97a153b95132c4182/docs/DECISIONS.md).
+   - Keep the default for the reference inbox. Only the sender can choose a fresh key for one connection. A relay refusal never switches modes.
+   - Require a matching positive AUTH reply before publishing. Keep any upload key on failure. Check reader access separately.
+   - Two synthetic roles exchanged a share and reply through outside services. Their card relay was local. All six checks with two people remain open.
