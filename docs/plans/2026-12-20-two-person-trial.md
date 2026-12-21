@@ -230,7 +230,7 @@ bean-deliver -dir delivery list
 bean-deliver -dir delivery receive -inbox "$owner_inbox" -store "${guest_store:?}" -out unknown
 ```
 
-Require the expected request, no pin, “from a key that is not pinned” and no file.
+Require the expected request, no pin, “from a key that is not pinned”, exit 1 and no file.
 Enter the guest's independently checked public delivery key at each block prompt. Never pin from a request.
 
 ```sh
@@ -358,7 +358,13 @@ Either person can stop without the other. Stopping cannot recall a file or remov
   Inspect `bean-deliver -dir delivery list`, including unconfirmed uploads. Reconnect for the network steps.
 - Offer take-back before shutdown. For each upload use its original origin and the **bare file digest**.
   Run `bean-deliver -dir delivery take-back -store "${original_store:?}" "${digest:?}"`. Preserve keys on uncertainty. An outside store may remove other uploaders' copies too.
-  For interrupted sends follow [recovery](https://github.com/Conscious-Repository/bean-courier/blob/7dea3b7bb1aae2cc7ff608c984a0e509e73ba613/cmd/bean-deliver/README.md#use-a-separate-store). Inspect only fields 1 and 6 privately. The file contains keys.
+  For interrupted sends see [recovery](https://github.com/Conscious-Repository/bean-courier/blob/7dea3b7bb1aae2cc7ff608c984a0e509e73ba613/cmd/bean-deliver/README.md#use-a-separate-store). Use the original round's file in place of the default inventory.
+  This private command shows only the line number, digest and store. Never print the whole file. It contains deletion keys.
+
+  ```sh
+  awk 'NF == 6 && $6 ~ /^store=https:\/\// {print NR, $1, substr($6, 7)}' "${round:?}/delivery/uploads"
+  ```
+
 - Count refused and uncertain publications as possibly public. Offer withdrawal for each exposed card. An empty card can itself expose a key.
   If chosen, wait until a later second. Run `bean-deliver -dir delivery card publish -empty`, then `bean-deliver -dir delivery card find`.
   Ask the other person to check too if available. Note any old answers. A relay can retain a copy. A withdrawal does not remove a pin.
@@ -376,6 +382,23 @@ Require a named PASS for each test and its cases. A skip or no match leaves a ga
 (cd "$work/bean" && go test -count=1 -v -run '^(TestAnOldKeyOpensAnOldPackage|TestClassicalOnceAtATerminal|TestYesNeverGivesTheException|TestShareStopsAtAClassicalAddress|TestReplyStopsAtAClassicalAddress|TestPermitMakeRefusesAClassicalAddress|TestSharePermit|TestPermitStop|TestShareRecordSaysTheWrap)$' ./cmd/bean ./internal/bundle)
 (cd "$work/courier/cmd/bean-deliver" && go test -count=1 -v -run '^(TestSendRefusesAClassicalPackageForAHybridPin|TestSendRefusesWhatIsNotSealed|TestRouteSend|TestRouteRefusal|TestStoreMixed|TestStoreRecovery|TestStoreDelete|TestBlockDelivery|TestRequests|TestWriteRetry)$' .)
 (cd "$work/courier" && go test -count=1 -v -run '^(TestOpenInbox|TestOpenRestart|TestOpenBlobs|TestOpenState|TestIncompleteState|TestInterruptedParent)$' .)
+```
+
+The classical envelope test alone checks the format. For release evidence run the following from the full checkout too.
+Use Python 3 with `cryptography` from [the test requirements](../../tools/requirements.txt) available under `-I`.
+If needed, set up an isolated environment once in the same shell.
+
+```sh
+python3 -m venv "$work/test-python"
+"$work/test-python/bin/python3" -m pip install --only-binary=:all: 'cryptography==50.0.2'
+export PATH="$work/test-python/bin:$PATH"
+```
+
+Require the exact tag target below and a named PASS with no skips. The older binary writes a signed share and reply that today's reader checks.
+
+```sh
+python3 -I -c 'import pty, cryptography'
+(cd "$work/bean" && test "$(git rev-parse 'v0.8.12^{commit}')" = 1ab5908ef17f10566c4ce30ea70d0009b7a04b0d && go test -count=1 -v -run '^TestOlderReadersPassOverTheWrap$' ./cmd/bean)
 ```
 
 Check old package reading, fresh classical prompts, refusal of downgrade and the hybrid wrap.
