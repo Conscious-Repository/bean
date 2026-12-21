@@ -18,12 +18,12 @@ Use made-up data throughout. No change to the protocol, no default operators and
 
 ## One person first
 
-Use a new private folder outside any checkout. Start a fresh shell on macOS or Linux with Git and Go as in [go.mod](../../go.mod).
+Use a private folder outside any checkout. Start a fresh shell on macOS or Linux with Git, `shasum` and Go as in [go.mod](../../go.mod).
 Run the lines in order. Stop on any unexpected result. Keep this shell for the commands below.
 
 ```sh
 umask 077
-export GOWORK=off
+export GOWORK=off GOTOOLCHAIN=go1.27.5
 work=$(mktemp -d "$HOME/bean-trial.XXXXXXXX")
 cd "${work:?}"
 git clone https://github.com/Conscious-Repository/bean.git bean
@@ -31,8 +31,10 @@ git clone https://github.com/Conscious-Repository/bean-courier.git courier
 git -C bean checkout --detach 10d319b3e38a00a016306c863e99a58b1ecfc667
 git -C courier checkout --detach 7dea3b7bb1aae2cc7ff608c984a0e509e73ba613
 mkdir bin
-(cd bean && go build -trimpath -o "$work/bin/" ./cmd/bean ./cmd/bean-import-csv)
-(cd courier && go build -trimpath -o "$work/bin/" ./cmd/bean-deliver ./cmd/bean-packs .)
+go build -C bean -trimpath -o "$work/bin/" ./cmd/bean ./cmd/bean-import-csv
+go build -C courier -trimpath -o "$work/bin/bean-courier" .
+go build -C courier/cmd/bean-deliver -trimpath -o "$work/bin/bean-deliver" .
+go build -C courier/cmd/bean-packs -trimpath -o "$work/bin/bean-packs" .
 export PATH="$work/bin:$PATH"
 go version -m "$work"/bin/*
 (cd courier/cmd/bean-deliver && BEAN="$work/bin/bean" go test -tags cross -count=1 -v -run '^TestHybridExchange$' .)
@@ -71,21 +73,26 @@ Give only the owner the write line privately. Anyone holding it can upload repea
 **Compatibility.** Check each service with its operator's permission using disposable fixtures before the rounds.
 Keep the observations separate from advertised features. Record a missing check as unverified and stop.
 
-- **Cards.** Both sides must finish an unfiltered kind 19944 lookup below the client limit, with no partial answer.
-  Publish a test route. From the other side see it and a replacement signed in a later second. Withdraw it and check again.
+- **Cards.** Use the [round setup](#start-a-round) with separate disposable contacts. Pin each by voice before publication.
+  Use `card find` on both sides. The kind 19944 query has no author filter. Its upper time bound is five minutes ahead.
+  Require matching EOSE. Reject a failed relay or 1,000 events, even with exit 0.
+  Publish a test route. From the other side confirm the event and a replacement signed in a later second. Withdraw and check both views.
 - **Inbox.** Use the operator's agreed test session or witnessed results. Follow the [wire example](https://github.com/Conscious-Repository/bean-courier/blob/7dea3b7bb1aae2cc7ff608c984a0e509e73ba613/docs/OPEN-HOST.md#wire-examples) and [example frames](https://github.com/Conscious-Repository/bean-courier/blob/7dea3b7bb1aae2cc7ff608c984a0e509e73ba613/open_cross_test.go).
-  Use only two controlled, hosted test keys. Require a challenge on connection and an accepted signed kind 1059 event without sender AUTH.
+  Use only two controlled, hosted test keys. For the reference host, enroll both consenting disposable readers and restart before the check.
+  Require a challenge on connection and an accepted signed kind 1059 event without sender AUTH.
   On fresh connections sign kind 22242 for the exact origin and challenge. Require positive acknowledgements and each reader's own known, unexpired test event.
   For the same subscription filter on the first key, check the answers without AUTH and as the second authenticated test reader.
   Require zero events plus a matching policy refusal for authentication or access, or a documented complete empty EOSE for that subscription.
   Empty EOSE shows only the relay's answer. A returned test event fails. Generic CLOSED, timeout, failed AUTH or partial results prove nothing.
-  Confirm the first reader still sees the exact same event ID afterwards. Never inspect other mailboxes.
+  Confirm the first reader still sees the same event ID afterwards. Record subscription IDs, event IDs and response classes privately. Never inspect other mailboxes.
 - **Store.** Check a small sealed fixture with a fresh upload key, signed octet-stream PUT, unsigned GET by hash and signed DELETE.
-  Require the original bytes, no redirects and a confirmed deletion response. A response cannot prove erasure.
+  Require the original bytes and no redirects. Require HTTP 200 on each DELETE and then 404 on GET. A response cannot prove erasure.
+
+[Clean up](#exit-even-on-failure) after these checks too. Remove the disposable readers and restart before enrolling the owner. Use fresh keys for the rounds.
 
 ## Start a round
 
-Each person builds as above. Use a private terminal and a new folder per role and round.
+Each person builds once as above. Use a private terminal and a new folder per role and round.
 Keep the test folders until cleanup. No personal log, saved host or existing keys enter this exercise.
 
 ```sh
@@ -188,7 +195,7 @@ bean-deliver -dir delivery list
 Expect “no card was returned with a valid signature of the pinned key” and no new upload entry.
 An outage is inconclusive. Do not change hosts or try a private path.
 
-Now each person sets `inbox` to their own chosen inbox and publishes their route.
+Both reconnect. Now each person sets `inbox` to their own chosen inbox and publishes their route.
 Check the exact address, delivery key and inbox. A successful exit alone cannot establish a match.
 
 ```sh
@@ -220,7 +227,7 @@ bean-deliver -dir delivery card find
 bean-deliver -dir delivery receive -inbox "$owner_inbox" -store "$guest_store" -out blocked
 ```
 
-Confirm the signed guest route, “Skipped by local block” and no file. Only instrumented tests can show zero store requests here.
+Confirm the signed guest route, “Skipped by local block” and no file. Only the instrumented tests below measure store requests.
 
 ```sh
 bean-deliver -dir delivery block remove
@@ -270,7 +277,9 @@ bean -dir log verify
 bean -dir log ls -all -json
 ```
 
-Require the accepted note on the intended reading. Check the hybrid wrap on both outgoing records. No classical exception belongs in either round.
+Require the accepted note on the intended reading.
+For every send in both rounds, each sender runs `bean -dir log verify` and `bean -dir log ls -all -json`.
+Match your own outgoing record ID and require `context.wrap` to be `mlkem768x25519`. Allow no classical exception.
 
 ### One ongoing share
 
@@ -297,8 +306,22 @@ shasum -a 256 "$later"
 bean-deliver -dir delivery send -inbox "$owner_inbox" -store "$guest_store" owner "$later" "${later_id:?}"
 ```
 
-The owner receives into a new empty folder and checks the new hash, signer and share ID offline as before.
-Omit `-pack` and `-accept-pack` for this reading alone. Verify that the expected later reading arrived.
+Give the owner the new reading ID, `later_id` and new file digest privately. The owner reconnects.
+
+```sh
+mkdir next
+bean-deliver -dir delivery receive -inbox "$owner_inbox" -store "$guest_store" -out next
+shasum -a 256 next/*.bean
+```
+
+Check the one new digest. Set `later_received` to that new file path. Disconnect.
+The sender checks the full reading ID in the signed share's `context.records`. The reader checks the full share ID with `-share`.
+The displayed reading row shows only its first twelve hex digits. Match those and the expected time, type and value.
+
+```sh
+bean -dir log check-bundle -key reader.key -signer "$other_words" -share "${later_id:?}" "${later_received:?}"
+```
+
 The guest stops the permission with `bean -dir log permit stop owner`. Confirm the stop, then [exit](#exit-even-on-failure).
 
 ## Round two
@@ -315,12 +338,16 @@ Skip Stele, the reference host, the write line and any existing contacts.
 
 ## Exit even on failure
 
-- Stop any active permission first. Keep each original sender folder. Inspect `bean-deliver -dir delivery list`, including unconfirmed uploads.
+Either person can stop without the other. Stopping cannot recall a file or remove an accepted note.
+
+- Stop any active permission first. Send nothing pending. Keep each original sender folder and its keys until cleanup is settled.
+  Inspect `bean-deliver -dir delivery list`, including unconfirmed uploads. Reconnect for the network steps.
 - Offer take-back before shutdown. For each upload use its original origin and the **bare file digest**.
   Run `bean-deliver -dir delivery take-back -store "${original_store:?}" "${digest:?}"`. Preserve keys on uncertainty. An outside store may remove other uploaders' copies too.
 - For each published card, wait until a later second. Run `bean-deliver -dir delivery card publish -empty`, then `bean-deliver -dir delivery card find`.
-  Check the other view too. Note any old answers. A relay can retain a copy. A withdrawal does not remove a pin.
-- The operator removes retired reader keys, replaces the shared write code and restarts the open host, or shuts down the pilot.
+  Ask the other person to check too if available. Note any old answers. A relay can retain a copy. A withdrawal does not remove a pin.
+- Retire the trial folders and pins separately. Tell the operator which test keys to remove. Ask for confirmation.
+  The operator removes retired reader keys, replaces the shared write code and restarts the open host, or shuts down the pilot.
   Notices can remain until expiry. Files can be copied or uploaded again. Report unfinished cleanup.
 
 ## Controlled checks
@@ -336,6 +363,7 @@ Require a named PASS for each test and its cases. A skip or no match leaves a ga
 
 Check old package reading, fresh classical prompts, refusal of downgrade and the hybrid wrap.
 Check refusal of unsealed input, a missing file, denied upload, changed route key, wrong digest and refused deletion.
+`TestRouteRefusal` also checks failed AUTH with no fallback. `TestSendRefusesAClassicalPackageForAHybridPin` checks an existing pin.
 Inspect `TestRouteSend`, `TestStoreMixed`, `TestStoreRecovery` and `TestStoreDelete` for what remains to retry.
 `TestRequests` and `TestBlockDelivery` count store traffic locally. `TestOpenInbox` covers the reference implementation only.
 
