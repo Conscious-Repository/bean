@@ -832,4 +832,5 @@ Source: a fourth lap, on the merged loop, measured against what bean is for: the
    - **Choice.** [UPGRADING.md](../UPGRADING.md#if-the-format-changes-before-10) states the promise and its limits. A new id and a new signature are allowed, and the release must say so.
    - [JOIN.md](JOIN.md) gives each step to the person or to the assistant. Its first part needs no server and no other person. It changes no rule of ONBOARDING.md, and names no host.
    - FIRST-RUN.md and ONBOARDING.md told people to wait for a client that was released on 2026-12-15. They now name v0.3.0.
+   - **Tested.** On 2026-12-31 one person ran the page in both roles, with made-up records and new keys. A share and a signed reply went both ways through a relay, a store and a card relay that this project does not run. Three of four public stores refused the file type or the upload.
    - **Left.** No tool carries records to a new format, since no change is planned. A change must bring one, with a test on records typed by hand.

@@ -29,12 +29,12 @@ Follow [FIRST-RUN.md](FIRST-RUN.md). You send the sealed file by any app that yo
 
 ## Part three: deliver through a relay and a store
 
-A relay carries a sealed notice. A store holds the sealed file for some days. Each of you chooses your own, and can change it later. No list of them is built in. The person who told you about bean may name some.
+Do part two first: this part uses its addresses and its call. A relay carries a sealed notice. A store holds the sealed file for some days. Each of you chooses your own, and can change it later. No list of them is built in. The person who told you about bean may name some.
 
 **Choose three things.**
 
-- **An inbox:** a Nostr relay that takes kind 1059, and asks each reader to sign in as soon as they connect.
-- **A store:** a Blossom server that lets you upload. Some operators give a write line first. Your reader needs none.
+- **An inbox:** a Nostr relay that takes kind 1059, and asks each reader to sign in.
+- **A store:** a Blossom server that lets you upload. It must take files of any type, and many do not. Some operators give a write line first. Your reader needs none.
 - **A card relay:** any public relay that both of you ask for cards.
 
 **What becomes public.** A card says that your delivery key uses bean, a tool for health records, and names your address and inbox. It holds no name. It is public for good. Do not want that? Stay with part two.
@@ -57,6 +57,8 @@ A relay carries a sealed notice. A store holds the sealed file for some days. Ea
 Tell the other person the share id and your store by another way, such as the call. For a reply, change places.
 
 ## When something stops
+
+When a store refuses an upload, nothing was sent. Choose another store.
 
 Give the assistant the error line, not your values. A refusal is often the program doing its job. Do not add a flag to get past it.
 
