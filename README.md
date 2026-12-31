@@ -13,9 +13,9 @@ $ bean ls -since 2026-10-01
 
 This repository is the reference implementation of the **bean** protocol: [CORE.md](CORE.md) in short, [SPEC.md](SPEC.md) in full. The command is `bean`.
 
-> **Status: pre-release.** The record format is a draft. It locks at `v` 0 only on the maintainers' word, at 1.0 ([CORE.md](CORE.md) section 6). Until then, keep your source files (PDFs, exports), so that you can import them again if the format changes.
+> **Status: pre-release.** The record format is a draft. It locks at `v` 0 only on the maintainers' word, at 1.0 ([CORE.md](CORE.md) section 6). If the format changes before then, the release brings a way to carry your records forward, also those typed by hand ([UPGRADING.md](UPGRADING.md#if-the-format-changes-before-10)). Keep your source files (PDFs, exports) too.
 >
-> **Works today:** local health log, PDF/Apple Health/CSV importers, offline reference-pack comparisons, and sealed peer shares with signed replies. Use [docs/EXTERNAL-PACKS.md](docs/EXTERNAL-PACKS.md) to find public pack catalogs, and `bean-deliver`, the client in [bean-courier](https://github.com/Conscious-Repository/bean-courier), to exchange sealed packages over a relay and blob host. **Next:** live peer trials toward 0.9 ([docs/ROADMAP.md](docs/ROADMAP.md)). No pool of real people exists.
+> **Works today:** local health log, PDF/Apple Health/CSV importers, offline reference-pack comparisons, and sealed peer shares with signed replies. Use [docs/EXTERNAL-PACKS.md](docs/EXTERNAL-PACKS.md) to find public pack catalogs, and `bean-deliver`, the client in [bean-courier](https://github.com/Conscious-Repository/bean-courier), to exchange sealed packages over a relay and blob host. **Next:** 0.9, the feature-complete beta ([docs/ROADMAP.md](docs/ROADMAP.md)). No pool of real people exists.
 
 New here: [docs/ONBOARDING.md](docs/ONBOARDING.md) goes from install to an imported lab report, a comparison, a backup and a tested exit. It has rules to give an AI that helps you.
 
@@ -268,7 +268,7 @@ bean check-bundle for-ana.bean     # what Ana runs: it asks for the six words, c
 
 **From 0.8.13, both people update before changing reader addresses.** Shares and replies to addresses use hybrid encryption by default. Old packages still open with their old key files. [UPGRADING.md](UPGRADING.md) covers old permissions and changing keys.
 
-Two people who both run bean can share with no six words read out. The reader creates a passphrase-protected key file once with `bean address` and sends its address to the sender. `bean share -for <address>` seals a package to it, and `bean check-bundle -key <file>` opens it. A reply goes back the same way: `bean reply -for`, and `bean accept -key`. For delivery over a relay, first check that [bean-deliver](https://github.com/Conscious-Repository/bean-courier) accepts hybrid addresses. Version 0.2.0 does not. Until then, exchange sealed files by hand. [docs/FIRST-RUN.md](docs/FIRST-RUN.md) walks two people through both manual and courier exchange. [docs/SHARE.md](docs/SHARE.md) explains the trade-offs.
+Two people who both run bean can share with no six words read out. The reader creates a passphrase-protected key file once with `bean address` and sends its address to the sender. `bean share -for <address>` seals a package to it, and `bean check-bundle -key <file>` opens it. A reply goes back the same way: `bean reply -for`, and `bean accept -key`. Send the sealed file by hand, or with [bean-deliver](https://github.com/Conscious-Repository/bean-courier/blob/main/cmd/bean-deliver/README.md), a separate client for Nostr relays and Blossom stores. Each person chooses their own relay and store. [docs/FIRST-RUN.md](docs/FIRST-RUN.md) walks two people through both ways. [docs/SHARE.md](docs/SHARE.md) explains the trade-offs.
 
 - It shows what will leave and asks first. Only the records you choose go, with what they are about. Files go only with `-files`, and a lab report only when you name it.
 - The reader can tell that each record is yours and unchanged, and that nothing was added or removed. They can check it without bean: `tools/second/checkbundle.py`.

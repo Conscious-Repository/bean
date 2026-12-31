@@ -12,7 +12,7 @@ In the examples, Ben shares and Ana answers.
 
 ## Before the call
 
-1. **For hybrid addresses, both need bean 0.8.13 or later.** Check that the version you install has this change before making a new key. Until the release, `@latest` still gives an earlier build. `bean version` prints the release. Release 0.8.9 protects reader key files with a passphrase, which is required before putting sealed packages on any hosted courier. Release 0.8.8 adds `check-bundle -signer` and `-share`. Release 0.8.7 adds `check-bundle -pack` and `-accept-pack` ([UPGRADING.md](../UPGRADING.md)).
+1. **For hybrid addresses, both need bean 0.8.13 or later.** `bean version` prints the release. Release 0.8.9 protects reader key files with a passphrase, which is required before putting sealed packages on any hosted courier. Release 0.8.8 adds `check-bundle -signer` and `-share`. Release 0.8.7 adds `check-bundle -pack` and `-accept-pack` ([UPGRADING.md](../UPGRADING.md)).
 
    ```
    go install github.com/Conscious-Repository/bean/cmd/...@latest
@@ -93,7 +93,7 @@ Then change places: Ana shares, and Ben answers.
 
 ## Or send through a courier (`bean-deliver`)
 
-**With a hybrid address, wait for a compatible client.** Version 0.2.0 refuses both the address and a package sealed to it. Until then, use the manual exchange above.
+**Both need `bean-deliver` v0.3.0 or later.** Version 0.2.0 refuses a hybrid address and a package sealed to it.
 
 Instead of passing `.bean` files manually, two peers can route sealed packages and replies through any [bean-courier](https://github.com/Conscious-Repository/bean-courier) host using `bean-deliver`. `bean` stays offline; `bean-deliver` handles only sealed bytes and encrypted notices.
 

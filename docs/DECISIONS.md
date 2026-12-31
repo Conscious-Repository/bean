@@ -817,3 +817,20 @@ Source: a fourth lap, on the merged loop, measured against what bean is for: the
    - Keep the default for the reference inbox. Only the sender can choose a fresh key for one connection. A relay refusal never switches modes.
    - Require a matching positive AUTH reply before publishing. Keep any upload key on failure. Check reader access separately.
    - Two synthetic roles exchanged a share and reply through outside services. Their card relay was local. All six checks with two people remain open.
+
+387. **A trial with two people is no gate for 0.9 (2026-12-31).** This narrows 376 (b), (g) and (h), and 384 to 386.
+   - **The owner's words.** "Remove the two person test blocker". He said that he has done this test with a peer, and can do more once 0.9 locks.
+   - **On record.** Two users ran a share, a signed reply and a take-back through the live host on 2026-12-01 (368). That was before hybrid encryption, separate stores and signed routes.
+   - **Choice.** One person runs the six checks of 376 (g) in both roles, with made-up records. The checks themselves stay, with the path that runs no server software of this project.
+   - **What the notes may claim.** One person ran both roles of the six checks. Two people ran the earlier exchange. The notes never join the two into one claim.
+   - **Not shown.** Two people who each choose their services, and a check by voice on the hybrid path. More runs with two people follow the release.
+   - No code changes. This is no word for a tag or a release.
+
+388. **Records are carried forward before 1.0, and the README stays the way in (2026-12-31).**
+   - **Need.** The owner will tell people about bean in public. The README told early users to import again if the format changes, and a record typed by hand has no source to import.
+   - **The owner's words.** Asked for a promise that a format change before 1.0 carries existing records forward, he said: "yes, that seems necessary".
+   - **Choice.** [UPGRADING.md](../UPGRADING.md#if-the-format-changes-before-10) states the promise and its limits. A new id and a new signature are allowed, and the release must say so.
+   - **No page of invitation.** "That's what the GitHub README is for". The README keeps its form: what bean is, install, use, documents, license. Only stale lines changed.
+   - FIRST-RUN.md and ONBOARDING.md told people to wait for a client that was released on 2026-12-15. They now name v0.3.0.
+   - **Tested.** On 2026-12-31 one person ran both roles, with made-up records and new keys. A share and a signed reply went both ways through a relay, a store and a card relay that this project does not run. Three of four public stores refused the file type or the upload.
+   - **Left.** No tool carries records to a new format, since no change is planned. A change must bring one, with a test on records typed by hand.

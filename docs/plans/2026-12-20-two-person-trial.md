@@ -7,14 +7,16 @@
 - **Effort:** high
 - **Owns:** R1: this plan, docs/ROADMAP.md and docs/DECISIONS.md
 
-Build 6 of [decision 376](../DECISIONS.md). Keep the [six release checks](../ROADMAP.md#now-toward-09) open until two people run them.
+Build 6 of [decision 376](../DECISIONS.md). For 0.9, one person runs the [six release checks](../ROADMAP.md#now-toward-09) in both roles ([decision 387](../DECISIONS.md)).
+Label those results solo. A run with two people follows the release and gates nothing in 0.9.
 Use made-up data throughout. No change to the protocol, no default operators and no need for a main Nostr identity.
 
 | Phase | Work | Check | Status |
 | --- | --- | --- | --- |
 | R1 | Rehearse both sides on one machine | Four exchanges on loopback and the named tests below | Local only |
 | R2 | Choose services and try them with disposable keys | Operator statements and observed results | Open |
-| R3 | Two people, first across services, then wholly on third-party services | Both private reports, including failures | Open |
+| R3 | One person in both roles, first across services, then wholly on third-party services | One private report, labelled solo, including failures | Open |
+| R4 | After 0.9: two people repeat R3 | Both private reports, including failures | Not a gate |
 
 ## One person first
 
@@ -29,8 +31,8 @@ work=$(mktemp -d "$HOME/bean-trial.XXXXXXXX")
 cd "${work:?}"
 git clone https://github.com/Conscious-Repository/bean.git bean
 git clone https://github.com/Conscious-Repository/bean-courier.git courier
-git -C bean checkout --detach 10d319b3e38a00a016306c863e99a58b1ecfc667
-git -C courier checkout --detach fbb4fef6696578e4272c31f97a153b95132c4182
+git -C bean checkout --detach v0.8.13
+git -C courier checkout --detach cmd/bean-deliver/v0.4.0
 mkdir bin
 go build -C bean -trimpath -o "$work/bin/" ./cmd/bean ./cmd/bean-import-csv
 go build -C courier -trimpath -o "$work/bin/bean-courier" .
@@ -49,11 +51,11 @@ Run the [controlled checks](#controlled-checks) too. A solo rehearsal can end he
 ## Before going live
 
 Each person decides separately whether to proceed. Each can stop at any step. Read [exit](#exit-even-on-failure) first.
-Two people use fresh test keys on separate devices.
+In R4, two people use fresh test keys on separate devices.
 
-**Optional solo walk-through.** Open separate owner and guest terminals. Repeat setup in each. Keep each role's folder and variables in its own terminal.
+**Solo run, for 0.9.** Open separate owner and guest terminals. Repeat setup in each. Keep each role's folder and variables in its own terminal.
 At a handoff, switch terminals. Compare against the original key, words, address, record ID and file digest shown by the sending role.
-For a call, read the other role's original output directly. Mark voice verification and independent choices pending.
+For a call, read the other role's original output directly. Mark voice verification and independent choices as not shown.
 On one device, disconnect or reconnect both roles together. Label every observation solo. Never sign for a second person.
 This still requires suitable live services. The loopback tests above require none.
 
@@ -80,7 +82,7 @@ For example, the owner's reply in round one would start with `bean-deliver -dir 
 The relay still sees the recipient key, your network address and timing. The sender's choice changes neither cards nor reader authentication.
 A refusal never grants permission to change modes or try another service.
 
-**Operator.** Follow [open host setup](https://github.com/Conscious-Repository/bean-courier/blob/fbb4fef6696578e4272c31f97a153b95132c4182/docs/OPEN-HOST.md).
+**Operator.** Follow [open host setup](https://github.com/Conscious-Repository/bean-courier/blob/cmd/bean-deliver/v0.4.0/docs/OPEN-HOST.md).
 Keep the existing private service separate. Use `-readers-file`, start empty, and enroll only consenting delivery public keys.
 Publish the completed statement before use. Record the revision, binary SHA-256, TLS operator, limits, logging and retention as operator claims.
 Give only the owner the write line privately. Anyone holding it can upload repeatedly. The client also signs each upload.
@@ -95,7 +97,7 @@ Keep the observations separate from advertised features. Record a missing check 
   Use `card find` on both sides. The kind 19944 query has no author filter. Its upper time bound is five minutes ahead.
   Require matching EOSE. Reject a failed relay or 1,000 events, even with exit 0.
   Publish a test route. From the other side confirm the event and a replacement signed in a later second. Withdraw and check both views.
-- **Inbox.** Use the operator's agreed test session or witnessed results. Follow the [wire example](https://github.com/Conscious-Repository/bean-courier/blob/fbb4fef6696578e4272c31f97a153b95132c4182/docs/OPEN-HOST.md#wire-examples) and [example frames](https://github.com/Conscious-Repository/bean-courier/blob/fbb4fef6696578e4272c31f97a153b95132c4182/open_cross_test.go).
+- **Inbox.** Use the operator's agreed test session or witnessed results. Follow the [wire example](https://github.com/Conscious-Repository/bean-courier/blob/cmd/bean-deliver/v0.4.0/docs/OPEN-HOST.md#wire-examples) and [example frames](https://github.com/Conscious-Repository/bean-courier/blob/cmd/bean-deliver/v0.4.0/open_cross_test.go).
   Use only two controlled, hosted reader keys. For the reference host, enroll both consenting disposable readers and restart before the check.
   Check a signed kind 1059 event in the chosen mode. By default, require acceptance without sender AUTH.
   With disposable sender AUTH, require an immediate challenge. Sign kind 22242 once with a fresh key for that origin and challenge.
@@ -376,7 +378,7 @@ Either person can stop without the other. Stopping cannot recall a file or remov
   Inspect `bean-deliver -dir delivery list`, including unconfirmed uploads. Reconnect for the network steps.
 - Offer take-back before shutdown. For each upload use its original origin and the **bare file digest**.
   Run `bean-deliver -dir delivery take-back -store "${original_store:?}" "${digest:?}"`. Preserve keys on uncertainty. An outside store may remove other uploaders' copies too.
-  For interrupted sends see [recovery](https://github.com/Conscious-Repository/bean-courier/blob/fbb4fef6696578e4272c31f97a153b95132c4182/cmd/bean-deliver/README.md#use-a-separate-store). Use the original round's file in place of the default inventory.
+  For interrupted sends see [recovery](https://github.com/Conscious-Repository/bean-courier/blob/cmd/bean-deliver/v0.4.0/cmd/bean-deliver/README.md#use-a-separate-store). Use the original round's file in place of the default inventory.
   This private command shows only the line number, digest and store. Never print the whole file. It contains deletion keys.
 
   ```sh
@@ -445,6 +447,6 @@ Keep signed record IDs and file hashes for private comparison. Omit secrets. Nev
 | Old package, hybrid exchange and classical prompts | | | Open |
 | Six controlled failures and recovery | | | Open |
 
-The same two participants confirm their reports for all six rows. Witnessing means seeing the named test run and its outcome.
+In R3 one person fills both columns, labelled solo. In R4 the same two participants confirm their reports for all six rows. Witnessing means seeing the named test run and its outcome.
 A report cannot prove that two people were there. Keep solo results separate. Name the services used and any unresolved gaps.
 A successful exchange cannot prove who controls a service, what code it ran or whether two operators are independent.
