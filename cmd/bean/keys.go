@@ -257,6 +257,15 @@ func cmdRotate(s *core.Store, args []string, restore bool) {
 				printUndecided(u, rl, false)
 			}
 		}
+		// A frozen log gets no new key, but the words opened it. Its files
+		// come back now, so that bean migrate has them.
+		if *export != "" && strings.HasPrefix(err.Error(), "compromised: ") {
+			ir, ierr := s.ImportExportAll(*export)
+			if ierr != nil {
+				fail(fmt.Errorf("%w; the files did not come back: %v; run bean import-export %s before bean migrate", err, ierr, *export))
+			}
+			fmt.Printf("imported %d files from the export\n", ir.Blobs)
+		}
 		fail(err)
 	}
 	for _, id := range res.Sealed {

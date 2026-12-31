@@ -2,6 +2,7 @@ package core
 
 import (
 	"bufio"
+	"bytes"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
@@ -397,6 +398,31 @@ func (s *Store) load(full bool) (*Loaded, error) { return s.loadWith(full, false
 // restores, no cache. Sync reads its source this way.
 func (s *Store) loadReadOnly() (*Loaded, error) { return s.loadWith(false, true) }
 
+// hideAgain moves a deleted record out of objects/ when a hidden copy is
+// there too: a folder sync brought the file back. It moves the file over the
+// hidden copy and removes nothing, so another process that restores the
+// record at the same time loses no bytes. A damaged file never replaces a
+// good hidden copy: it stays, and gc erases both.
+func (s *Store) hideAgain(target string) error {
+	p := s.path(PathOf(target))
+	data, err := os.ReadFile(p)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if CheckFile(PathOf(target), data).Err != nil {
+		if kept, err := os.ReadFile(hiddenPath(s.Dir, target)); err != nil || !bytes.Equal(kept, data) {
+			return nil
+		}
+	}
+	if err := os.Rename(p, hiddenPath(s.Dir, target)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
 func (s *Store) loadWith(full, readOnly bool) (*Loaded, error) {
 	if !readOnly {
 		removeStaleTemps(s.path(dirObjects), s.path(dirBlobs), s.path(dirLocal))
@@ -467,6 +493,9 @@ func (s *Store) loadWith(full, readOnly bool) (*Loaded, error) {
 		}
 		p.add(rp.Records[target])
 		if hidden[target] {
+			if err := s.hideAgain(target); err != nil {
+				return nil, err
+			}
 			continue
 		}
 		if err := os.MkdirAll(s.path(dirHidden), 0o700); err != nil {
@@ -695,8 +724,10 @@ func (s *Store) GC() (records, blobs int, err error) {
 		return 0, blobs, err
 	}
 	for _, t := range targets {
-		if err := os.Remove(hiddenPath(s.Dir, t)); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return records, blobs, err
+		for _, p := range []string{hiddenPath(s.Dir, t), s.path(PathOf(t))} {
+			if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
+				return records, blobs, err
+			}
 		}
 		for tid, o := range l.Holds {
 			if o.Target == t {

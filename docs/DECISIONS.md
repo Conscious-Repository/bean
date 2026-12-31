@@ -835,9 +835,19 @@ Source: a fourth lap, on the merged loop, measured against what bean is for: the
    - **Tested.** On 2026-12-31 one person ran both roles, with made-up records and new keys. A share and a signed reply went both ways through a relay, a store and a card relay that this project does not run. Three of four public stores refused the file type or the upload.
    - **Left.** No tool carries records to a new format, since no change is planned. A change must bring one, with a test on records typed by hand.
 
-389. **0.9.0 is 0.8.13 with its evidence (2026-12-31).** This closes build 6 of 376.
+389. *Narrowed by 390 (the code changes after all).* **0.9.0 is 0.8.13 with its evidence (2026-12-31).** This closes build 6 of 376.
    - **The owner's words.** Asked whether to run the checks and bring 0.9 to the point of release: "do the first 2, and then have Neon audit a couple more times".
    - **Shown.** One person ran the six checks in both roles. The [results](plans/2026-12-20-two-person-trial.md#results-one-person-2026-12-31) name the versions, the services, the failures and the gap.
    - **No code changes.** Only `Version` moves. The number says that the set of features is complete and was tried end to end.
    - **The gap stays open.** A live upload to the open reference host needs its write line. An assistant never types one. It gates nothing: a sender can use any store.
    - This is no word for the tag or the release.
+
+390. **Fix what the audit before 0.9.0 found (2026-12-31).** Three reviewers took the lenses of Linus, Satoshi and buildtall. The faults in the log are older than this release. So 0.9.0 is 0.8.13 with these fixes, and 389 (no code changes) no longer holds.
+   - **Files of a frozen log.** `restore -export` stopped at `compromised:` before it brought the files back, and sent the person to `bean migrate`. `import-export` refused such a log too, for lack of a signing key. The identity and its secret are enough for both.
+   - **A deleted record that returns.** While the hidden copy waits for `gc`, a folder sync can put the file back in `objects/`. The load passed over it. Now it moves the file over the hidden copy. It removes nothing, since another process can restore the record at that moment. A damaged file never replaces a good hidden copy.
+   - **A photo with no record.** `bean add -photo` stored the photo before it checked the record. This is the fault of 205, by another command. Now the check comes first.
+   - **Text that is not UTF-8.** `bean add` wrote U+FFFD for a bad byte before 108's check saw it. Now `Add` runs that check first.
+   - **Packs.** A `same` entry may not name `reply` or a bare `comparison`. A claim by a pack on record about a reading with no number is marked `MISSTATES`.
+   - **Documents.** The guide said that the 24 words show during a restore, and that bean encrypts no key file. Both ended with 0.8.9.
+   - **Numbers.** `bean add` read `1_000` and `0x10p2` as numbers, and rounded a decimal that a float cannot hold. Now each stays text, as in 114, and is refused with a unit.
+   - **Left for later.** `bean import csv` keeps the file before it finds a wrong `-type`.

@@ -617,6 +617,31 @@ func TestRowOfAPackOnRecord(t *testing.T) {
 	if !strings.Contains(ls, "of weight 81.2 kg against Total Cholesterol (mg/dL), among male, age 30-39 (n 339), by pack "+digest[:12]+" (the claim MISSTATES this pack)") {
 		t.Errorf("a weight set against cholesterol:\n%s", ls)
 	}
+	// A text has the measure's type and unit, and no pack compares a text.
+	text, errs, code := run(t, dir, `{"type":"lab.cholesterol-total","value":{"s":"<50","unit":"mg/dL"},"times":{"observed":{"start":"2026-10-01T00:00:00Z","precision":"day"}},"source":{"system":"by-hand","adapter":"test@1","ref":null}}`+"\n", "append")
+	if code != 0 {
+		t.Fatalf("append: %d\n%s\n%s", code, text, errs)
+	}
+	js, _, _ := run(t, dir, "", "ls", "-json", "-type", "lab.cholesterol-total")
+	for _, line := range strings.Split(strings.TrimSpace(js), "\n") {
+		var r map[string]any
+		if err := json.Unmarshal([]byte(line), &r); err != nil {
+			t.Fatal(err)
+		}
+		if r["value"].(map[string]any)["s"] != "<50" {
+			continue
+		}
+		d := t.TempDir()
+		if err := os.CopyFS(d, os.DirFS(dir)); err != nil {
+			t.Fatal(err)
+		}
+		if out, errs, code := run(t, d, about(r["id"].(string))+"\n", "append"); code != 0 {
+			t.Fatalf("append: %d\n%s\n%s", code, out, errs)
+		}
+		if ls, _, _ := run(t, d, "", "ls", "-type", "comparison.percentile"); strings.Count(ls, "MISSTATES") != 2 {
+			t.Errorf("a claim about a text is not marked:\n%s", ls)
+		}
+	}
 	first, _, _ := run(t, dir, "", "ls", "-json", "-type", "comparison.percentile")
 	var c map[string]any
 	if err := json.Unmarshal([]byte(strings.SplitN(first, "\n", 2)[0]), &c); err != nil {

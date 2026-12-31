@@ -185,7 +185,9 @@ func reference(r *core.Record, claimed string, of *core.Record) (against, among,
 			misstates = own != label
 			if of != nil {
 				unit, _ := of.Value["unit"].(string)
-				misstates = misstates || !known.Takes(measure, of.Type, unit)
+				// A pack compares numbers, so a claim about a text is not its claim.
+				_, number := of.Value["n"].(float64)
+				misstates = misstates || !number || !known.Takes(measure, of.Type, unit)
 			}
 		case onRecord:
 			misstates = true

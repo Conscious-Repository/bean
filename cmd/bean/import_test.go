@@ -874,3 +874,45 @@ func TestADeletedFileStaysDeletedUnderAnotherLabName(t *testing.T) {
 		t.Errorf("the log holds the deleted file:\n%s", ls)
 	}
 }
+
+// TestRestoreExportOfAFrozenLog: a frozen log gets no new key from restore
+// -export, and exit 4 says so. Its files come back all the same, since the
+// message sends the person to bean migrate, which needs them.
+func TestRestoreExportOfAFrozenLog(t *testing.T) {
+	dir := t.TempDir()
+	out, errs, code := run(t, dir, "", "init", "-force")
+	if code != 0 {
+		t.Fatalf("init: %s", errs)
+	}
+	words := wordsFrom(out)
+	photo := filepath.Join(t.TempDir(), "p.png")
+	if err := os.WriteFile(photo, []byte("\x89PNG\r\n\x1a\nmade up"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, errs, code := run(t, dir, "", "add", "meal", "soup", "-photo", photo); code != 0 {
+		t.Fatalf("add: %s", errs)
+	}
+	other := t.TempDir()
+	if err := os.CopyFS(other, os.DirFS(dir)); err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range []string{dir, other} {
+		if _, errs, code := run(t, d, words, "rotate", "-seal-all"); code != 0 {
+			t.Fatalf("rotate: %s", errs)
+		}
+	}
+	run(t, dir, "", "sync", other)
+	exp := filepath.Join(t.TempDir(), "export")
+	if _, errs, _ := run(t, dir, "", "export", exp); !strings.Contains(errs, "exported") {
+		t.Logf("export: %s", errs)
+	}
+	fresh := t.TempDir()
+	out, errs, code = run(t, fresh, words, "restore", "-export", exp)
+	if code != 4 || !strings.Contains(out, "imported 1 files from the export") || !strings.Contains(errs, "bean migrate") {
+		t.Fatalf("restore -export: %d\n%s\n%s", code, out, errs)
+	}
+	out, errs, code = run(t, fresh, "", "migrate", filepath.Join(t.TempDir(), "new"))
+	if code != 0 || !strings.Contains(out+errs, "1 blobs, 0 blobs missing") {
+		t.Errorf("migrate: %d %s", code, errs) // out holds the new words
+	}
+}

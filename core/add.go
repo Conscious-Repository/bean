@@ -3,7 +3,6 @@ package core
 import (
 	"errors"
 	"fmt"
-	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -12,9 +11,11 @@ import (
 // Writing a claim by hand or through an agent (bean add, MCP log_entry).
 
 // ManualValue turns a typed-in value into a value object (SPEC.md 3.4):
-// a number with an optional unit, true or false, or text.
+// a number with an optional unit, true or false, or text. A number is a plain
+// decimal that a record holds exactly. Any other spelling stays text, as an
+// importer keeps it: 1_000, 0x10, or more digits than a float64 has.
 func ManualValue(text, unit string) map[string]any {
-	if n, err := strconv.ParseFloat(text, 64); err == nil && !math.IsNaN(n) && !math.IsInf(n, 0) {
+	if n, err := strconv.ParseFloat(text, 64); err == nil && !strings.ContainsAny(text, "_xX") && ExactNumber(n) && SameDecimal(text, n) {
 		v := map[string]any{"n": n}
 		if unit != "" {
 			v["unit"] = unit
@@ -112,6 +113,11 @@ func (s *Store) Add(typ, value string, o AddOptions) (string, error) {
 	if len(ctx) > 0 {
 		obj["context"] = ctx
 	}
+	// Canonical writes a byte that is not UTF-8 as another character, so the
+	// signature would cover text that nobody typed.
+	if err := checkValue(obj); err != nil {
+		return "", err
+	}
 	unlock, err := s.lock()
 	if err != nil {
 		return "", err
@@ -140,11 +146,22 @@ func (s *Store) Add(typ, value string, o AddOptions) (string, error) {
 		obj["refs"] = refs
 	}
 	if o.Photo != nil {
-		blob, err := s.PutBlob(o.Photo)
+		// The record is checked before the photo is stored. A photo that no
+		// record names stays for good, and export writes it out.
+		blob, err := s.BlobIDOf(o.Photo)
 		if err != nil {
 			return "", err
 		}
 		obj["blobs"] = []any{map[string]any{"hash": blob, "role": "photo", "media_type": o.PhotoType}}
+		if err := checkValue(obj); err != nil {
+			return "", err
+		}
+		if err := s.checkAdd(l, w, Canonical(obj)); err != nil {
+			return "", err
+		}
+		if _, err := s.PutBlob(o.Photo); err != nil {
+			return "", err
+		}
 	}
 	res, err := s.appendWith(l, w, strings.NewReader(string(Canonical(obj))+"\n"))
 	if err != nil {
@@ -154,4 +171,33 @@ func (s *Store) Add(typ, value string, o AddOptions) (string, error) {
 		return "", errors.New("not added")
 	}
 	return res.IDs[0], nil
+}
+
+// checkAdd reports why appendWith would refuse this line of Add, and writes
+// nothing. Add's line has no source ref, so no dedupe applies to it.
+func (s *Store) checkAdd(l *Loaded, w writer, line []byte) error {
+	if err := l.canWrite(w); err != nil {
+		return err
+	}
+	obj, _, err := s.completePartial(w, line, nil, 1)
+	if err != nil {
+		return err
+	}
+	refs, _ := obj["refs"].([]any)
+	for _, x := range refs {
+		m, _ := x.(map[string]any)
+		id, _ := m["id"].(string)
+		if t := l.Report.Records[id]; m["rel"] == "supersedes" && t != nil && t.Author != w.author {
+			return ErrNotAuthor
+		}
+	}
+	id, data, err := SignRecord(obj, w.signer)
+	if err != nil {
+		return err
+	}
+	fr := CheckFile(PathOf(id), data)
+	if fr.Err != nil {
+		return fr.Err
+	}
+	return l.canWriteRecord(fr.Record)
 }

@@ -180,7 +180,7 @@ bean keeps the PDF first, encrypted, as a `lab.report` record, and checks that i
 - `-tz` is the zone where the sample was taken: `America/New_York`, `America/Chicago`, `America/Denver`, `America/Los_Angeles`. Not `CST`. Without it, only the day is recorded. If the report says the collection time was not given, only the day is recorded too. A Quest report prints its zone, so it needs no `-tz`; one that disagrees with the printed zone is refused.
 - The first output line names the record that keeps the PDF: `kept lab.report <id>: file sha256 <hash>, stored as <blob id>`. `bean purge <id>` erases the PDF.
 - Import the same file again and nothing is added. A later report can change a value: for example, a final result replaces `Pending`. Then the new PDF is kept, but `bean import` names the reading, writes nothing for it, and exits 1. If the report is newer and right, run it again with `-corrections`.
-- The importer reads the text layout (Labcorp) or each word's position (Quest). It refuses any line it cannot read for sure. Then none of the values is written, and the file is kept all the same, encrypted. bean says why nothing was read, with the line, or the page and how far down it is. That line can hold one of your values: do not paste it publicly ([how to send counts in its place](docs/ONBOARDING.md#if-no-reading-was-read)).
+- The importer reads the text layout (Labcorp) or each word's position (Quest). It refuses any line it cannot read for sure. Then none of the values is written, and the file is kept all the same, encrypted. bean says why nothing was read, with the line, or the page and how far down it is. The words of your report are masked there, but do not paste the output publicly ([how to send counts in its place](docs/ONBOARDING.md#if-no-reading-was-read)).
 - A `.txt` made with `pdftotext -layout` works too, for Labcorp. A Quest report is read by where each word is printed: give the PDF, or the `.html` that `pdftotext -bbox-layout` makes.
 
 Readings name the PDF by its SHA-256, not as a blob, so purging the `lab.report` erases the PDF. Readings from importers before 0.2.0 still name the PDF; purge them too. See [the importer notes](cmd/bean-import-lab/README.md).
@@ -386,7 +386,7 @@ If you lose the laptop:
    bean -dir ~/health restore -nostr new
    ```
 
-   It shows what the old key signed and stops. Read the list. **If nobody else had the old key,** run it again with `-seal-all`, type the 24 words, and press Ctrl-D. Then clear the terminal and its scrollback (Cmd-K). **If the key may be stolen,** add `-no-seal <id>` for each record that is not yours, or `-no-seal-file <file>` for many. `-list` shows every record. A record you keep stays valid for good, and you cannot undo a deletion you keep.
+   It shows what the old key signed and stops. Read the list. **If nobody else had the old key,** run it again with `-seal-all`, type the 24 words, and press Ctrl-D. Nothing shows as you type. **If the key may be stolen,** add `-no-seal <id>` for each record that is not yours, or `-no-seal-file <file>` for many. `-list` shows every record. A record you keep stays valid for good, and you cannot undo a deletion you keep.
 
 4. Put back your backup of the deleted-imports file:
 
