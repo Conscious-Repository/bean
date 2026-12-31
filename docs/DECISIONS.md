@@ -826,11 +826,11 @@ Source: a fourth lap, on the merged loop, measured against what bean is for: the
    - **Not shown.** Two people who each choose their services, and a check by voice on the hybrid path. More runs with two people follow the release.
    - No code changes. This is no word for a tag or a release.
 
-388. **Records are carried forward before 1.0, and a page to join with an assistant (2026-12-31).**
-   - **Need.** The owner will tell people about bean in public. Many have an assistant that runs the client for them. The README told early users to import again if the format changes, and a record typed by hand has no source to import.
+388. **Records are carried forward before 1.0, and the README stays the way in (2026-12-31).**
+   - **Need.** The owner will tell people about bean in public. The README told early users to import again if the format changes, and a record typed by hand has no source to import.
    - **The owner's words.** Asked for a promise that a format change before 1.0 carries existing records forward, he said: "yes, that seems necessary".
    - **Choice.** [UPGRADING.md](../UPGRADING.md#if-the-format-changes-before-10) states the promise and its limits. A new id and a new signature are allowed, and the release must say so.
-   - [JOIN.md](JOIN.md) gives each step to the person or to the assistant. Its first part needs no server and no other person. It changes no rule of ONBOARDING.md, and names no host.
+   - **No page of invitation.** "That's what the GitHub README is for". The README keeps its form: what bean is, install, use, documents, license. Only stale lines changed.
    - FIRST-RUN.md and ONBOARDING.md told people to wait for a client that was released on 2026-12-15. They now name v0.3.0.
-   - **Tested.** On 2026-12-31 one person ran the page in both roles, with made-up records and new keys. A share and a signed reply went both ways through a relay, a store and a card relay that this project does not run. Three of four public stores refused the file type or the upload.
+   - **Tested.** On 2026-12-31 one person ran both roles, with made-up records and new keys. A share and a signed reply went both ways through a relay, a store and a card relay that this project does not run. Three of four public stores refused the file type or the upload.
    - **Left.** No tool carries records to a new format, since no change is planned. A change must bring one, with a test on records typed by hand.
