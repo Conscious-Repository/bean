@@ -202,7 +202,11 @@ func runImport(s *core.Store, bin, file string, args []string, o importOpts) (im
 	// Append's own checks of the record (its fields, its size, the key) run
 	// now too. Once the file is stored, a refusal would leave it there with
 	// no record naming it, and gc erases only what a record named.
-	if err := s.CheckImported(first); err != nil {
+	check, err := s.ImportCheck()
+	if err == nil {
+		err = check(first, 1)
+	}
+	if err != nil {
 		return res, phaseError("validation", err)
 	}
 	// The person checks what was read before anything is written. Without a
@@ -219,11 +223,11 @@ func runImport(s *core.Store, bin, file string, args []string, o importOpts) (im
 		return res, phaseError("validation", err)
 	}
 	fmt.Fprintln(screen, "Read from "+safe(filepath.Base(file))+":")
-	n, err := reviewReadings(screen, archive, bufio.NewReader(out))
+	n, err := reviewReadings(screen, archive, digest, check, bufio.NewReader(out))
 	if err != nil {
 		return res, phaseError("validation", err)
 	}
-	reviewArchive(screen, archive)
+	reviewArchive(screen, archive, digest)
 	if !o.yes {
 		if n == 0 {
 			// Nothing was read: the importer keeps the file all the same,

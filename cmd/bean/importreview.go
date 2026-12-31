@@ -79,12 +79,13 @@ func archiveRecord(line []byte, bid string) (map[string]any, error) {
 // reviewReadings prints what the importer read and returns how many
 // readings there are. Each has a line, and below the list is every other
 // field that bean will sign. rd is the importer's output after archive, the
-// record that keeps the file. It refuses a line that is no reading, so it
-// runs before anything is written, with or without a person to look.
-func reviewReadings(w io.Writer, archive map[string]any, rd *bufio.Reader) (int, error) {
+// record that keeps the file, and digest is the file's SHA-256. It refuses a
+// line that is no reading or that check refuses, so it runs before anything
+// is written, with or without a person to look.
+func reviewReadings(w io.Writer, archive map[string]any, digest string, check func(line []byte, n int) error, rd *bufio.Reader) (int, error) {
 	n := 0
 	types := map[string]int{} // of the readings past the list
-	listed, past := newOtherFields(), newOtherFields()
+	listed, past := newOtherFields(digest), newOtherFields(digest)
 	source := func(r map[string]any) string {
 		s := object(r["source"])
 		return string(core.Canonical([]any{s["system"], s["ref_input"]}))
@@ -97,9 +98,6 @@ func reviewReadings(w io.Writer, archive map[string]any, rd *bufio.Reader) (int,
 			if perr != nil {
 				return n, fmt.Errorf("reading %d of the importer is not a record: %w", n, perr)
 			}
-			if field := oddField(r); field != "" {
-				return n, fmt.Errorf("reading %d of the importer has a %s of another form than a record's", n, field)
-			}
 			// Purging the record of the file must erase the file, and a
 			// share of a reading must not carry it along.
 			if _, has := r["blobs"]; has || object(r["value"])["blob"] != nil {
@@ -107,6 +105,9 @@ func reviewReadings(w io.Writer, archive map[string]any, rd *bufio.Reader) (int,
 			}
 			if object(r["source"])["ref_input"] != nil && archive != nil && source(r) == source(archive) {
 				return n, fmt.Errorf("reading %d of the importer has the source.ref_input of the file", n)
+			}
+			if err := check(line, n); err != nil {
+				return n, fmt.Errorf("reading %d of the importer is refused: %w", n, err)
 			}
 			if n <= maxReviewRows {
 				fmt.Fprintln(w, "  "+safe(reviewLine(r)))
@@ -135,34 +136,20 @@ func reviewReadings(w io.Writer, archive map[string]any, rd *bufio.Reader) (int,
 	return n, nil
 }
 
-// oddField names a field that the review line reads and that has another
-// form than a record's, or "". The line would leave such a field out, and
-// bean would refuse the record only after it kept the file.
-func oddField(r map[string]any) string {
-	if typ, ok := r["type"].(string); !ok || typ == "" {
-		return "type"
-	}
-	if v, has := r["value"]; has && object(v) == nil {
-		return "value"
-	}
-	times, ok := r["times"].(map[string]any)
-	if !ok && r["times"] != nil {
-		return "times"
-	}
-	if v := times["observed"]; v != nil && core.CheckObserved(v) != nil {
-		return "times.observed"
-	}
-	return ""
-}
+// plainText is a text that nothing else in a review line looks like: words
+// with one space between them, or a bound such as <0.5. A number, a truth
+// value and a value shown whole start with another character.
+var (
+	plainText  = regexp.MustCompile(`^([\p{Latin}\p{Greek}][\p{Latin}\p{Greek}0-9.,:;/()%+<>='-]*( [\p{Latin}\p{Greek}0-9.,:;/()%+<>='-]+)*|[<>]=?[0-9.]+)$`)
+	bound      = regexp.MustCompile(`^[<>]`)
+	lineWords  = regexp.MustCompile(`^(true|false|no value|not performed)\b`)
+	plainUnits = regexp.MustCompile(`^[\p{Latin}\p{Greek}!#-~µ°·×⁰¹²³⁴-⁹⁻]+$`)
+)
 
-// looksLike matches a text that a reader of the line could take for a
-// number, a truth value, the words of the line itself or its next field.
-var looksLike = regexp.MustCompile(`^[-+.]?\d|^(true|false|no value|not performed)$|^[{"]|\s\s|\s#|^\s|\s$|^$`)
-
-// inLineText is a text in the review line: as it is, or quoted where it
-// could pass for something else.
-func inLineText(s string) string {
-	if looksLike.MatchString(s) {
+// lineText is a text in the review line: as it is, or quoted where it could
+// pass for something else. more says that a unit follows it.
+func lineText(s string, more bool) string {
+	if !plainText.MatchString(s) || lineWords.MatchString(s) || more && !bound.MatchString(s) {
 		return quote(s)
 	}
 	return s
@@ -186,7 +173,8 @@ func reviewLine(r map[string]any) string {
 			v = raw
 		}
 	case value["s"] != nil:
-		v = inLineText(value["s"].(string))
+		_, unit := value["unit"]
+		v = lineText(value["s"].(string), unit)
 	case value["b"] != nil:
 		v = fmt.Sprint(value["b"])
 	default:
@@ -195,11 +183,14 @@ func reviewLine(r map[string]any) string {
 			v = "not performed"
 		}
 	}
-	if u, ok := value["unit"].(string); ok && u != "" {
-		v += " " + unitText(u)
+	if u, ok := value["unit"].(string); ok {
+		if !plainUnits.MatchString(u) {
+			u = quote(u)
+		}
+		v += " " + u
 	}
 	if f, ok := ctx["flag"].(string); ok && f != "" {
-		v += "  " + inLineText(f)
+		v += "  " + lineText(f, false)
 	}
 	if note, ok := ctx["note"].(string); ok && note != "" {
 		v += "  # " + note
@@ -207,17 +198,6 @@ func reviewLine(r map[string]any) string {
 	typ, _ := r["type"].(string)
 	return reviewWhen(object(r["times"])["observed"]) + "  " + typ + "  " + v
 }
-
-// unitText is a unit in the review line. A unit holds no space, so one that
-// does could pass for a flag or a note.
-func unitText(u string) string {
-	if strings.ContainsAny(u, " \t\"") {
-		return quote(u)
-	}
-	return u
-}
-
-var sha256Text = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 // wholeDay is a time that a day, a month or a year stands for in full:
 // midnight, in an offset that some place has.
@@ -232,7 +212,8 @@ func reviewWhen(v any) string {
 	}
 	when := whenText(&core.Record{Observed: observed})
 	start, _ := observed["start"].(string)
-	first := map[any]string{"year": "-01-01T", "month": "-01T", "day": "T"}[observed["precision"]]
+	precision, _ := observed["precision"].(string)
+	first := map[string]string{"year": "-01-01T", "month": "-01T", "day": "T"}[precision]
 	if first != "" && (!wholeDay.MatchString(start) || !strings.HasPrefix(start[len(when):], first)) {
 		when = start
 	}
@@ -273,6 +254,7 @@ func plainValue(v map[string]any) bool {
 // reading's line. It keeps a few values of each, so that an export of a
 // million readings needs no more memory than a report of ten.
 type otherFields struct {
+	digest string // the SHA-256 of the file, which the review need not name
 	fields map[string]*otherField
 	more   bool // there were more than maxFields
 }
@@ -289,7 +271,9 @@ const (
 	maxFieldText   = 200
 )
 
-func newOtherFields() *otherFields { return &otherFields{fields: map[string]*otherField{}} }
+func newOtherFields(digest string) *otherFields {
+	return &otherFields{digest: digest, fields: map[string]*otherField{}}
+}
 
 // add takes the fields of one record. shown says that the record has a line
 // of its own, which shows its value, time, flag and note.
@@ -298,22 +282,20 @@ func (o *otherFields) add(r map[string]any, shown bool) {
 	inLine := func(path string, v any) bool {
 		_, text := v.(string)
 		switch path {
-		case "type", "source.ref_input", "source.ref":
-			return true // counted by type; and the names that bean dedupes by
-		case "times.observed":
-			return v == nil // no time, which every record says
+		case "type", "source.ref_input":
+			return true // counted by type; and what bean signs only a keyed hash of
+		case "times.observed", "source.ref":
+			return v == nil // no time and no name, which a record says so
 		case "value", "times.observed.start", "times.observed.end", "times.observed.precision":
 			return shown
 		case "context.flag", "context.note":
-			return shown && text
+			return shown && text && v != ""
 		case "context.sha256", "context.file_sha256", "context.report_sha256":
-			// The importer's name for the file. It can say nothing else.
-			sum, _ := v.(string)
-			return sha256Text.MatchString(sum)
+			return v == o.digest // the importer's name for the file
 		case "context.raw_value":
 			n, number := object(r["value"])["n"].(float64)
 			raw, _ := ctx["raw_value"].(string)
-			return shown && number && core.SameDecimal(raw, n)
+			return shown && number && plainValue(object(r["value"])) && core.SameDecimal(raw, n)
 		}
 		return false
 	}
@@ -381,7 +363,7 @@ func (o *otherFields) print(w io.Writer, head string) {
 }
 
 // reviewArchive prints what the record of the file says of it.
-func reviewArchive(w io.Writer, r map[string]any) {
+func reviewArchive(w io.Writer, r map[string]any, digest string) {
 	typ, _ := r["type"].(string)
 	blob := object(r["blobs"].([]any)[0]) // archiveRecord says so
 	kind, _ := blob["media_type"].(string)
@@ -401,7 +383,7 @@ func reviewArchive(w io.Writer, r map[string]any) {
 	if delete(rest, "blobs"); len(blob) > 0 {
 		rest["blobs"] = blob
 	}
-	o := newOtherFields()
+	o := newOtherFields(digest)
 	o.add(rest, false)
 	o.print(w, "  Its record also holds:")
 }

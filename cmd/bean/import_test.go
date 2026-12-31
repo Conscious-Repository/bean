@@ -742,7 +742,7 @@ func TestReviewLinesAndAnswer(t *testing.T) {
 		`{"type":"lab.glucose","value":{"n":null},"context":{"lab_comment":"Test not performed. Serum was in contact with cells."}}`,
 	}, "\n") + "\n"
 	var b strings.Builder
-	n, err := reviewReadings(&b, nil, bufio.NewReader(strings.NewReader(in)))
+	n, err := reviewReadings(&b, nil, "", noCheck, bufio.NewReader(strings.NewReader(in)))
 	want := "  -  lab.tsh  1.190 uIU/mL\n  -  weight  999 kg\n  -  weight  {\"n\":\"999\",\"unit\":\"kg\"}\n  -  weight  64 kg\n" +
 		"  -  weight  {\"n\":64,\"s\":\"65\",\"unit\":\"kg\"}\n  -  weight  2 kg\n  2025-12-31T23:59:59-23:59 to 2026-02-01T00:00:00Z  weight  3\n" +
 		"  1999-01-01  weight  70.5 kg  # a note\n  -  lab.chloride  95 mmol/L  Low\n  -  lab.glucose  not performed\n" +

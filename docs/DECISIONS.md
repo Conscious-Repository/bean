@@ -883,4 +883,6 @@ Source: a fourth lap, on the merged loop, measured against what bean is for: the
    - **The record of the file.** The review named only its context. So an importer could put a text beside it, in `times` or in the entry of the file, and have it signed unseen. Now the review names every field of that record.
    - **A field with no value.** A field that is null was left out, and its name can be any text. Now it shows.
    - **One line, one reading.** The text `5.1 mmol/L  H` read like the number with its unit and flag. Now a text that could pass for something else stands in quotation marks. So does such a unit or flag.
-   - **A line of another form.** A type, a value or a time of another form than a record's stops the import before anything is written. Before, bean kept the file and then refused the line. A precision that is a list ended the review with a Go panic.
+   - **Another hash.** The review left out any 64 hex digits that stood as the file's SHA-256. Now it leaves out only the hash of the file itself.
+   - **Every line is checked first.** bean kept the file and then refused a line that it could not sign, such as one with an odd time. Now it completes, signs and checks every line in memory before it writes anything. A precision that is a list ended the review with a Go panic. Now it is refused like the others.
+   - **The notes of a reply.** `bean accept` showed the text of a note, and stored the other fields that the peer's key had signed. Now it shows every field and the time of each note. A note that `bean reply` wrote adds only its time.

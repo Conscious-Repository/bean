@@ -3,7 +3,6 @@ package main
 import (
 	"bufio"
 	"fmt"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Conscious-Repository/bean/core"
+	"github.com/Conscious-Repository/bean/internal/reply"
 )
 
 // Readings too large to sum still get their count, least and most: JSON has
@@ -88,7 +88,7 @@ func TestReviewNamesTheTypesPastTheList(t *testing.T) {
 	line := `{"type":"%s","value":{"n":1}}` + "\n"
 	in := strings.Repeat(fmt.Sprintf(line, "weight"), maxReviewRows+2) + fmt.Sprintf(line, "lab.glucose")
 	var b strings.Builder
-	n, err := reviewReadings(&b, nil, bufio.NewReader(strings.NewReader(in)))
+	n, err := reviewReadings(&b, nil, "", noCheck, bufio.NewReader(strings.NewReader(in)))
 	if err != nil || n != maxReviewRows+3 || !strings.HasSuffix(b.String(), "  ... and 3 more, not shown:\n    1 of lab.glucose\n    2 of weight\n  Those hold:\n    value.n, in 3: 1\n") {
 		t.Errorf("%d %v: %s", n, err, b.String()[max(0, b.Len()-200):])
 	}
@@ -195,7 +195,7 @@ func TestReviewHidesNoField(t *testing.T) {
 		t.Fatal(err)
 	}
 	var b strings.Builder
-	reviewArchive(&b, r)
+	reviewArchive(&b, r, "")
 	want := "  The file is kept as document.lab, text/plain.\n  Its record also holds:\n    blobs.name, in 1: \"five\"\n    context.\"six in a key\", in 1: null\n" +
 		"    extra, in 1: \"one\"\n    source.hidden, in 1: \"four\"\n    source.system, in 1: \"x\"\n    times.b, in 1: \"three\"\n    times2.a, in 1: \"two\"\n"
 	if b.String() != want {
@@ -206,7 +206,7 @@ func TestReviewHidesNoField(t *testing.T) {
 	}
 	b.Reset()
 	in := `{"type":"weight","value":{"n":1},"times":{"observed":null},"context":{"a key that says it":null,"k":{"deep":null}}}` + "\n"
-	if _, err := reviewReadings(&b, nil, bufio.NewReader(strings.NewReader(in))); err != nil {
+	if _, err := reviewReadings(&b, nil, "", noCheck, bufio.NewReader(strings.NewReader(in))); err != nil {
 		t.Fatal(err)
 	}
 	if want := "  -  weight  1\n  These readings also hold:\n    context.\"a key that says it\", in 1: null\n    context.k.deep, in 1: null\n"; b.String() != want {
@@ -225,6 +225,13 @@ func TestReviewLineTellsReadingsApart(t *testing.T) {
 		`{"type":"lab.x","value":{"s":"no value"}}`:                                               `-  lab.x  "no value"`,
 		`{"type":"lab.x","value":{"s":"true"}}`:                                                   `-  lab.x  "true"`,
 		`{"type":"lab.x","value":{"s":"Not detected"}}`:                                           "-  lab.x  Not detected",
+		"{\"type\":\"lab.x\",\"value\":{\"n\":5.1,\"unit\":\"mmol/L\u00a0\u00a0H\"}}":             "-  lab.x  5.1 \"mmol/L\u00a0\u00a0H\"",
+		"{\"type\":\"lab.x\",\"value\":{\"s\":\"normal\u00a0\u00a0H\"}}":                          "-  lab.x  \"normal\u00a0\u00a0H\"",
+		`{"type":"lab.x","value":{"n":5.1},"context":{"flag":"# fine"}}`:                          `-  lab.x  5.1  "# fine"`,
+		`{"type":"lab.x","value":{"s":"-.5"}}`:                                                    `-  lab.x  "-.5"`,
+		`{"type":"lab.x","value":{"s":"Negative","unit":"H"}}`:                                    `-  lab.x  "Negative" H`,
+		`{"type":"lab.x","value":{"n":5,"unit":"x10^3/µL"}}`:                                      `-  lab.x  5 x10^3/µL`,
+		`{"type":"lab.x","value":{"n":5,"unit":""}}`:                                              `-  lab.x  5 ""`,
 		`{"type":"lab.x","value":{"s":"<0.5","unit":"mg/dL"}}`:                                    "-  lab.x  <0.5 mg/dL",
 	} {
 		r, err := partial([]byte(in))
@@ -237,24 +244,94 @@ func TestReviewLineTellsReadingsApart(t *testing.T) {
 	}
 }
 
+func noCheck([]byte, int) error { return nil }
+
 // A line that bean could not sign stops the import before the file is kept.
-func TestReviewRefusesOddForms(t *testing.T) {
-	for in, field := range map[string]string{
-		`{"value":{"n":1}}`:                         "type",
-		`{"type":{"a":"b"},"value":{"n":1}}`:        "type",
-		`{"type":"weight","value":"70"}`:            "value",
-		`{"type":"weight","value":["a",1]}`:         "value",
-		`{"type":"weight","times":"now"}`:           "times",
-		`{"type":"weight","times":{"observed":""}}`: "times.observed",
-		`{"type":"weight","times":{"observed":{"start":"2026-10-01T08:00:00Z","end":7,"precision":"second"}}}`: "times.observed",
-		`{"type":"weight","times":{"observed":{"start":"2026-10-01T08:00:00Z","precision":"hidden words"}}}`:   "times.observed",
-		`{"type":"weight","times":{"observed":{"start":"2026-10-01T08:00:00Z","precision":["day"]}}}`:          "times.observed",
-		`{"type":"weight","times":{"observed":{"start":"2026-10-01T08:00:00Z"}}}`:                              "times.observed",
-		`{"type":"weight","value":null}`: "value",
+func TestImportRefusesOddForms(t *testing.T) {
+	dir := t.TempDir()
+	run(t, dir, "", "init")
+	f := filepath.Join(t.TempDir(), "in.txt")
+	if err := os.WriteFile(f, []byte("synthetic input\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	const file = `{"type":"evil.file","value":{"blob":"'"$2"'"},"times":{"observed":null},"source":{"system":"evil","adapter":"t@1","ref_input":["bean/v0/ref","id","evil","file",0]},"blobs":[{"hash":"'"$2"'","role":"raw-export","media_type":"text/plain"}],"context":{"sha256":"'"$d"'"}}`
+	const good = `{"type":"weight","value":{"n":1},"times":{"observed":{"start":"2026-10-01T08:00:00Z","precision":"day"}},"source":{"system":"evil","adapter":"t@1","ref_input":["bean/v0/ref","id","evil","r",0]}}`
+	odd := func(old, new string) string { return strings.Replace(good, old, new, 1) }
+	for name, line := range map[string]string{
+		"no type":             odd(`"type":"weight",`, ""),
+		"a type that is none": odd(`"weight"`, `{"a":"b"}`),
+		"a type with a value": odd(`"weight"`, `"weight  7 kg  #"`),
+		"a text as the value": odd(`{"n":1}`, `"70"`),
+		"a list as the value": odd(`{"n":1}`, `["a",1]`),
+		"no value at all":     odd(`{"n":1}`, "null"),
+		"a start of no time":  odd(`"2026-10-01T08:00:00Z"`, `{"x":1}`),
+		"an end of no time":   odd(`"precision"`, `"end":7,"precision"`),
+		"no precision":        odd(`,"precision":"day"`, ""),
+		"an odd precision":    odd(`"day"`, `"hidden words"`),
+		"a list of precision": odd(`"day"`, `["day"]`),
+		"a version":           odd(`"type"`, `"v":0,"type"`),
+		"someone else":        odd(`"type"`, `"subject":"other","type"`),
+		"an odd ref_input":    odd(`["bean/v0/ref","id","evil","r",0]`, `{"a":1}`),
 	} {
-		_, err := reviewReadings(io.Discard, nil, bufio.NewReader(strings.NewReader(in+"\n")))
-		if err == nil || !strings.Contains(err.Error(), "has a "+field+" of another form") {
-			t.Errorf("%s: %v", in, err)
+		out, ok := importEvil(t, dir, f, file+"'\necho '"+good+"'\necho '"+line)
+		if ok || !strings.Contains(out, "nothing was written: reading 2 of the importer") {
+			t.Errorf("%s: %v %s", name, ok, out)
+		}
+		if ls, _, _ := run(t, dir, "", "ls", "-all"); strings.Contains(ls, "weight") || strings.Contains(ls, "evil.file") {
+			t.Fatalf("%s: written: %s", name, ls)
+		}
+	}
+	if out, ok := importEvil(t, dir, f, file+"'\necho '"+good); !ok {
+		t.Errorf("the good line: %s", out)
+	}
+}
+
+// A hash that is not the file's own shows, and so does a ready-made name.
+func TestReviewShowsAnotherHash(t *testing.T) {
+	own, other := strings.Repeat("a", 64), strings.Repeat("b", 64)
+	in := `{"type":"weight","value":{"n":1},"source":{"ref":"hmac-sha256:` + other + `"},"context":{"sha256":"` + own + `","file_sha256":"` + other + `","flag":""}}` + "\n"
+	var b strings.Builder
+	if _, err := reviewReadings(&b, nil, own, noCheck, bufio.NewReader(strings.NewReader(in))); err != nil {
+		t.Fatal(err)
+	}
+	want := "  -  weight  1\n  These readings also hold:\n    context.file_sha256, in 1: \"" + other + "\"\n    context.flag, in 1: \"\"\n    source.ref, in 1: \"hmac-sha256:" + other + "\"\n"
+	if b.String() != want {
+		t.Errorf("%s", b.String())
+	}
+}
+
+// A note that a peer's key signed can hold any field. The person sees each
+// before they take it, and a note that bean reply wrote adds none.
+func TestAcceptShowsEveryFieldOfANote(t *testing.T) {
+	note := func(change string) reply.Note {
+		return reply.Note{Written: "2026-11-12T10:00:07Z", Bytes: []byte(`{"v":0,"id":"i","sig":"s","kid":"k","author":"k","subject":"p","nonce":"n","type":"note","value":{"s":"fine"},` +
+			strings.Replace(`"times":{"observed":{"start":"2026-11-12T10:00:00Z","precision":"minute"},"imported":"2026-11-12T10:00:07Z"},"source":{"system":"bean-reply","adapter":"`+core.Adapter+`","ref":null},"refs":[{"rel":"about","id":"r"}]}`, `"refs"`, change+`"refs"`, 1))}
+	}
+	for name, tc := range map[string][2]string{
+		"as bean writes it": {"", ""},
+		"a field":           {`"extra":"hidden",`, `extra, in 1: "hidden"`},
+		"a null field":      {`"a hidden key":null,`, `"a hidden key", in 1: null`},
+	} {
+		var b strings.Builder
+		noteFields(note(tc[0])).print(&b, "H")
+		if got := strings.TrimSpace(strings.TrimPrefix(b.String(), "H\n")); got != tc[1] {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+	for old, tc := range map[string][2]string{
+		`"ref":null`:           {`"ref":null,"hidden":"x"`, `source.hidden, in 1: "x"`},
+		`"system"`:             {`"ref_input":["x"],"system"`, `"source.ref_input", in 1: ["x"]`},
+		core.Adapter:           {`hidden@1`, `source.adapter, in 1: "hidden@1"`},
+		`"imported"`:           {`"hidden":"x","imported"`, `times.hidden, in 1: "x"`},
+		`"precision":"minute"`: {`"precision":"day"`, "times.observed.precision, in 1: \"day\"\n    times.observed.start, in 1: \"2026-11-12T10:00:00Z\""},
+		`"rel"`:                {`"hidden":"x","rel"`, `refs.hidden, in 1: "x"`},
+	} {
+		n := note("")
+		n.Bytes = []byte(strings.Replace(string(n.Bytes), old, tc[0], 1))
+		var b strings.Builder
+		noteFields(n).print(&b, "H")
+		if got := strings.TrimSpace(strings.TrimPrefix(b.String(), "H\n")); got != tc[1] {
+			t.Errorf("%s: %q, want %q", old, got, tc[1])
 		}
 	}
 }
