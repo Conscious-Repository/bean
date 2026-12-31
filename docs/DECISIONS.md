@@ -878,3 +878,9 @@ Source: a fourth lap, on the merged loop, measured against what bean is for: the
    - **A pipe in `local/`.** Two more files were opened without a check. Now none is.
    - **A backup of a new log.** `bean init` now makes an empty `blobs/`, so that the `cp` line of the guide does not fail.
    - **Documents.** The guides now name `bean-deliver` v0.4.0, and the roadmap and the known gaps say what is so today.
+
+394. **The fifth lap (2026-12-31).** This mends 392 and 393, which said more of the import review than it did.
+   - **The record of the file.** The review named only its context. So an importer could put a text beside it, in `times` or in the entry of the file, and have it signed unseen. Now the review names every field of that record.
+   - **A field with no value.** A field that is null was left out, and its name can be any text. Now it shows.
+   - **One line, one reading.** The text `5.1 mmol/L  H` read like the number with its unit and flag. Now a text that could pass for something else stands in quotation marks. So does such a unit or flag.
+   - **A line of another form.** A type, a value or a time of another form than a record's stops the import before anything is written. Before, bean kept the file and then refused the line.

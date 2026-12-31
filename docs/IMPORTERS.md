@@ -60,7 +60,7 @@ It writes JSON lines to stdout ([SPEC.md](../SPEC.md) 9.2, partial records), the
 ```
 
 - A reading names the file by its SHA-256 in `context`, not in `blobs`, so that purging the file's record erases the file. bean refuses a reading with `blobs` or `value.blob`, one with the `source.ref_input` of the file, a type under `comparison.`, and `context.migrated_imported`.
-- Before anything is written, bean reads every line, and one that is not a record stops the import. The person sees each field that bean will sign.
+- Before anything is written, bean reads every line, and one that is not a record stops the import. So does a type, a value or a time of another form than a record's. The person sees each field that bean will sign.
 - `source.ref_input` makes the import repeatable: the same file again adds nothing. Use the source's own id when it has one (`"id"`), else the reading itself (`"tuple"`).
 - Types come from [cmd/bean/vocabulary.md](../cmd/bean/vocabulary.md), or are the source's own, lowercased with `-` for spaces (`lab.bun-creatinine-ratio`).
 

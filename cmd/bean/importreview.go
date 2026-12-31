@@ -97,6 +97,9 @@ func reviewReadings(w io.Writer, archive map[string]any, rd *bufio.Reader) (int,
 			if perr != nil {
 				return n, fmt.Errorf("reading %d of the importer is not a record: %w", n, perr)
 			}
+			if field := oddField(r); field != "" {
+				return n, fmt.Errorf("reading %d of the importer has a %s of another form than a record's", n, field)
+			}
 			// Purging the record of the file must erase the file, and a
 			// share of a reading must not carry it along.
 			if _, has := r["blobs"]; has || object(r["value"])["blob"] != nil {
@@ -132,6 +135,46 @@ func reviewReadings(w io.Writer, archive map[string]any, rd *bufio.Reader) (int,
 	return n, nil
 }
 
+// oddField names a field that the review line reads and that has another
+// form than a record's, or "". The line would leave such a field out.
+func oddField(r map[string]any) string {
+	if typ, ok := r["type"].(string); !ok || typ == "" {
+		return "type"
+	}
+	if _, ok := r["value"].(map[string]any); !ok && r["value"] != nil {
+		return "value"
+	}
+	times, ok := r["times"].(map[string]any)
+	if !ok && r["times"] != nil {
+		return "times"
+	}
+	observed, ok := times["observed"].(map[string]any)
+	if !ok && times["observed"] != nil {
+		return "times.observed"
+	}
+	for _, k := range []string{"start", "end", "precision"} {
+		if v, has := observed[k]; has {
+			if _, ok := v.(string); !ok {
+				return "times.observed." + k
+			}
+		}
+	}
+	return ""
+}
+
+// looksLike matches a text that a reader of the line could take for a
+// number, a truth value, the words of the line itself or its next field.
+var looksLike = regexp.MustCompile(`^[-+.]?\d|^(true|false|no value|not performed)$|^[{"]|\s\s|\s#|^\s|\s$|^$`)
+
+// inLineText is a text in the review line: as it is, or quoted where it
+// could pass for something else.
+func inLineText(s string) string {
+	if looksLike.MatchString(s) {
+		return quote(s)
+	}
+	return s
+}
+
 // reviewLine is one reading as the review shows it: time, type, value,
 // unit, flag and note.
 func reviewLine(r map[string]any) string {
@@ -150,7 +193,7 @@ func reviewLine(r map[string]any) string {
 			v = raw
 		}
 	case value["s"] != nil:
-		v = value["s"].(string)
+		v = inLineText(value["s"].(string))
 	case value["b"] != nil:
 		v = fmt.Sprint(value["b"])
 	default:
@@ -160,16 +203,25 @@ func reviewLine(r map[string]any) string {
 		}
 	}
 	if u, ok := value["unit"].(string); ok && u != "" {
-		v += " " + u
+		v += " " + unitText(u)
 	}
 	if f, ok := ctx["flag"].(string); ok && f != "" {
-		v += "  " + f
+		v += "  " + inLineText(f)
 	}
 	if note, ok := ctx["note"].(string); ok && note != "" {
 		v += "  # " + note
 	}
 	typ, _ := r["type"].(string)
 	return reviewWhen(object(r["times"])["observed"]) + "  " + typ + "  " + v
+}
+
+// unitText is a unit in the review line. A unit holds no space, so one that
+// does could pass for a flag or a note.
+func unitText(u string) string {
+	if strings.ContainsAny(u, " \t\"") {
+		return quote(u)
+	}
+	return u
 }
 
 var sha256Text = regexp.MustCompile(`^[0-9a-f]{64}$`)
@@ -255,6 +307,8 @@ func (o *otherFields) add(r map[string]any, shown bool) {
 		switch path {
 		case "type", "source.ref_input", "source.ref":
 			return true // counted by type; and the names that bean dedupes by
+		case "times.observed":
+			return v == nil // no time, which every record says
 		case "value", "times.observed.start", "times.observed.end", "times.observed.precision":
 			return shown
 		case "context.flag", "context.note":
@@ -272,7 +326,7 @@ func (o *otherFields) add(r map[string]any, shown bool) {
 	}
 	var walk func(path string, v any)
 	walk = func(path string, v any) {
-		if inLine(path, v) || v == nil {
+		if inLine(path, v) {
 			return
 		}
 		if obj, ok := v.(map[string]any); ok && len(obj) > 0 {
@@ -339,7 +393,22 @@ func reviewArchive(w io.Writer, r map[string]any) {
 	blob := object(r["blobs"].([]any)[0]) // archiveRecord says so
 	kind, _ := blob["media_type"].(string)
 	fmt.Fprintf(w, "  The file is kept as %s, %s.\n", safe(typ), safe(kind))
+	// Every other field, wherever it stands: archiveRecord says that the
+	// value names the file alone.
+	rest := maps.Clone(r)
+	delete(rest, "value")
+	blob = maps.Clone(blob)
+	delete(blob, "hash")
+	if _, text := blob["media_type"].(string); text {
+		delete(blob, "media_type")
+	}
+	if blob["role"] == "raw-export" {
+		delete(blob, "role")
+	}
+	if delete(rest, "blobs"); len(blob) > 0 {
+		rest["blobs"] = blob
+	}
 	o := newOtherFields()
-	o.add(map[string]any{"context": r["context"]}, false)
+	o.add(rest, false)
 	o.print(w, "  Its record also holds:")
 }

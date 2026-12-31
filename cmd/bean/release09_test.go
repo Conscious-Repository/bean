@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -179,6 +180,77 @@ func TestImportRefusesReadingsThatSayMore(t *testing.T) {
 		}
 		if ls, _, _ := run(t, dir, "", "ls", "-all"); strings.Contains(ls, "weight") || strings.Contains(ls, "comparison") {
 			t.Errorf("%s: written: %s", name, ls)
+		}
+	}
+}
+
+// Every field that bean signs shows, also one with no value, and one of the
+// file's record that stands outside its context.
+func TestReviewHidesNoField(t *testing.T) {
+	bid := "sha256:" + strings.Repeat("a", 64)
+	file := `{"type":"document.lab","value":{"blob":"` + bid + `"},"extra":"one","times2":{"a":"two"},"times":{"observed":null,"b":"three"},` +
+		`"source":{"system":"x","hidden":"four","ref_input":["r"]},"blobs":[{"hash":"` + bid + `","role":"raw-export","media_type":"text/plain","name":"five"}],"context":{"six in a key":null}}`
+	r, err := archiveRecord([]byte(file), bid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var b strings.Builder
+	reviewArchive(&b, r)
+	want := "  The file is kept as document.lab, text/plain.\n  Its record also holds:\n    blobs.name, in 1: \"five\"\n    context.\"six in a key\", in 1: null\n" +
+		"    extra, in 1: \"one\"\n    source.hidden, in 1: \"four\"\n    source.system, in 1: \"x\"\n    times.b, in 1: \"three\"\n    times2.a, in 1: \"two\"\n"
+	if b.String() != want {
+		t.Errorf("the file:\n%s", b.String())
+	}
+	if object(r["blobs"].([]any)[0])["hash"] != bid {
+		t.Error("the review changed the record")
+	}
+	b.Reset()
+	in := `{"type":"weight","value":{"n":1},"times":{"observed":null},"context":{"a key that says it":null,"k":{"deep":null}}}` + "\n"
+	if _, err := reviewReadings(&b, nil, bufio.NewReader(strings.NewReader(in))); err != nil {
+		t.Fatal(err)
+	}
+	if want := "  -  weight  1\n  These readings also hold:\n    context.\"a key that says it\", in 1: null\n    context.k.deep, in 1: null\n"; b.String() != want {
+		t.Errorf("a reading:\n%s", b.String())
+	}
+}
+
+// Two readings that differ do not share one line.
+func TestReviewLineTellsReadingsApart(t *testing.T) {
+	for in, want := range map[string]string{
+		`{"type":"lab.x","value":{"n":5.1,"unit":"mmol/L"},"context":{"flag":"H","note":"fine"}}`: "-  lab.x  5.1 mmol/L  H  # fine",
+		`{"type":"lab.x","value":{"s":"5.1 mmol/L  H  # fine"}}`:                                  `-  lab.x  "5.1 mmol/L  H  # fine"`,
+		`{"type":"lab.x","value":{"n":5.1,"unit":"mmol/L  H  # fine"}}`:                           `-  lab.x  5.1 "mmol/L  H  # fine"`,
+		`{"type":"lab.x","value":{"n":5.1},"context":{"flag":"H  # fine"}}`:                       `-  lab.x  5.1  "H  # fine"`,
+		`{"type":"lab.x","value":{"s":"Negative  H"}}`:                                            `-  lab.x  "Negative  H"`,
+		`{"type":"lab.x","value":{"s":"no value"}}`:                                               `-  lab.x  "no value"`,
+		`{"type":"lab.x","value":{"s":"true"}}`:                                                   `-  lab.x  "true"`,
+		`{"type":"lab.x","value":{"s":"Not detected"}}`:                                           "-  lab.x  Not detected",
+		`{"type":"lab.x","value":{"s":"<0.5","unit":"mg/dL"}}`:                                    "-  lab.x  <0.5 mg/dL",
+	} {
+		r, err := partial([]byte(in))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := reviewLine(r); got != want {
+			t.Errorf("%s: %s, want %s", in, got, want)
+		}
+	}
+}
+
+// A line that bean could not sign stops the import before the file is kept.
+func TestReviewRefusesOddForms(t *testing.T) {
+	for in, field := range map[string]string{
+		`{"value":{"n":1}}`:                         "type",
+		`{"type":{"a":"b"},"value":{"n":1}}`:        "type",
+		`{"type":"weight","value":"70"}`:            "value",
+		`{"type":"weight","value":["a",1]}`:         "value",
+		`{"type":"weight","times":"now"}`:           "times",
+		`{"type":"weight","times":{"observed":""}}`: "times.observed",
+		`{"type":"weight","times":{"observed":{"start":"2026-10-01T08:00:00Z","end":7,"precision":"second"}}}`: "times.observed.end",
+	} {
+		_, err := reviewReadings(io.Discard, nil, bufio.NewReader(strings.NewReader(in+"\n")))
+		if err == nil || !strings.Contains(err.Error(), "has a "+field+" of another form") {
+			t.Errorf("%s: %v", in, err)
 		}
 	}
 }
