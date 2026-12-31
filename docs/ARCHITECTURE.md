@@ -1,6 +1,6 @@
 # How bean works, in three pictures
 
-This is for anyone who wants the whole of bean in one view. It shows where your data lives, how you share it with one person, and how you compare it with public data. Each picture has the parts that work today as solid lines. A dashed line is a part that nobody runs yet.
+This is for anyone who wants the whole of bean in one view. It shows where your data lives, how you share it with one person, and how you compare it with public data. Everything in the pictures works today.
 
 bean is not a diagnosing tool. Nothing in these pictures says whether a value is healthy.
 
@@ -104,8 +104,8 @@ flowchart LR
     builder --> pack
     pack -->|"today: you build it, or someone hands you the file"| compare
     pack -->|"today: a host serves it, read only"| host
-    pack -.->|"later: a publisher signs a pointer: title, SHA-256, address"| relay
-    relay -.->|"where to find it"| compare
+    pack -->|"a publisher signs a pointer: title and SHA-256"| relay
+    relay -->|"bean-packs finds it, and fetches the pack"| compare
     host -->|"the whole pack, checked by its SHA-256"| compare
     reading --> compare
     compare -->|"where the value lies in the group, with caveats"| claim
@@ -118,7 +118,7 @@ flowchart LR
 - **What a host learns:** that someone fetched a pack, from which network address and when. It learns no reading and no group, because the pack is fetched whole.
 - **Who says that a pack is right.** bean holds the SHA-256 of the packs that it has on record. Two programs that share no code build those bytes from the source's files. For any other pack, bean says that nobody has checked it.
 - **A saved comparison is your claim.** It names the reading, the pack, the group and the method. A peer with the pack can do the arithmetic again. That shows that the numbers hold, not that the reading is true.
-- **Today** a person builds a pack from the source's files, gets the file from someone, or fetches it from a host. On 2026-11-25 a public host serves packs, read only ([EXTERNAL-PACKS.md](EXTERNAL-PACKS.md)). Any person can run such a host ([examples/pack-host](../examples/pack-host/README.md)). Pointers on a relay can follow later ([ROADMAP.md](ROADMAP.md)).
+- **Today** a person builds a pack from the source's files, gets the file from someone, or fetches it from a host. On 2026-11-25 a public host serves packs, read only ([EXTERNAL-PACKS.md](EXTERNAL-PACKS.md)). Any person can run such a host ([examples/pack-host](../examples/pack-host/README.md)). To find signed pointers on a relay, use `bean-packs`, a separate program ([EXTERNAL-PACKS.md](EXTERNAL-PACKS.md#find-and-fetch-with-bean-packs)).
 
 ### What you can compare with
 

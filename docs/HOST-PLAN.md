@@ -168,7 +168,7 @@ The setup document names each setting that changes after the trial: where each k
 - **A second place for the digests.** A second person fetches the survey's files from their own connection, and sends receipts ([tools/receipts](../tools/receipts/README.md)). They build each pack, and state its SHA-256. That needs no server. Until then one hand holds the host, the relay and this repository.
 - **A second host,** and who keeps a copy of the survey's files for the day that their host is gone. ROADMAP has both under "Later".
 
-No stage needs a change to bean. The owner decided that the host comes first (DECISIONS 339). The proof of concept in ROADMAP, "Now", fetches a pack from the host, so it waits for stage 3. The read-only stages above also meet the pack-host need of the first run.
+No stage needs a change to bean. The owner decided that the host comes first (DECISIONS 339). The read-only stages above also meet the pack-host need of the first run.
 
 ## The setup, as far as it is known
 

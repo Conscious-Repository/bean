@@ -1,6 +1,6 @@
 # Upgrading
 
-Read this before you run a new build of `bean` on a log that you already have. It lists the changes that alter what an existing log shows. Records, ids and signatures never change. A new build reads the same files and can judge them differently.
+Read this before you run a new build of `bean` on a log that you already have. It lists the changes that alter what an existing log shows. A new build changes no record, id or signature. Only [a change of the format](#if-the-format-changes-before-10) could. A new build reads the same files and can judge them differently.
 
 ## Check a new build on copies of your log
 
@@ -57,6 +57,7 @@ The feature-complete beta. It is 0.8.13 with the fixes below. A log, a package a
 - The review of `bean import` could differ from what bean then signed. A CSV column named `raw_value` stood in place of the number, and the CSV importer now refuses that name. The review now also shows each reading's time and note, and the types of the readings past the first 300. Below them it names every other field, such as a lab's comment.
 - An importer's first record keeps the file, and the review does not show it. bean now refuses one that also holds a value, a time, a note or a flag. It also refuses a reading that names a file, and a comparison from an importer.
 - `bean ls` and `check-bundle` left out the unit of a value that is text, such as `<0.5 mg/dL`. Now they show it.
+- `ls`, `share` and `check-bundle` showed some values that are not text or a number as a blank. Now they show them as written.
 - `-at` and `-since` refused a day whose midnight a clock change skips, as in Havana or Santiago. Now they take it.
 - A pipe in place of a file no longer holds `sync` or `import-export`. The `stats` tool answers for very large readings. An assistant no longer learns the full id of a deleted record or file from a short one.
 - A reference pack can no longer claim a reply or a bare `comparison` as a reading. A claim by a pack on record about a text is now marked as misstating the pack.

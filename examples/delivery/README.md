@@ -12,7 +12,7 @@ The script also plays the two people. They are made up, and so are their reading
 
 It is not in CI, and nothing in bean depends on it. bean does not diagnose. Nothing here says whether a value is healthy.
 
-For two people with no host, the exchange by hand of [FIRST-RUN.md](../../docs/FIRST-RUN.md) stays the way. Do not send a real package with this trial: no real host is set for one (DECISIONS 362, 364).
+For two people with no host, the exchange by hand of [FIRST-RUN.md](../../docs/FIRST-RUN.md) stays the way. Do not send a real package with this trial. For that, use [`bean-deliver`](https://github.com/Conscious-Repository/bean-courier/tree/main/cmd/bean-deliver).
 
 ## What it needs
 
