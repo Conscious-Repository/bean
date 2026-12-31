@@ -128,7 +128,7 @@ func (s *Store) LoadWordCheck() (*WordCheck, error) {
 		return nil, ErrNotInitialized
 	}
 	var secret []byte
-	if sb, err := os.ReadFile(s.path(fileSecret)); err == nil {
+	if sb, err := readLocalFile(s.path(fileSecret)); err == nil {
 		defer func() {
 			for i := range sb {
 				sb[i] = 0
@@ -706,7 +706,7 @@ var hookAfterSuccession, hookAfterPart func()
 // because only that succession can make them count. It reports in removed
 // whether it deleted any record file.
 func (s *Store) finishRotation(rp *Report) (changed, removed bool, err error) {
-	if b, err := os.ReadFile(s.path(fileRotationPending)); err == nil {
+	if b, err := readLocalFile(s.path(fileRotationPending)); err == nil {
 		sid := strings.TrimSpace(string(b))
 		_, statErr := os.Stat(s.path(PathOf(sid)))
 		_, nextErr := os.Stat(s.path(fileSignKeyNext))
@@ -739,7 +739,7 @@ func (s *Store) finishRotation(rp *Report) (changed, removed bool, err error) {
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return false, false, err
 	}
-	b, err := os.ReadFile(s.path(fileSignKeyNext))
+	b, err := readLocalFile(s.path(fileSignKeyNext))
 	if errors.Is(err, os.ErrNotExist) {
 		return false, removed, nil
 	}

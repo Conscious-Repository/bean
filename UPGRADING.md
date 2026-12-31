@@ -53,8 +53,10 @@ The feature-complete beta. It is 0.8.13 with the fixes below. A log, a package a
 - `restore -export` of a frozen log left its files out, and then told you to run `bean migrate`. Now the files come back first. If you did this with an earlier release, keep the export and restore from it again.
 - A folder sync could bring back a deleted record that waits for `bean gc`. It then stayed in `objects/`, where the next sync copied it on. Now the next command that loads the log hides it again, and `gc` erases it. A damaged file in its place no longer stops `gc`, or puts the deleted photo into an export.
 - `bean add` that refused a record could still store its photo, encrypted. No record named the photo, and an export wrote it out. Now the record is checked first. An export counts such photos on the line `blobs that no record names`.
-- `bean add` signed text that is not UTF-8 with other characters in place of the bad bytes. Now it refuses the text. It also keeps `1_000`, `0x10` and a number with too many digits as text, and refuses them with a unit.
-- The review of `bean import` showed the text of a CSV column named `raw_value` in place of the number that bean then signed. Now it shows the number, and the CSV importer refuses that column name.
+- `bean add` signed text that is not UTF-8 with other characters in place of the bad bytes. Now it refuses the text. It also keeps `1_000`, `0x10p2` and a number with too many digits as text, and refuses them with a unit.
+- The review of `bean import` could differ from what bean then signed. A CSV column named `raw_value` stood in place of the number, and the CSV importer now refuses that name. The review now also shows each reading's time and note, and the types of the readings past the first 300.
+- An importer's first record keeps the file, and the review does not show it. bean now refuses one that also holds a value, a time, a note or a flag.
+- `bean ls` and `check-bundle` left out the unit of a value that is text, such as `<0.5 mg/dL`. Now they show it.
 - `-at` and `-since` refused a day whose midnight a clock change skips, as in Havana or Santiago. Now they take it.
 - A pipe in place of a file no longer holds `sync` or `import-export`. The `stats` tool answers for very large readings. An assistant no longer learns the full id of a deleted record or file from a short one.
 - A reference pack can no longer claim a reply or a bare `comparison` as a reading. A claim by a pack on record about a text is now marked as misstating the pack.

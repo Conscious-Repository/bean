@@ -17,6 +17,7 @@ import (
 	"regexp"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -150,12 +151,19 @@ const maxReviewRows = 300
 // that keeps the file.
 func reviewReadings(w io.Writer, rd *bufio.Reader) (int, error) {
 	n := 0
+	more := map[string]int{} // the types of the readings past the list
 	for {
 		line, err := rd.ReadBytes('\n')
 		if len(bytes.TrimSpace(line)) > 0 {
 			n++
 			if n <= maxReviewRows {
 				fmt.Fprintln(w, "  "+safe(reviewLine(line)))
+			} else {
+				var r struct {
+					Type string `json:"type"`
+				}
+				_ = json.Unmarshal(line, &r) // an importer's bad line shows as ""
+				more[r.Type]++
 			}
 		}
 		if err == io.EOF {
@@ -166,17 +174,22 @@ func reviewReadings(w io.Writer, rd *bufio.Reader) (int, error) {
 		}
 	}
 	if n > maxReviewRows {
-		fmt.Fprintf(w, "  ... and %d more\n", n-maxReviewRows)
+		fmt.Fprintf(w, "  ... and %d more, not shown:\n", n-maxReviewRows)
+		for _, typ := range slices.Sorted(maps.Keys(more)) {
+			fmt.Fprintf(w, "    %d of %s\n", more[typ], safe(typ))
+		}
 	}
 	return n, nil
 }
 
-// reviewLine is one reading as the review shows it: type, value, unit, flag.
+// reviewLine is one reading as the review shows it, with all that ls shows
+// of it later: time, type, value, unit, flag and note.
 func reviewLine(line []byte) string {
 	var r struct {
 		Type    string         `json:"type"`
 		Value   map[string]any `json:"value"`
 		Context map[string]any `json:"context"`
+		Times   map[string]any `json:"times"`
 	}
 	if json.Unmarshal(line, &r) != nil {
 		return "(a line that is not a record)"
@@ -184,10 +197,14 @@ func reviewLine(line []byte) string {
 	v := "no value"
 	switch {
 	case r.Value["n"] != nil:
-		v = fmt.Sprint(r.Value["n"])
+		n, number := r.Value["n"].(float64)
+		if !number { // not a number at all: show it as it is written
+			v = string(core.Canonical(r.Value))
+			break
+		}
+		v = strconv.FormatFloat(n, 'g', -1, 64)
 		// The printed digits, 1.190 for 1.19, but only when they are the
 		// number that bean signs: a file can put any text there.
-		n, _ := r.Value["n"].(float64)
 		if raw, ok := r.Context["raw_value"].(string); ok && core.SameDecimal(raw, n) {
 			v = raw
 		}
@@ -200,13 +217,21 @@ func reviewLine(line []byte) string {
 			v = "not performed"
 		}
 	}
-	if u, ok := r.Value["unit"].(string); ok && u != "" {
+	_, number := r.Value["n"].(float64)
+	if u, ok := r.Value["unit"].(string); ok && u != "" && (number || r.Value["n"] == nil) {
 		v += " " + u
 	}
 	if f, ok := r.Context["flag"].(string); ok && f != "" {
 		v += "  " + f
 	}
-	return r.Type + "  " + v
+	if note, ok := r.Context["note"].(string); ok && note != "" {
+		v += "  # " + note
+	}
+	when := "-"
+	if observed, ok := r.Times["observed"].(map[string]any); ok {
+		when = whenText(&core.Record{Observed: observed})
+	}
+	return when + "  " + r.Type + "  " + v
 }
 
 // confirmed reads the person's answer: y or yes saves, anything else does
@@ -258,6 +283,8 @@ func runImport(s *core.Store, bin, file string, args []string, o importOpts) (im
 		Type   string         `json:"type"`
 		Value  map[string]any `json:"value"`
 		Source map[string]any `json:"source"`
+		Times  map[string]any `json:"times"`
+		Ctx    map[string]any `json:"context"`
 		Blobs  []struct {
 			Hash string `json:"hash"`
 		} `json:"blobs"`
@@ -270,6 +297,13 @@ func runImport(s *core.Store, bin, file string, args []string, o importOpts) (im
 	}
 	if !listed || archive.Type == "" || archive.Value["blob"] != bid {
 		return res, phaseError("validation", errors.New("the importer did not start with a record of the file"))
+	}
+	// The review does not show this record, so it may say nothing beside the
+	// file: no value, no time, no note, and no second file.
+	_, hasNote := archive.Ctx["note"]
+	_, hasFlag := archive.Ctx["flag"]
+	if len(archive.Value) != 1 || len(archive.Blobs) != 1 || archive.Times["observed"] != nil || hasNote || hasFlag {
+		return res, phaseError("validation", errors.New("the importer's record of the file says more than the file: it may hold no value, time, note or flag"))
 	}
 	// The purge check computes the ref from ref_input. A ready-made ref
 	// cannot be checked under another system, so refuse it.
@@ -307,7 +341,7 @@ func runImport(s *core.Store, bin, file string, args []string, o importOpts) (im
 		if _, err := out.Seek(int64(len(first))+1, io.SeekStart); err != nil {
 			return res, phaseError("validation", err)
 		}
-		fmt.Println("Read from " + filepath.Base(file) + ":")
+		fmt.Println("Read from " + safe(filepath.Base(file)) + ":")
 		n, err := reviewReadings(os.Stdout, bufio.NewReader(out))
 		if err != nil {
 			return res, phaseError("validation", err)

@@ -29,7 +29,7 @@ var ErrNoAgent = errors.New("no agent key: run bean agent init")
 
 // Identity returns the local identity id.
 func (s *Store) Identity() (string, error) {
-	b, err := os.ReadFile(s.path(fileIdentity))
+	b, err := readLocalFile(s.path(fileIdentity))
 	if errors.Is(err, os.ErrNotExist) {
 		return "", ErrNotInitialized
 	}
@@ -46,7 +46,7 @@ func (s *Store) Identity() (string, error) {
 // identitySecret reads local/identity-secret. An agent-only replica may
 // not have it; then it cannot encrypt or read blobs.
 func (s *Store) identitySecret() ([]byte, error) {
-	b, err := os.ReadFile(s.path(fileSecret))
+	b, err := readLocalFile(s.path(fileSecret))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, errors.New("no identity secret on this replica")
 	}
@@ -73,7 +73,7 @@ func (s *Store) ReadAgent() (*Agent, error) {
 	if err != nil {
 		return nil, err
 	}
-	b, err := os.ReadFile(s.path(fileAgentKey))
+	b, err := readLocalFile(s.path(fileAgentKey))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, ErrNoAgent
 	}

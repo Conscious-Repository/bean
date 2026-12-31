@@ -650,7 +650,7 @@ func reviewShare(s *core.Store, l *core.Loaded, c shareChoice, out string, files
 			fail(errors.New("share needs a terminal: run bean share yourself to see what leaves, or pass -yes to write without review"))
 		}
 		w := os.Stderr
-		fmt.Fprintf(w, "To share, into %s:\n", out)
+		fmt.Fprintf(w, "To share, into %s:\n", safe(out))
 		// What the person chose comes first, then what comes along with it.
 		row := func(r *core.Record) string {
 			return fmt.Sprintf("  %s  %s  %s  %s", whenText(r), r.Type, safe(strings.TrimSpace(recordText(r, currentRecord(l))+"  "+byText(r, l.ID, labels))), r.ID[7:19]) + c.marks[r.ID]

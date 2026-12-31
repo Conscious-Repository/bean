@@ -332,7 +332,7 @@ rsync -a server:health/objects server:health/blobs ~/health/
 bean verify
 ```
 
-Sync only from your own copies: `bean sync` copies every record file of the source. Never use `rsync --delete`: the log only grows, and deletions travel as records. Syncthing also works if you share `objects/` and `blobs/` only. Run `bean verify` after a copy made with another tool; it applies deletions that came with the copy.
+Sync only from your own copies: `bean sync` copies every record file of the source. Never use `rsync --delete`: the log only grows, and deletions travel as records. Syncthing also works if you share `objects/` and `blobs/` only. Run `bean verify` after a copy made with another tool; it applies deletions that came with the copy. A deletion that came from another copy hides the record at once, and `bean verify` says `hidden pending gc`. Its files stay on this copy, encrypted, until you run `bean gc`, which erases what has waited 7 days.
 
 Each machine needs its own folder. Do not point two machines at one shared or network folder: the folder lock works only inside one machine ([SECURITY.md](SECURITY.md)).
 
@@ -386,7 +386,7 @@ If you lose the laptop:
    bean -dir ~/health restore -nostr new
    ```
 
-   It shows what the old key signed and stops. Read the list. **If nobody else had the old key,** run it again with `-seal-all`, type the 24 words, and press Ctrl-D. Nothing shows as you type. **If the key may be stolen,** add `-no-seal <id>` for each record that is not yours, or `-no-seal-file <file>` for many. `-list` shows every record. A record you keep stays valid for good, and you cannot undo a deletion you keep.
+   It shows what the old key signed and stops. Read the list. **If nobody else had the old key,** run it again with `-seal-all`, type the 24 words, and press Ctrl-D. Nothing shows as you type. **If the key may be stolen,** run it with `-seal-all` and `-no-seal <id>` for each record that is not yours, or `-no-seal-file <file>` for many. `-list` shows every record. A record you keep stays valid for good, and you cannot undo a deletion you keep.
 
 4. Put back your backup of the deleted-imports file:
 

@@ -264,6 +264,9 @@ func Value(r *core.Record) string {
 		}
 	case v["s"] != nil:
 		out, _ = v["s"].(string)
+		if u, ok := v["unit"].(string); ok && u != "" {
+			out += " " + u // a lab's <0.5 mg/dL
+		}
 	case v["b"] != nil:
 		out = fmt.Sprint(v["b"])
 	case v["blob"] != nil:

@@ -66,7 +66,7 @@ func (s *Store) ReadLocal() (*Local, error) {
 		return nil, err
 	}
 	l := &Local{Identity: id}
-	sb, err := os.ReadFile(s.path(fileSecret))
+	sb, err := readLocalFile(s.path(fileSecret))
 	if err != nil {
 		return nil, err
 	}
@@ -74,7 +74,7 @@ func (s *Store) ReadLocal() (*Local, error) {
 	if err != nil || len(l.Secret) != 32 {
 		return nil, errors.New("bad field: local/identity-secret")
 	}
-	kb, err := os.ReadFile(s.path(fileSignKey))
+	kb, err := readLocalFile(s.path(fileSignKey))
 	if err != nil {
 		return nil, err
 	}
@@ -199,7 +199,7 @@ type Hold struct {
 
 func (s *Store) readHolds() (map[string]Hold, error) {
 	out := map[string]Hold{}
-	b, err := os.ReadFile(s.path(fileHolds))
+	b, err := readLocalFile(s.path(fileHolds))
 	if errors.Is(err, os.ErrNotExist) {
 		return out, nil
 	}
@@ -397,6 +397,40 @@ func (s *Store) load(full bool) (*Loaded, error) { return s.loadWith(full, false
 // restores, no cache. Sync reads its source this way.
 func (s *Store) loadReadOnly() (*Loaded, error) { return s.loadWith(false, true) }
 
+// readLocalFile reads a file of local/. A pipe there would hold the read for
+// good, so it is refused before it is opened.
+func readLocalFile(p string) ([]byte, error) {
+	info, err := os.Stat(p)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, errors.New("bad path: not a plain file: " + p)
+	}
+	return os.ReadFile(p)
+}
+
+// moveFile renames from to to. A rename of two hard links to one file does
+// nothing and reports no error, so then it removes from.
+func moveFile(from, to string) error {
+	a, err := os.Lstat(from)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	move := func() error { return os.Rename(from, to) }
+	if b, err := os.Lstat(to); err == nil && os.SameFile(a, b) {
+		move = func() error { return os.Remove(from) }
+	}
+	err = move()
+	if errors.Is(err, os.ErrNotExist) {
+		return nil // another process moved it first
+	}
+	return err
+}
+
 // hideAgain moves a deleted record out of objects/ when its hidden copy is
 // there too: a folder sync brought the file back. It moves the file over the
 // hidden copy and removes nothing, so another process that restores the
@@ -422,7 +456,7 @@ func (s *Store) hideAgain() error {
 		if err != nil || CheckFile(PathOf(id), data).Err != nil {
 			continue
 		}
-		if err := os.Rename(p, hiddenPath(s.Dir, id)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		if err := moveFile(p, hiddenPath(s.Dir, id)); err != nil {
 			return err
 		}
 	}
@@ -553,7 +587,7 @@ func (s *Store) loadWith(full, readOnly bool) (*Loaded, error) {
 		if err := os.MkdirAll(filepath.Dir(s.path(PathOf(target))), 0o700); err != nil {
 			return nil, err
 		}
-		if err := os.Rename(hiddenPath(s.Dir, target), s.path(PathOf(target))); err != nil && !errors.Is(err, os.ErrNotExist) {
+		if err := moveFile(hiddenPath(s.Dir, target), s.path(PathOf(target))); err != nil {
 			return nil, err
 		}
 		delete(hidden, target)

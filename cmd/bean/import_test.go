@@ -732,13 +732,17 @@ func TestReviewLinesAndAnswer(t *testing.T) {
 	in := strings.Join([]string{
 		`{"type":"lab.tsh","value":{"n":1.19,"unit":"uIU/mL"},"context":{"raw_value":"1.190"}}`,
 		`{"type":"weight","value":{"n":999,"unit":"kg"},"context":{"raw_value":"70.5"}}`,
+		`{"type":"weight","value":{"n":"999","unit":"kg"},"context":{"raw_value":"0"}}`,
+		`{"type":"weight","value":{"n":64,"unit":"kg"},"context":{"raw_value":"0o100"}}`,
+		`{"type":"weight","value":{"n":70.5,"unit":"kg"},"times":{"observed":{"start":"1999-01-01T00:00:00Z","precision":"day"}},"context":{"note":"a note"}}`,
 		`{"type":"lab.chloride","value":{"n":95,"unit":"mmol/L"},"context":{"flag":"Low"}}`,
 		`{"type":"lab.glucose","value":{"n":null},"context":{"lab_comment":"Test not performed. Serum was in contact with cells."}}`,
 	}, "\n") + "\n"
 	var b strings.Builder
 	n, err := reviewReadings(&b, bufio.NewReader(strings.NewReader(in)))
-	want := "  lab.tsh  1.190 uIU/mL\n  weight  999 kg\n  lab.chloride  95 mmol/L  Low\n  lab.glucose  not performed\n"
-	if err != nil || n != 4 || b.String() != want {
+	want := "  -  lab.tsh  1.190 uIU/mL\n  -  weight  999 kg\n  -  weight  {\"n\":\"999\",\"unit\":\"kg\"}\n  -  weight  64 kg\n" +
+		"  1999-01-01  weight  70.5 kg  # a note\n  -  lab.chloride  95 mmol/L  Low\n  -  lab.glucose  not performed\n"
+	if err != nil || n != 7 || b.String() != want {
 		t.Errorf("review %d %v:\n%s", n, err, b.String())
 	}
 	for a, want := range map[string]bool{"y\n": true, "Yes\n": true, "\n": false, "n\n": false, "": false, "yeah\n": false} {

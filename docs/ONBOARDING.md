@@ -87,14 +87,14 @@ bean reads the report and shows what it read, before it writes anything:
 
 ```
 Read from lab-result.pdf:
-  lab.wbc  5.5 x10E3/uL
-  lab.chloride  95 mmol/L  Low
-  lab.glucose  not performed
+  2026-03-02 08:15  lab.wbc  5.5 x10E3/uL
+  2026-03-02 08:15  lab.chloride  95 mmol/L  Low
+  2026-03-02 08:15  lab.glucose  not performed
   ...
 Save 71 readings and keep the file? [y/N]
 ```
 
-Compare each value, unit and flag with the PDF. The importer reads the PDF's text layout; you are the last check. Values show as printed (`1.190`, `3.0`). A test the lab did not perform shows `not performed`. Type `y` to save. Anything else writes nothing.
+Compare each time, value, unit and flag with the PDF. The importer reads the PDF's text layout; you are the last check. Values show as printed (`1.190`, `3.0`). A test the lab did not perform shows `not performed`. Type `y` to save. Anything else writes nothing.
 
 Then:
 

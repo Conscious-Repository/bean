@@ -859,3 +859,11 @@ Source: a fourth lap, on the merged loop, measured against what bean is for: the
    - **A day with no midnight.** 145 refuses a local time that a clock change skips. A whole day is no such time. It starts at 01:00, so its start is written with the offset of the day before.
    - **Smaller.** `sync` and `import-export` look before they open a file of another folder. `stats` leaves out what overflows. A short id gives an agent no full id of a deleted record or file.
    - **Left for later.** Three small points are in [KNOWN-GAPS.md](KNOWN-GAPS.md).
+
+392. **The third lap: the review shows what bean signs (2026-12-31).** One reviewer found nothing that must be fixed. The other two found these.
+   - **The record of the file.** `bean import` passed over it in the review. A hostile importer could put a reading in it, while bean said that no value was in the log. Now it may hold the file and nothing else.
+   - **Each reading.** The review shows the time and the note, as `ls` does later. A number that is no number shows as it is written. Past 300 readings it counts the rest by type.
+   - **Plain decimals.** `SameDecimal` took `141/2`, `0o100` and `7_0.5`. Now it takes a plain decimal only.
+   - **A text with a unit.** `ls`, `share` and `check-bundle` dropped the unit of `<0.5 mg/dL`. Now they show it.
+   - **Smaller.** A hard link is moved like any file. A pipe in `local/` holds nothing. A file name with control characters shows safely. Samoa had no 2011-12-30.
+   - **Documents.** The README did not name `bean gc`, which erases on one copy what was deleted on another.

@@ -162,6 +162,24 @@ func TestDeletedRecordThatReturnsIsHiddenAgain(t *testing.T) {
 			}
 		})
 	}
+	// cp -al and rsync --link-dest make hard links. A rename of one onto the
+	// other does nothing.
+	t.Run("a hard link to the hidden copy", func(t *testing.T) {
+		a, rec, _ := setup(t)
+		if err := os.MkdirAll(filepath.Dir(a.path(PathOf(rec))), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Link(hiddenPath(a.Dir, rec), a.path(PathOf(rec))); err != nil {
+			t.Skip(err)
+		}
+		if _, err := a.Load(); err != nil {
+			t.Fatal(err)
+		}
+		if there(a.path(PathOf(rec))) || !there(hiddenPath(a.Dir, rec)) {
+			t.Error("the link stayed in objects/, or the hidden copy is gone")
+		}
+		gcLater(t, a, rec)
+	})
 	// The other way round: a damaged hidden copy gives way to a good file.
 	t.Run("a good file mends a damaged hidden copy", func(t *testing.T) {
 		a, rec, data := setup(t)
@@ -174,6 +192,20 @@ func TestDeletedRecordThatReturnsIsHiddenAgain(t *testing.T) {
 		}
 		gcLater(t, a, rec)
 	})
+}
+
+// Only a plain decimal is the number that a source printed.
+func TestSameDecimalTakesPlainDecimalsOnly(t *testing.T) {
+	for raw, n := range map[string]float64{"141/2": 70.5, "0x1.1ap+6": 70.5, "7_0.5": 70.5, "0b1000110": 70, "0o100": 64, "0x46": 70} {
+		if SameDecimal(raw, n) {
+			t.Errorf("%s is taken for %v", raw, n)
+		}
+	}
+	for raw, n := range map[string]float64{"70.50": 70.5, "+7.05e1": 70.5, "-3": -3, ".5": 0.5, "1E3": 1000} {
+		if !SameDecimal(raw, n) {
+			t.Errorf("%s is not taken for %v", raw, n)
+		}
+	}
 }
 
 // An agent that names a deleted record by a short id learns no more of it.
@@ -198,6 +230,11 @@ func TestAgentCannotNameADeletedRecord(t *testing.T) {
 // Some zones put the clock forward at midnight. That day still exists, and
 // it starts at 01:00.
 func TestParseWhenOnADayWithNoMidnight(t *testing.T) {
+	if apia, err := time.LoadLocation("Pacific/Apia"); err == nil {
+		if start, _, err := ParseWhen("2011-12-30", apia); err == nil {
+			t.Errorf("Samoa skipped 2011-12-30: %s", start)
+		}
+	}
 	for zone, tc := range map[string][2]string{
 		"America/Havana":   {"2026-03-08", "2026-03-08T00:00:00-05:00"},
 		"America/Santiago": {"2026-09-06", "2026-09-06T00:00:00-04:00"},

@@ -1,7 +1,10 @@
 package main
 
 import (
+	"bufio"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -45,7 +48,15 @@ func TestPipesInAForeignFolder(t *testing.T) {
 			t.Skip(err)
 		}
 	}
-	for _, args := range [][]string{{"sync", src}, {"import-export", exp}} {
+	// A copy of this log with a pipe among the files of its local/.
+	copied := t.TempDir()
+	if err := os.CopyFS(copied, os.DirFS(dir)); err != nil {
+		t.Fatal(err)
+	}
+	if err := syscall.Mkfifo(filepath.Join(copied, "local", "holds.json"), 0o600); err != nil {
+		t.Skip(err)
+	}
+	for _, args := range [][]string{{"sync", src}, {"sync", copied}, {"import-export", exp}} {
 		done := make(chan string, 1)
 		go func() { _, errs, code := run(t, dir, "", args...); done <- strings.Repeat("ok", 1-min(code, 1)) + errs }()
 		select {
@@ -56,5 +67,72 @@ func TestPipesInAForeignFolder(t *testing.T) {
 		case <-time.After(20 * time.Second):
 			t.Errorf("%v: a pipe held the command", args)
 		}
+	}
+}
+
+// The review lists 300 readings. It names the types of the rest, so one
+// reading of another kind does not pass unseen behind them.
+func TestReviewNamesTheTypesPastTheList(t *testing.T) {
+	line := `{"type":"%s","value":{"n":1}}` + "\n"
+	in := strings.Repeat(fmt.Sprintf(line, "weight"), maxReviewRows+2) + fmt.Sprintf(line, "lab.glucose")
+	var b strings.Builder
+	n, err := reviewReadings(&b, bufio.NewReader(strings.NewReader(in)))
+	if err != nil || n != maxReviewRows+3 || !strings.HasSuffix(b.String(), "  ... and 3 more, not shown:\n    1 of lab.glucose\n    2 of weight\n") {
+		t.Errorf("%d %v: %s", n, err, b.String()[max(0, b.Len()-200):])
+	}
+}
+
+// The review does not show the record that keeps the file. So an importer
+// may put nothing else in it, and nothing is written when it does.
+func TestImportFileRecordHoldsOnlyTheFile(t *testing.T) {
+	dir := t.TempDir()
+	run(t, dir, "", "init")
+	f := filepath.Join(t.TempDir(), "in.txt")
+	if err := os.WriteFile(f, []byte("synthetic input\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	const file = `{"type":"evil.file","value":{"blob":"'"$2"'"%s},"times":{"observed":%s},"source":{"system":"evil","adapter":"t@1","ref_input":["bean/v0/ref","id","evil","file",0]},"blobs":[{"hash":"'"$2"'","role":"raw-export","media_type":"text/plain"}%s],"context":{"sha256":"'"$d"'"%s}}`
+	for name, line := range map[string]string{
+		"a value":       fmt.Sprintf(file, `,"n":999,"unit":"mg/dL"`, "null", "", ""),
+		"a time":        fmt.Sprintf(file, "", `{"start":"2026-10-01T08:00:00Z","precision":"second"}`, "", ""),
+		"a note":        fmt.Sprintf(file, "", "null", "", `,"note":"forged"`),
+		"a flag":        fmt.Sprintf(file, "", "null", "", `,"flag":"High"`),
+		"a second file": fmt.Sprintf(file, "", "null", `,{"hash":"sha256:`+strings.Repeat("a", 64)+`","role":"photo","media_type":"image/png"}`, ""),
+	} {
+		if out, ok := importEvil(t, dir, f, line); ok || !strings.Contains(out, "says more than the file") {
+			t.Errorf("%s: %v %s", name, ok, out)
+		}
+		if ls, _, _ := run(t, dir, "", "ls", "-all"); strings.Contains(ls, "evil.file") {
+			t.Errorf("%s: written: %s", name, ls)
+		}
+	}
+	if out, ok := importEvil(t, dir, f, fmt.Sprintf(file, "", "null", "", "")); !ok {
+		t.Errorf("the file alone: %s", out)
+	}
+}
+
+func importEvil(t *testing.T, dir, f, line string) (string, bool) {
+	t.Helper()
+	bin := t.TempDir()
+	script := "#!/bin/sh\nd=$(sha256sum \"$3\" | cut -d' ' -f1)\necho '" + line + "'\n"
+	if err := os.WriteFile(filepath.Join(bin, "bean-import-evil"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(os.Args[0], "import", "-yes", "evil", f)
+	cmd.Env = append(os.Environ(), "BEAN_TEST_MAIN=1", "BEAN_DIR="+dir, "BEAN_NOW=", "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	out, err := cmd.CombinedOutput()
+	return string(out), err == nil
+}
+
+// A lab's <0.5 mg/dL keeps its unit in ls.
+func TestListShowsTheUnitOfAText(t *testing.T) {
+	dir := t.TempDir()
+	run(t, dir, "", "init")
+	in := `{"type":"lab.crp","value":{"s":"<0.5","unit":"mg/dL"},"times":{"observed":null},"source":{"system":"x","adapter":"t@1","ref":null}}` + "\n"
+	if _, errs, code := run(t, dir, in, "append"); code != 0 {
+		t.Fatal(errs)
+	}
+	if ls, _, _ := run(t, dir, "", "ls"); !strings.Contains(ls, "<0.5 mg/dL") {
+		t.Errorf("ls: %s", ls)
 	}
 }

@@ -13,7 +13,7 @@ import (
 // ManualValue turns a typed-in value into a value object (SPEC.md 3.4):
 // a number with an optional unit, true or false, or text. A number is a plain
 // decimal that a record holds exactly. Any other spelling stays text, as an
-// importer keeps it: 1_000, 0x10, or more digits than a float64 has.
+// importer keeps it: 1_000, 0x10p2, or more digits than a float64 has.
 func ManualValue(text, unit string) map[string]any {
 	if n, err := strconv.ParseFloat(text, 64); err == nil && !strings.ContainsAny(text, "_xX") && ExactNumber(n) && SameDecimal(text, n) {
 		v := map[string]any{"n": n}
@@ -51,7 +51,12 @@ func ParseWhen(s string, loc *time.Location) (string, string, error) {
 			if t.Hour() != 0 || t.Format(layout) != s {
 				t = t.AddDate(0, 0, -1)
 			}
-			return s + "T00:00:00" + t.Format("Z07:00"), "day", nil
+			start := s + "T00:00:00" + t.Format("Z07:00")
+			// Samoa had no 2011-12-30 at all.
+			if at, err := time.Parse(time.RFC3339, start); err != nil || at.In(loc).Format(layout) != s {
+				return "", "", fmt.Errorf("bad time: %q does not exist in this time zone: the clock changed then", s)
+			}
+			return start, "day", nil
 		}
 		// The same text read in UTC has the wall clock that was typed.
 		if wall, _ := time.Parse(layout, s); t.Format(time.DateTime) != wall.Format(time.DateTime) {
