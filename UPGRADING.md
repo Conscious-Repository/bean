@@ -61,7 +61,7 @@ The feature-complete beta. It is 0.8.13 with the fixes below. A log, a package a
 - A pipe in place of a file no longer holds `sync` or `import-export`. The `stats` tool answers for very large readings. An assistant no longer learns the full id of a deleted record or file from a short one.
 - A reference pack can no longer claim a reply or a bare `comparison` as a reading. A claim by a pack on record about a text is now marked as misstating the pack.
 
-**Update the delivery client.** Both peers need [`bean-deliver` v0.4.0](https://github.com/Conscious-Repository/bean-courier/tree/cmd/bean-deliver/v0.4.0/cmd/bean-deliver) to choose separate inboxes and stores. Older clients ignore a local block.
+**Update the delivery client.** Both peers need [`bean-deliver` v0.4.1](https://github.com/Conscious-Repository/bean-courier/tree/cmd/bean-deliver/v0.4.1/cmd/bean-deliver). Version 0.4.0 lets them choose separate inboxes and stores. Version 0.4.1 also finds older notices on a public inbox that gives only some at a time. Older clients ignore a local block.
 
 **What was shown before this release.** One person ran the [six checks](docs/plans/2026-12-20-two-person-trial.md#results-one-person-2026-12-31) in both roles, with made-up records. One round went through a third-party relay (`relay.nostr.com`) and Blossom store (`nostr.download`), with no server software of this project. No claim is made that their operators are independent of each other. Two people ran an earlier exchange on 2026-12-01, on the reference host only.
 

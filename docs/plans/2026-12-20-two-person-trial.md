@@ -32,7 +32,7 @@ cd "${work:?}"
 git clone https://github.com/Conscious-Repository/bean.git bean
 git clone https://github.com/Conscious-Repository/bean-courier.git courier
 git -C bean checkout --detach v0.9.0
-git -C courier checkout --detach cmd/bean-deliver/v0.4.0
+git -C courier checkout --detach cmd/bean-deliver/v0.4.1
 mkdir bin
 go build -C bean -trimpath -o "$work/bin/" ./cmd/bean ./cmd/bean-import-csv
 go build -C courier -trimpath -o "$work/bin/bean-courier" .
@@ -82,7 +82,7 @@ For example, the owner's reply in round one would start with `bean-deliver -dir 
 The relay still sees the recipient key, your network address and timing. The sender's choice changes neither cards nor reader authentication.
 A refusal never grants permission to change modes or try another service.
 
-**Operator.** Follow [open host setup](https://github.com/Conscious-Repository/bean-courier/blob/cmd/bean-deliver/v0.4.0/docs/OPEN-HOST.md).
+**Operator.** Follow [open host setup](https://github.com/Conscious-Repository/bean-courier/blob/cmd/bean-deliver/v0.4.1/docs/OPEN-HOST.md).
 Keep the existing private service separate. Use `-readers-file`, start empty, and enroll only consenting delivery public keys.
 Publish the completed statement before use. Record the revision, binary SHA-256, TLS operator, limits, logging and retention as operator claims.
 Give only the owner the write line privately. Anyone holding it can upload repeatedly. The client also signs each upload.
@@ -97,7 +97,7 @@ Keep the observations separate from advertised features. Record a missing check 
   Use `card find` on both sides. The kind 19944 query has no author filter. Its upper time bound is five minutes ahead.
   Require matching EOSE. Reject a failed relay or 1,000 events, even with exit 0.
   Publish a test route. From the other side confirm the event and a replacement signed in a later second. Withdraw and check both views.
-- **Inbox.** Use the operator's agreed test session or witnessed results. Follow the [wire example](https://github.com/Conscious-Repository/bean-courier/blob/cmd/bean-deliver/v0.4.0/docs/OPEN-HOST.md#wire-examples) and [example frames](https://github.com/Conscious-Repository/bean-courier/blob/cmd/bean-deliver/v0.4.0/open_cross_test.go).
+- **Inbox.** Use the operator's agreed test session or witnessed results. Follow the [wire example](https://github.com/Conscious-Repository/bean-courier/blob/cmd/bean-deliver/v0.4.1/docs/OPEN-HOST.md#wire-examples) and [example frames](https://github.com/Conscious-Repository/bean-courier/blob/cmd/bean-deliver/v0.4.1/open_cross_test.go).
   Use only two controlled, hosted reader keys. For the reference host, enroll both consenting disposable readers and restart before the check.
   Check a signed kind 1059 event in the chosen mode. By default, require acceptance without sender AUTH.
   With disposable sender AUTH, require an immediate challenge. Sign kind 22242 once with a fresh key for that origin and challenge.
@@ -378,7 +378,7 @@ Either person can stop without the other. Stopping cannot recall a file or remov
   Inspect `bean-deliver -dir delivery list`, including unconfirmed uploads. Reconnect for the network steps.
 - Offer take-back before shutdown. For each upload use its original origin and the **bare file digest**.
   Run `bean-deliver -dir delivery take-back -store "${original_store:?}" "${digest:?}"`. Preserve keys on uncertainty. An outside store may remove other uploaders' copies too.
-  For interrupted sends see [recovery](https://github.com/Conscious-Repository/bean-courier/blob/cmd/bean-deliver/v0.4.0/cmd/bean-deliver/README.md#use-a-separate-store). Use the original round's file in place of the default inventory.
+  For interrupted sends see [recovery](https://github.com/Conscious-Repository/bean-courier/blob/cmd/bean-deliver/v0.4.1/cmd/bean-deliver/README.md#use-a-separate-store). Use the original round's file in place of the default inventory.
   This private command shows only the line number, digest and store. Never print the whole file. It contains deletion keys.
 
   ```sh
