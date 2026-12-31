@@ -703,6 +703,7 @@ func cmdUnpair(s *core.Store, args []string) {
 // says nothing more, but its writer can sign any field, and the log keeps it.
 func noteFields(n reply.Note) *otherFields {
 	o := newOtherFields("")
+	o.whole = true
 	r, err := partial(n.Bytes)
 	if err != nil {
 		return o // the check of the reply read it
@@ -718,10 +719,6 @@ func noteFields(n reply.Note) *otherFields {
 	delete(source, "system")
 	if source["adapter"] == core.Adapter {
 		delete(source, "adapter")
-	}
-	if input, has := source["ref_input"]; has { // no name of an importer's here
-		delete(source, "ref_input")
-		r["source.ref_input"] = input
 	}
 	if refs, _ := r["refs"].([]any); len(refs) == 1 {
 		ref := object(refs[0])

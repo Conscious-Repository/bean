@@ -348,7 +348,7 @@ Checks a reply to a share of yours and takes its notes into your log. It asks fo
 - `-words` are the identity words that the person read to you. When they are not the signer's, nothing is taken.
 - `-yes` skips the question, for scripts, and needs `-words` or `-signer`. Without a terminal and without `-yes` nothing is taken.
 - `-yes` does not go with `-key`: exit 2. A program that holds your key file could make the identity words from the reply itself. So `accept -key` asks on a terminal, and takes nothing without one.
-- It takes notes about records of that share and nothing else. A reply that holds another kind of record is refused whole. The list shows the text of each note, the time that it states, and any other field that its writer signed. So is a reply for another person, or of a key that you unpaired.
+- It takes notes about records of that share and nothing else. A reply that holds another kind of record is refused whole. So is a reply for another person, or of a key that you unpaired. The list shows the text of each note, the time that it states, and any other field that its writer signed.
 - It refuses a reply that shows its identity's chain of keys shorter than you have seen it, or with another history. That is how a retired key shows itself.
 - It adds the notes and one `agent.pair` record of yours that says the key is a peer's, with the name. A note that you deleted is not taken again.
 

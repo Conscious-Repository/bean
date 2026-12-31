@@ -271,6 +271,7 @@ func TestImportRefusesOddForms(t *testing.T) {
 		"a list of precision": odd(`"day"`, `["day"]`),
 		"a version":           odd(`"type"`, `"v":0,"type"`),
 		"someone else":        odd(`"type"`, `"subject":"other","type"`),
+		"a padded line":       odd(`{"type"`, "{'\"$(printf '%1050000s' '')\"'\"type\""),
 		"an odd ref_input":    odd(`["bean/v0/ref","id","evil","r",0]`, `{"a":1}`),
 	} {
 		out, ok := importEvil(t, dir, f, file+"'\necho '"+good+"'\necho '"+line)
@@ -310,6 +311,7 @@ func TestAcceptShowsEveryFieldOfANote(t *testing.T) {
 	for name, tc := range map[string][2]string{
 		"as bean writes it": {"", ""},
 		"a field":           {`"extra":"hidden",`, `extra, in 1: "hidden"`},
+		"a dotted name":     {`"source.ref_input":"hidden",`, `"source.ref_input", in 1: "hidden"`},
 		"a null field":      {`"a hidden key":null,`, `"a hidden key", in 1: null`},
 	} {
 		var b strings.Builder
@@ -320,7 +322,7 @@ func TestAcceptShowsEveryFieldOfANote(t *testing.T) {
 	}
 	for old, tc := range map[string][2]string{
 		`"ref":null`:           {`"ref":null,"hidden":"x"`, `source.hidden, in 1: "x"`},
-		`"system"`:             {`"ref_input":["x"],"system"`, `"source.ref_input", in 1: ["x"]`},
+		`"system"`:             {`"ref_input":["x"],"system"`, `source.ref_input, in 1: ["x"]`},
 		core.Adapter:           {`hidden@1`, `source.adapter, in 1: "hidden@1"`},
 		`"imported"`:           {`"hidden":"x","imported"`, `times.hidden, in 1: "x"`},
 		`"precision":"minute"`: {`"precision":"day"`, "times.observed.precision, in 1: \"day\"\n    times.observed.start, in 1: \"2026-11-12T10:00:00Z\""},

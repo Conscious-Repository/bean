@@ -94,6 +94,9 @@ func reviewReadings(w io.Writer, archive map[string]any, digest string, check fu
 		line, err := rd.ReadBytes('\n')
 		if len(bytes.TrimSpace(line)) > 0 {
 			n++
+			if len(line) > core.MaxRecordSize { // Append reads no longer line
+				return n, fmt.Errorf("reading %d of the importer is longer than %d bytes", n, core.MaxRecordSize)
+			}
 			r, perr := partial(line)
 			if perr != nil {
 				return n, fmt.Errorf("reading %d of the importer is not a record: %w", n, perr)
@@ -255,6 +258,7 @@ func plainValue(v map[string]any) bool {
 // million readings needs no more memory than a report of ten.
 type otherFields struct {
 	digest string // the SHA-256 of the file, which the review need not name
+	whole  bool   // the record is signed already, as it stands
 	fields map[string]*otherField
 	more   bool // there were more than maxFields
 }
@@ -283,7 +287,8 @@ func (o *otherFields) add(r map[string]any, shown bool) {
 		_, text := v.(string)
 		switch path {
 		case "type", "source.ref_input":
-			return true // counted by type; and what bean signs only a keyed hash of
+			// Counted by type; and what bean signs only a keyed hash of.
+			return !o.whole
 		case "times.observed", "source.ref":
 			return v == nil // no time and no name, which a record says so
 		case "value", "times.observed.start", "times.observed.end", "times.observed.precision":
