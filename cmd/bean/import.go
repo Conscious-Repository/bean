@@ -5,7 +5,6 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -17,7 +16,6 @@ import (
 	"regexp"
 	"runtime"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -130,6 +128,7 @@ func phaseError(phase string, err error) error {
 		"storage":    "the file could not be stored and read back; an encrypted copy may remain, but no record was written",
 		"archive":    "the record that keeps the file was not added, and an encrypted copy of the file may remain; no reading was written",
 		"retention":  "the log does not keep the file (it may have been deleted with bean purge); no reading was written",
+		"unkept":     "the readings are written, but the log no longer keeps the file (it may have been deleted with bean purge)",
 		"readings":   "some readings may be written; run the same command again, it adds only what is missing",
 	}[phase]
 	return fmt.Errorf("%s: %w", msg, err)
@@ -141,124 +140,6 @@ func phaseError(phase string, err error) error {
 type importOpts struct {
 	corrections, yes, terminal bool
 	review                     io.Reader
-}
-
-// maxReviewRows is how many readings the review lists; it counts the rest.
-const maxReviewRows = 300
-
-// reviewReadings prints what the importer read, one line per reading, and
-// returns how many there are. rd is the importer's output after the record
-// that keeps the file.
-func reviewReadings(w io.Writer, rd *bufio.Reader) (int, error) {
-	n := 0
-	more := map[string]int{} // the types of the readings past the list
-	for {
-		line, err := rd.ReadBytes('\n')
-		if len(bytes.TrimSpace(line)) > 0 {
-			n++
-			if n <= maxReviewRows {
-				fmt.Fprintln(w, "  "+safe(reviewLine(line)))
-			} else {
-				var r struct {
-					Type string `json:"type"`
-				}
-				_ = json.Unmarshal(line, &r) // an importer's bad line shows as ""
-				more[r.Type]++
-			}
-		}
-		if err == io.EOF {
-			break
-		}
-		if err != nil {
-			return n, err
-		}
-	}
-	if n > maxReviewRows {
-		fmt.Fprintf(w, "  ... and %d more, not shown:\n", n-maxReviewRows)
-		for _, typ := range slices.Sorted(maps.Keys(more)) {
-			fmt.Fprintf(w, "    %d of %s\n", more[typ], safe(typ))
-		}
-	}
-	return n, nil
-}
-
-// reviewLine is one reading as the review shows it, with all that ls shows
-// of it later: time, type, value, unit, flag and note.
-func reviewLine(line []byte) string {
-	var r struct {
-		Type    string         `json:"type"`
-		Value   map[string]any `json:"value"`
-		Context map[string]any `json:"context"`
-		Times   map[string]any `json:"times"`
-	}
-	if json.Unmarshal(line, &r) != nil {
-		return "(a line that is not a record)"
-	}
-	v := "no value"
-	switch {
-	case !plainValue(r.Value): // more than one value, or a field of another name
-		v = string(core.Canonical(r.Value))
-		delete(r.Value, "unit")
-	case r.Value["n"] != nil:
-		n := r.Value["n"].(float64) // plainValue says so
-		v = strconv.FormatFloat(n, 'g', -1, 64)
-		// The printed digits, 1.190 for 1.19, but only when they are the
-		// number that bean signs: a file can put any text there.
-		if raw, ok := r.Context["raw_value"].(string); ok && core.SameDecimal(raw, n) {
-			v = raw
-		}
-	case r.Value["s"] != nil:
-		v = fmt.Sprint(r.Value["s"])
-	case r.Value["b"] != nil:
-		v = fmt.Sprint(r.Value["b"])
-	case r.Value["blob"] != nil:
-		v = "file " + fmt.Sprint(r.Value["blob"])
-	default:
-		if c, _ := r.Context["lab_comment"].(string); strings.HasPrefix(strings.ToLower(c), "test not performed") || strings.HasPrefix(strings.ToLower(c), "not performed") {
-			v = "not performed"
-		}
-	}
-	if u, ok := r.Value["unit"].(string); ok && u != "" {
-		v += " " + u
-	}
-	if f, ok := r.Context["flag"].(string); ok && f != "" {
-		v += "  " + f
-	}
-	if note, ok := r.Context["note"].(string); ok && note != "" {
-		v += "  # " + note
-	}
-	when := "-"
-	if observed, ok := r.Times["observed"].(map[string]any); ok {
-		when = whenText(&core.Record{Observed: observed})
-	}
-	return when + "  " + r.Type + "  " + v
-}
-
-// plainValue reports whether a value is one of n, s, b and blob, each of
-// its own kind, with a unit or without. Any other value is shown whole.
-func plainValue(v map[string]any) bool {
-	values := 0
-	for k, x := range v {
-		ok := false
-		switch k {
-		case "n":
-			_, ok = x.(float64)
-			ok = ok || x == nil
-			values++
-		case "s", "blob":
-			_, ok = x.(string)
-			values++
-		case "b":
-			_, ok = x.(bool)
-			values++
-		case "unit":
-			_, ok = x.(string)
-		}
-		if !ok {
-			return false
-		}
-	}
-	return values < 2
 }
 
 // confirmed reads the person's answer: y or yes saves, anything else does
@@ -306,51 +187,17 @@ func runImport(s *core.Store, bin, file string, args []string, o importOpts) (im
 	if err != nil {
 		return res, phaseError("validation", err)
 	}
-	var archive struct {
-		Type   string         `json:"type"`
-		Value  map[string]any `json:"value"`
-		Source map[string]any `json:"source"`
-		Times  map[string]any `json:"times"`
-		Ctx    map[string]any `json:"context"`
-		Blobs  []struct {
-			Hash string `json:"hash"`
-		} `json:"blobs"`
+	archive, err := archiveRecord(first, bid)
+	if err != nil {
+		return res, phaseError("validation", err)
 	}
-	listed := false
-	if json.Unmarshal(first, &archive) == nil {
-		for _, b := range archive.Blobs {
-			listed = listed || b.Hash == bid
-		}
-	}
-	if !listed || archive.Type == "" || archive.Value["blob"] != bid {
-		return res, phaseError("validation", errors.New("the importer did not start with a record of the file"))
-	}
-	// The review does not show this record, so it may say nothing beside the
-	// file: no value, no time, no note, and no second file.
-	_, hasNote := archive.Ctx["note"]
-	_, hasFlag := archive.Ctx["flag"]
-	if len(archive.Value) != 1 || len(archive.Blobs) != 1 || archive.Times["observed"] != nil || hasNote || hasFlag {
-		return res, phaseError("validation", errors.New("the importer's record of the file says more than the file: it may hold no value, time, note or flag"))
-	}
-	// The purge check computes the ref from ref_input. A ready-made ref
-	// cannot be checked under another system, so refuse it.
-	if _, ok := archive.Source["ref_input"].([]any); !ok {
-		return res, phaseError("validation", errors.New("the record of the file has no source.ref_input"))
-	}
-	if _, has := archive.Source["ref"]; has {
-		return res, phaseError("validation", errors.New("the record of the file carries a ready-made source.ref"))
-	}
-	// Append skips a line whose supersedes_ref names nothing: the file would
-	// be stored with no record naming it.
-	if _, has := archive.Source["supersedes_ref"]; has {
-		return res, phaseError("validation", errors.New("the record of the file carries source.supersedes_ref"))
-	}
+	archiveType := archive["type"].(string)
 	purged, err := s.InputPurged(first)
 	if err != nil {
 		return res, phaseError("validation", err)
 	}
 	if purged {
-		return res, phaseError("purged", errors.New(archive.Type+" "+bid))
+		return res, phaseError("purged", errors.New(archiveType+" "+bid))
 	}
 	// Append's own checks of the record (its fields, its size, the key) run
 	// now too. Once the file is stored, a refusal would leave it there with
@@ -361,18 +208,23 @@ func runImport(s *core.Store, bin, file string, args []string, o importOpts) (im
 	// The person checks what was read before anything is written. Without a
 	// terminal and without -yes, nothing is shown: the readings would land
 	// in a script's log or an AI assistant's context.
+	if !o.yes && !o.terminal {
+		return res, phaseError("review", errors.New("review needs a terminal: run bean import yourself to check what it read, or pass -yes to save without review"))
+	}
+	screen := io.Writer(os.Stdout)
+	if o.yes {
+		screen = io.Discard // the checks of the review still run
+	}
+	if _, err := out.Seek(int64(len(first))+1, io.SeekStart); err != nil {
+		return res, phaseError("validation", err)
+	}
+	fmt.Fprintln(screen, "Read from "+safe(filepath.Base(file))+":")
+	n, err := reviewReadings(screen, archive, bufio.NewReader(out))
+	if err != nil {
+		return res, phaseError("validation", err)
+	}
+	reviewArchive(screen, archive)
 	if !o.yes {
-		if !o.terminal {
-			return res, phaseError("review", errors.New("review needs a terminal: run bean import yourself to check what it read, or pass -yes to save without review"))
-		}
-		if _, err := out.Seek(int64(len(first))+1, io.SeekStart); err != nil {
-			return res, phaseError("validation", err)
-		}
-		fmt.Println("Read from " + safe(filepath.Base(file)) + ":")
-		n, err := reviewReadings(os.Stdout, bufio.NewReader(out))
-		if err != nil {
-			return res, phaseError("validation", err)
-		}
 		if n == 0 {
 			// Nothing was read: the importer keeps the file all the same,
 			// and says why it read nothing. The file is the person's to
@@ -388,11 +240,11 @@ func runImport(s *core.Store, bin, file string, args []string, o importOpts) (im
 		if !confirmed(o.review) {
 			return res, phaseError("review", errors.New("not saved"))
 		}
-		if _, err := out.Seek(int64(len(first))+1, io.SeekStart); err != nil {
-			return res, phaseError("validation", err)
-		}
-		rd = bufio.NewReaderSize(out, 64<<10)
 	}
+	if _, err := out.Seek(int64(len(first))+1, io.SeekStart); err != nil {
+		return res, phaseError("validation", err)
+	}
+	rd = bufio.NewReaderSize(out, 64<<10)
 	stored, err := s.PutBlob(data)
 	if err != nil {
 		return res, phaseError("storage", err)
@@ -405,21 +257,21 @@ func runImport(s *core.Store, bin, file string, args []string, o importOpts) (im
 	// second time. The importer may name its lab otherwise than when the
 	// file first came in: a report that was kept unread, and is read now.
 	added := 0
-	rid, err := kept(s, archive.Type, bid, digest)
+	rid, err := kept(s, archiveType, bid, digest)
 	if err != nil {
 		a, aerr := s.AppendImported(bytes.NewReader(append(first, '\n')), false)
 		if aerr != nil {
 			return res, phaseError("archive", aerr)
 		}
 		added = a.Added
-		rid, err = kept(s, archive.Type, bid, digest)
+		rid, err = kept(s, archiveType, bid, digest)
 	}
 	if err != nil {
 		return res, phaseError("retention", err)
 	}
 	// The record id is what bean purge takes to erase the file; the file's
 	// SHA-256 is what shasum gives; the blob id names the encrypted copy.
-	what := fmt.Sprintf("%s %s: file sha256 %s, stored as %s", archive.Type, rid, digest, bid)
+	what := fmt.Sprintf("%s %s: file sha256 %s, stored as %s", archiveType, rid, digest, bid)
 	if added == 1 {
 		res.lines = append(res.lines, "kept "+what)
 	} else {
@@ -438,8 +290,8 @@ func runImport(s *core.Store, bin, file string, args []string, o importOpts) (im
 	if r.Added+r.Skipped+len(r.Changed) == 0 {
 		res.lines = append(res.lines, "no reading was read: the file is kept, and none of its values is in your log. To take it out again: bean purge "+rid[7:19])
 	}
-	if _, err := kept(s, archive.Type, bid, digest); err != nil {
-		return res, phaseError("retention", err)
+	if _, err := kept(s, archiveType, bid, digest); err != nil {
+		return res, phaseError("unkept", err)
 	}
 	// The importer's own last line comes only now, made safe and named, so
 	// it can neither fake a line of bean's nor speak for a failed import.

@@ -3,6 +3,7 @@ package core
 import (
 	"errors"
 	"fmt"
+	"strings"
 )
 
 // CheckPartial reports whether Append would refuse a partial record line
@@ -32,8 +33,15 @@ func (s *Store) CheckImported(line []byte) error {
 // nothing, corrects nothing by id or by ref, and pairs no key.
 func importable(obj map[string]any, identity string) error {
 	typ, _ := obj["type"].(string)
-	if IsCoreType(typ) || typ == "agent.pair" || typ == "share" || typ == "reply" {
+	if IsCoreType(typ) || typ == "agent.pair" || typ == "share" || typ == "reply" ||
+		strings.HasPrefix(typ, "comparison.") {
 		return fmt.Errorf("an importer writes readings, not a record of type %q", typ)
+	}
+	// bean migrate alone says when a record came in before.
+	if ctx, _ := obj["context"].(map[string]any); ctx != nil {
+		if _, has := ctx["migrated_imported"]; has {
+			return errors.New("an importer's record carries no context.migrated_imported: bean writes it")
+		}
 	}
 	if subject, has := obj["subject"]; has && subject != identity {
 		return errors.New("an importer writes about the person of this log, and about nobody else")

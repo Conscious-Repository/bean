@@ -91,10 +91,15 @@ Read from lab-result.pdf:
   2026-03-02 08:15  lab.chloride  95 mmol/L  Low
   2026-03-02 08:15  lab.glucose  not performed
   ...
+  These readings also hold:
+    context.panel, in 71: "CBC With Differential/Platelet", "Lipid Panel", and other values
+    context.performing_lab, in 71: "EXAMPLE LAB"
+    ...
+  The file is kept as lab.report, application/pdf.
 Save 71 readings and keep the file? [y/N]
 ```
 
-Compare each time, value, unit and flag with the PDF. The importer reads the PDF's text layout; you are the last check. Values show as printed (`1.190`, `3.0`). A test the lab did not perform shows `not performed`. Type `y` to save. Anything else writes nothing.
+Below the readings, bean names what else each record will hold, such as the panel, the lab and its comments. Compare each time, value, unit and flag with the PDF. The importer reads the PDF's text layout; you are the last check. Values show as printed (`1.190`, `3.0`). A test the lab did not perform shows `not performed`. Type `y` to save. Anything else writes nothing.
 
 Then:
 

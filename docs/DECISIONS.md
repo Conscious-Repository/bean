@@ -872,6 +872,9 @@ Source: a fourth lap, on the merged loop, measured against what bean is for: the
 393. **The fourth lap (2026-12-31).** A fourth reviewer joined, who reads the delivery side as the author of Nostr would.
    - **A value that is not text.** `ls`, `share` and `check-bundle` showed `{"s": [...]}` as a blank. Now they show it as it is written.
    - **The review of an import.** It said "no value" for a value of another shape, such as `{"systolic": 180}`. Now it shows every such value whole.
+   - **One parser.** The review read each line with Go's own JSON reader, which takes `Value` for `value`. So a hostile importer could show one reading and have another signed. Now the review reads a line with the parser that bean signs by, and it checks every line before anything is written.
+   - **Every field.** The review names each field that has no place in a reading's line, with up to three values. A lab's comment, a patient's name in a CSV column and an odd time no longer pass unseen.
+   - **What only bean writes.** An importer may no longer write a comparison or an old entry time. A reading may no longer name the file: a purge would then not erase it, and a share would carry it.
    - **A pipe in `local/`.** Two more files were opened without a check. Now none is.
    - **A backup of a new log.** `bean init` now makes an empty `blobs/`, so that the `cp` line of the guide does not fail.
    - **Documents.** The guides now name `bean-deliver` v0.4.0, and the roadmap and the known gaps say what is so today.

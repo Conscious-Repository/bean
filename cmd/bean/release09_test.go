@@ -87,8 +87,8 @@ func TestReviewNamesTheTypesPastTheList(t *testing.T) {
 	line := `{"type":"%s","value":{"n":1}}` + "\n"
 	in := strings.Repeat(fmt.Sprintf(line, "weight"), maxReviewRows+2) + fmt.Sprintf(line, "lab.glucose")
 	var b strings.Builder
-	n, err := reviewReadings(&b, bufio.NewReader(strings.NewReader(in)))
-	if err != nil || n != maxReviewRows+3 || !strings.HasSuffix(b.String(), "  ... and 3 more, not shown:\n    1 of lab.glucose\n    2 of weight\n") {
+	n, err := reviewReadings(&b, nil, bufio.NewReader(strings.NewReader(in)))
+	if err != nil || n != maxReviewRows+3 || !strings.HasSuffix(b.String(), "  ... and 3 more, not shown:\n    1 of lab.glucose\n    2 of weight\n  Those hold:\n    value.n, in 3: 1\n") {
 		t.Errorf("%d %v: %s", n, err, b.String()[max(0, b.Len()-200):])
 	}
 }
@@ -104,11 +104,12 @@ func TestImportFileRecordHoldsOnlyTheFile(t *testing.T) {
 	}
 	const file = `{"type":"evil.file","value":{"blob":"'"$2"'"%s},"times":{"observed":%s},"source":{"system":"evil","adapter":"t@1","ref_input":["bean/v0/ref","id","evil","file",0]},"blobs":[{"hash":"'"$2"'","role":"raw-export","media_type":"text/plain"}%s],"context":{"sha256":"'"$d"'"%s}}`
 	for name, line := range map[string]string{
-		"a value":       fmt.Sprintf(file, `,"n":999,"unit":"mg/dL"`, "null", "", ""),
-		"a time":        fmt.Sprintf(file, "", `{"start":"2026-10-01T08:00:00Z","precision":"second"}`, "", ""),
-		"a note":        fmt.Sprintf(file, "", "null", "", `,"note":"forged"`),
-		"a flag":        fmt.Sprintf(file, "", "null", "", `,"flag":"High"`),
-		"a second file": fmt.Sprintf(file, "", "null", `,{"hash":"sha256:`+strings.Repeat("a", 64)+`","role":"photo","media_type":"image/png"}`, ""),
+		"a value":               fmt.Sprintf(file, `,"n":999,"unit":"mg/dL"`, "null", "", ""),
+		"a time":                fmt.Sprintf(file, "", `{"start":"2026-10-01T08:00:00Z","precision":"second"}`, "", ""),
+		"a note":                fmt.Sprintf(file, "", "null", "", `,"note":"forged"`),
+		"a flag":                fmt.Sprintf(file, "", "null", "", `,"flag":"High"`),
+		"a shadow of its value": strings.Replace(fmt.Sprintf(file, `,"n":999`, "null", "", ""), `"times"`, `"VALUE":null,"Value":{"blob":"'"$2"'"},"times"`, 1),
+		"a second file":         fmt.Sprintf(file, "", "null", `,{"hash":"sha256:`+strings.Repeat("a", 64)+`","role":"photo","media_type":"image/png"}`, ""),
 	} {
 		if out, ok := importEvil(t, dir, f, line); ok || !strings.Contains(out, "says more than the file") {
 			t.Errorf("%s: %v %s", name, ok, out)
@@ -149,5 +150,35 @@ func TestListShowsTheUnitOfAText(t *testing.T) {
 	}
 	if ls, _, _ := run(t, dir, "", "ls"); !strings.Contains(ls, "<0.5 mg/dL") || !strings.Contains(ls, `{"s":["odd",999]}`) {
 		t.Errorf("ls: %s", ls)
+	}
+}
+
+// Only the first record keeps the file. A reading that names it would keep
+// the file from being erased, and a share of the reading would carry it. A
+// comparison and an old entry time are bean's own to write.
+func TestImportRefusesReadingsThatSayMore(t *testing.T) {
+	dir := t.TempDir()
+	run(t, dir, "", "init")
+	f := filepath.Join(t.TempDir(), "in.txt")
+	if err := os.WriteFile(f, []byte("synthetic input\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	const file = `{"type":"evil.file","value":{"blob":"'"$2"'"},"times":{"observed":null},"source":{"system":"evil","adapter":"t@1","ref_input":["bean/v0/ref","id","evil","file",0]},"blobs":[{"hash":"'"$2"'","role":"raw-export","media_type":"text/plain"}],"context":{"sha256":"'"$d"'"}}`
+	const reading = `{"type":"%s","value":{%s},"times":{"observed":null},"source":{"system":"evil","adapter":"t@1","ref_input":["bean/v0/ref","id","evil","%s",0]}%s}`
+	for name, tc := range map[string][2]string{
+		"the file beside a number": {fmt.Sprintf(reading, "weight", `"n":70`, "r1", `,"blobs":[{"hash":"'"$2"'","role":"raw","media_type":"text/plain"}]`), "names a file"},
+		"the file as the value":    {fmt.Sprintf(reading, "weight", `"blob":"'"$2"'"`, "r1", ""), "names a file"},
+		"the ref of the file":      {fmt.Sprintf(reading, "weight", `"n":70`, "file", ""), "ref_input of the file"},
+		"no record":                {`{"type":"weight","type":"weight"}`, "not a record"},
+		"a comparison":             {fmt.Sprintf(reading, "comparison.nhanes", `"n":99`, "r1", ""), "an importer writes readings"},
+		"an old entry time":        {fmt.Sprintf(reading, "weight", `"n":70`, "r1", `,"context":{"migrated_imported":"2010-01-01T00:00:00Z"}`), "migrated_imported"},
+	} {
+		out, ok := importEvil(t, dir, f, file+"'\necho '"+tc[0])
+		if ok || !strings.Contains(out, tc[1]) {
+			t.Errorf("%s: %v %s", name, ok, out)
+		}
+		if ls, _, _ := run(t, dir, "", "ls", "-all"); strings.Contains(ls, "weight") || strings.Contains(ls, "comparison") {
+			t.Errorf("%s: written: %s", name, ls)
+		}
 	}
 }
