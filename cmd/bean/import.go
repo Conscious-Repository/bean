@@ -196,12 +196,11 @@ func reviewLine(line []byte) string {
 	}
 	v := "no value"
 	switch {
+	case !plainValue(r.Value): // more than one value, or a field of another name
+		v = string(core.Canonical(r.Value))
+		delete(r.Value, "unit")
 	case r.Value["n"] != nil:
-		n, number := r.Value["n"].(float64)
-		if !number { // not a number at all: show it as it is written
-			v = string(core.Canonical(r.Value))
-			break
-		}
+		n := r.Value["n"].(float64) // plainValue says so
 		v = strconv.FormatFloat(n, 'g', -1, 64)
 		// The printed digits, 1.190 for 1.19, but only when they are the
 		// number that bean signs: a file can put any text there.
@@ -212,13 +211,14 @@ func reviewLine(line []byte) string {
 		v = fmt.Sprint(r.Value["s"])
 	case r.Value["b"] != nil:
 		v = fmt.Sprint(r.Value["b"])
+	case r.Value["blob"] != nil:
+		v = "file " + fmt.Sprint(r.Value["blob"])
 	default:
-		if c, _ := r.Context["lab_comment"].(string); strings.HasPrefix(strings.ToLower(c), "test not performed") {
+		if c, _ := r.Context["lab_comment"].(string); strings.HasPrefix(strings.ToLower(c), "test not performed") || strings.HasPrefix(strings.ToLower(c), "not performed") {
 			v = "not performed"
 		}
 	}
-	_, number := r.Value["n"].(float64)
-	if u, ok := r.Value["unit"].(string); ok && u != "" && (number || r.Value["n"] == nil) {
+	if u, ok := r.Value["unit"].(string); ok && u != "" {
 		v += " " + u
 	}
 	if f, ok := r.Context["flag"].(string); ok && f != "" {
@@ -232,6 +232,33 @@ func reviewLine(line []byte) string {
 		when = whenText(&core.Record{Observed: observed})
 	}
 	return when + "  " + r.Type + "  " + v
+}
+
+// plainValue reports whether a value is one of n, s, b and blob, each of
+// its own kind, with a unit or without. Any other value is shown whole.
+func plainValue(v map[string]any) bool {
+	values := 0
+	for k, x := range v {
+		ok := false
+		switch k {
+		case "n":
+			_, ok = x.(float64)
+			ok = ok || x == nil
+			values++
+		case "s", "blob":
+			_, ok = x.(string)
+			values++
+		case "b":
+			_, ok = x.(bool)
+			values++
+		case "unit":
+			_, ok = x.(string)
+		}
+		if !ok {
+			return false
+		}
+	}
+	return values < 2
 }
 
 // confirmed reads the person's answer: y or yes saves, anything else does

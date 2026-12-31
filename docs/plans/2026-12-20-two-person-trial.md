@@ -31,7 +31,7 @@ work=$(mktemp -d "$HOME/bean-trial.XXXXXXXX")
 cd "${work:?}"
 git clone https://github.com/Conscious-Repository/bean.git bean
 git clone https://github.com/Conscious-Repository/bean-courier.git courier
-git -C bean checkout --detach v0.8.13
+git -C bean checkout --detach v0.9.0
 git -C courier checkout --detach cmd/bean-deliver/v0.4.0
 mkdir bin
 go build -C bean -trimpath -o "$work/bin/" ./cmd/bean ./cmd/bean-import-csv
@@ -434,7 +434,7 @@ Inspect `TestRouteSend`, `TestStoreMixed`, `TestStoreRecovery` and `TestStoreDel
 
 | | |
 | --- | --- |
-| Builds | bean 0.9.0 from the release branch, with the Go code of 0.8.13. `bean-deliver` v0.4.0, `bean-packs` v0.2.0. Go 1.27.5 on macOS |
+| Builds | bean 0.9.0 from the release branch. The rounds ran first on the Go code of 0.8.13, and again on commit `64b6987`, with the first fixes of the audit. `bean-deliver` v0.4.0, `bean-packs` v0.2.0. Go 1.27.5 on macOS |
 | Card relay | `wss://nos.lol` |
 | Outside inbox and store | `wss://relay.nostr.com` and `https://nostr.download` |
 | Reference inbox | An open `bean-courier` that serves every key |

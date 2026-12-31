@@ -53,7 +53,7 @@ Prints your identity id and your signing key. It prints your identity words: the
 Adds one record about you. Prints its id.
 
 - `<type>` names what the record is, for example `food` or `symptom.headache`. Lowercase letters, digits, `_`, `-` and dots. See the [type vocabulary](../cmd/bean/vocabulary.md).
-- `<value>`: a number becomes `{"n": ...}`, `true`, `false`, `yes` or `no` becomes `{"b": ...}`, and anything else becomes text, `{"s": ...}`. Put text with spaces in quotes.
+- `<value>`: a number becomes `{"n": ...}`, `true`, `false`, `yes` or `no` becomes `{"b": ...}`, and anything else becomes text, `{"s": ...}`. Put text with spaces in quotes. A number is a plain decimal that bean can keep exactly. `1_000`, `0x10p2` and a number with too many digits are text, and are refused with `-unit`.
 
 | Flag | Meaning |
 |---|---|
@@ -78,7 +78,7 @@ Encrypts and stores a file, for example the PDF an import came from. Prints the 
 Keeps a provider file, then adds its readings. Runs `bean-import-<source>`, found next to `bean` or on `PATH`, for example `bean import lab -tz America/Chicago report.pdf`. In order, and it stops at the first failure:
 
 1. It copies the file privately, at most 256 MiB, works out the id the encrypted copy will have, and runs the importer on the copy. The importer's output goes to a private file, at most 1 GiB of readings plus 1 MiB. If the importer refuses the file, nothing is written.
-2. It checks the importer's first record: it must keep this file (`lab.report`, `apple-health.export`, `csv.file`, `reference.file`) and carry `source.ref_input`, not a ready-made `source.ref` or a `source.supersedes_ref`. It must pass the checks `append` makes of a record: its fields, its size, your key. If it does not, or you deleted that record before with `purge`, nothing is written, not even the file. A file you deleted stays deleted under any `-system`, on a copy whose `local/purged-refs.jsonl` remembers the deletion. A copy that only received the deletion by sync, and never held the record, stores the file again. A file kept under another archive type is not caught.
+2. It checks the importer's first record: it must keep this file (`lab.report`, `apple-health.export`, `csv.file`, `reference.file`) and carry `source.ref_input`, not a ready-made `source.ref` or a `source.supersedes_ref`. It may hold nothing beside the file: no value, time, note, flag or second file. It must pass the checks `append` makes of a record: its fields, its size, your key. If it does not, or you deleted that record before with `purge`, nothing is written, not even the file. A file you deleted stays deleted under any `-system`, on a copy whose `local/purged-refs.jsonl` remembers the deletion. A copy that only received the deletion by sync, and never held the record, stores the file again. A file kept under another archive type is not caught.
 3. It shows the readings, one line each (time, type, value as printed, unit, flag, note), and asks `Save <n> readings and keep the file? [y/N]`. Only `y` or `yes` goes on; anything else writes nothing. The review lists the first 300 readings, and counts the rest by type. `-yes` skips the review, for scripts. Without a terminal and without `-yes` it writes nothing and shows no value: it stops before the importer runs. The readings would land in a script's log or an AI assistant's context. A terminal is what the system says is one, on both ends: the review is printed and answered there. A closed input, `/dev/null` or a pipe on the output is not one.
 4. It stores the copy, encrypted, and reads it back. The bytes must match.
 5. It adds the first record and checks that the log keeps it. The record must be a current record of yours, about you, that names the blob and the file's SHA-256. The blob must still read back as the file. This check proves every record file, as `verify` does, because the object cache vouches for a file by its size and time.
@@ -520,7 +520,8 @@ Reads a CSV file with a header row. Column `value` is required. Column `time` (R
 It refuses the file, names the line, and writes nothing when:
 
 - a row has more or fewer fields than the header. An unquoted `1,234` or `72,5` is two fields; put such a number in quotes, and it is kept as text.
-- two column names are the same ignoring letter case and spaces at either end (`Value` and `value `), or a column is named `raw_time` or `unit`. The unit of every value comes from `-unit`: import the rows of each unit apart.
+- two column names are the same ignoring letter case and spaces at either end (`Value` and `value `).
+- a column is named `raw_time`, `raw_value`, `migrated_imported` or `unit`. The unit of every value comes from `-unit`: import the rows of each unit apart.
 - two rows have the same `id`. One id names one reading. Across files, a row whose id another file already used under the same `-system` is a `changed:` line when its time differs.
 - with `-blob` (so under `bean import`): a `time` that is not RFC 3339 with an offset. Also a `value` written as a number that cannot be stored exactly. Such a number has more digits than a float keeps (`0.30000000000000001`). Or it is a nonzero number that would be 0 (`1e-400`), or one too large (`1e17`, `9007199254740993`). An empty `time` is no time and is taken.
 

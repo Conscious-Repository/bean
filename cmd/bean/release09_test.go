@@ -49,19 +49,30 @@ func TestPipesInAForeignFolder(t *testing.T) {
 		}
 	}
 	// A copy of this log with a pipe among the files of its local/.
-	copied := t.TempDir()
-	if err := os.CopyFS(copied, os.DirFS(dir)); err != nil {
-		t.Fatal(err)
+	cases := [][]string{{"sync", src}, {"import-export", exp}}
+	for _, name := range []string{"holds.json", "identity", "identity-secret", "signing-key", "purged-refs.jsonl", "cache/objects"} {
+		copied := t.TempDir()
+		if err := os.CopyFS(copied, os.DirFS(dir)); err != nil {
+			t.Fatal(err)
+		}
+		pipe := filepath.Join(copied, "local", name)
+		_ = os.Remove(pipe)
+		if err := os.MkdirAll(filepath.Dir(pipe), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := syscall.Mkfifo(pipe, 0o600); err != nil {
+			t.Skip(err)
+		}
+		cases = append(cases, []string{"sync", copied})
 	}
-	if err := syscall.Mkfifo(filepath.Join(copied, "local", "holds.json"), 0o600); err != nil {
-		t.Skip(err)
-	}
-	for _, args := range [][]string{{"sync", src}, {"sync", copied}, {"import-export", exp}} {
+	for _, args := range cases {
 		done := make(chan string, 1)
 		go func() { _, errs, code := run(t, dir, "", args...); done <- strings.Repeat("ok", 1-min(code, 1)) + errs }()
 		select {
 		case got := <-done:
-			if strings.HasPrefix(got, "ok") {
+			// Of a log's own local/, sync may pass over a pipe that it does
+			// not need. The other two folders are no log and no export.
+			if (args[1] == src || args[1] == exp) && strings.HasPrefix(got, "ok") {
 				t.Errorf("%v: accepted", args)
 			}
 		case <-time.After(20 * time.Second):
@@ -132,7 +143,11 @@ func TestListShowsTheUnitOfAText(t *testing.T) {
 	if _, errs, code := run(t, dir, in, "append"); code != 0 {
 		t.Fatal(errs)
 	}
-	if ls, _, _ := run(t, dir, "", "ls"); !strings.Contains(ls, "<0.5 mg/dL") {
+	in = `{"type":"lab.crp","value":{"s":["odd",999]},"times":{"observed":null},"source":{"system":"x","adapter":"t@1","ref":null}}` + "\n"
+	if _, errs, code := run(t, dir, in, "append"); code != 0 {
+		t.Fatal(errs)
+	}
+	if ls, _, _ := run(t, dir, "", "ls"); !strings.Contains(ls, "<0.5 mg/dL") || !strings.Contains(ls, `{"s":["odd",999]}`) {
 		t.Errorf("ls: %s", ls)
 	}
 }

@@ -127,7 +127,7 @@ type cached struct {
 
 func (s *Store) readObjCache() map[string]cached {
 	out := map[string]cached{}
-	f, err := os.Open(s.path(fileObjCache))
+	f, err := openLocalFile(s.path(fileObjCache))
 	if err != nil {
 		return out
 	}

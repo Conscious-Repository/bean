@@ -93,7 +93,7 @@ Then change places: Ana shares, and Ben answers.
 
 ## Or send through a courier (`bean-deliver`)
 
-**Both need `bean-deliver` v0.3.0 or later.** Version 0.2.0 refuses a hybrid address and a package sealed to it.
+**Both need `bean-deliver` v0.4.0 or later.** An older version does not read what v0.4.0 sends by a separate inbox or store.
 
 Instead of passing `.bean` files manually, two peers can route sealed packages and replies through any [bean-courier](https://github.com/Conscious-Repository/bean-courier) host using `bean-deliver`. `bean` stays offline; `bean-deliver` handles only sealed bytes and encrypted notices.
 

@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -176,6 +177,11 @@ func (s *Store) Init(key NewKey) (string, []string, error) {
 	if _, err := writeIfAbsent(s.path(PathOf(id)), bytes, 0o600); err != nil {
 		return "", nil, err
 	}
+	// Empty until a file is kept. A backup copies objects/ and blobs/, and cp
+	// fails on a folder that is not there.
+	if err := os.MkdirAll(s.path("blobs"), 0o700); err != nil {
+		return "", nil, err
+	}
 	if err := writeFileAtomic(s.path(fileSecret), []byte(hex.EncodeToString(secret)+"\n"), 0o600); err != nil {
 		return "", nil, err
 	}
@@ -230,7 +236,7 @@ func (s *Store) writeHolds(h map[string]Hold) error {
 
 func (s *Store) readPurgedRefs() (map[string]bool, error) {
 	out := map[string]bool{}
-	f, err := os.Open(s.path(filePurgedRef))
+	f, err := openLocalFile(s.path(filePurgedRef))
 	if errors.Is(err, os.ErrNotExist) {
 		return out, nil
 	}
@@ -400,6 +406,15 @@ func (s *Store) loadReadOnly() (*Loaded, error) { return s.loadWith(false, true)
 // readLocalFile reads a file of local/. A pipe there would hold the read for
 // good, so it is refused before it is opened.
 func readLocalFile(p string) ([]byte, error) {
+	f, err := openLocalFile(p)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return io.ReadAll(f)
+}
+
+func openLocalFile(p string) (*os.File, error) {
 	info, err := os.Stat(p)
 	if err != nil {
 		return nil, err
@@ -407,7 +422,7 @@ func readLocalFile(p string) ([]byte, error) {
 	if !info.Mode().IsRegular() {
 		return nil, errors.New("bad path: not a plain file: " + p)
 	}
-	return os.ReadFile(p)
+	return os.Open(p)
 }
 
 // moveFile renames from to to. A rename of two hard links to one file does

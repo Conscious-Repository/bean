@@ -26,7 +26,6 @@ What bean does not do well today, said out loud. [ROADMAP.md](ROADMAP.md) says w
   - Purging a correction brings the older value back. `-corrections` cannot tell an older report from a newer one.
   - Two current records with one ref migrate as one: the other is counted as left out, but `migrate -list` does not show it.
   - While a purge with an erased target exists, undoing another deletion keeps its purged ref, so a later import of that reading is skipped.
-  - `stats` fails on values whose sum overflows.
   - Importers: a day-precision date lands in the wrong local day, and a note line can become a lab value (DECISIONS 201).
 - From the seventh to thirteenth audits (DECISIONS 203 to 229):
   - `sync` proves every file of this copy on each run, which costs about as much as `verify`.

@@ -263,7 +263,12 @@ func Value(r *core.Record) string {
 			out += " " + u
 		}
 	case v["s"] != nil:
-		out, _ = v["s"].(string)
+		text, isText := v["s"].(string)
+		if !isText {
+			out = string(core.Canonical(v))
+			break
+		}
+		out = text
 		if u, ok := v["unit"].(string); ok && u != "" {
 			out += " " + u // a lab's <0.5 mg/dL
 		}

@@ -866,4 +866,12 @@ Source: a fourth lap, on the merged loop, measured against what bean is for: the
    - **Plain decimals.** `SameDecimal` took `141/2`, `0o100` and `7_0.5`. Now it takes a plain decimal only.
    - **A text with a unit.** `ls`, `share` and `check-bundle` dropped the unit of `<0.5 mg/dL`. Now they show it.
    - **Smaller.** A hard link is moved like any file. A pipe in `local/` holds nothing. A file name with control characters shows safely. Samoa had no 2011-12-30.
+   - **Any other value.** A value that is a file, that is two values, or that has a field of another name shows whole in the review.
    - **Documents.** The README did not name `bean gc`, which erases on one copy what was deleted on another.
+
+393. **The fourth lap (2026-12-31).** A fourth reviewer joined, who reads the delivery side as the author of Nostr would.
+   - **A value that is not text.** `ls`, `share` and `check-bundle` showed `{"s": [...]}` as a blank. Now they show it as it is written.
+   - **The review of an import.** It said "no value" for a value of another shape, such as `{"systolic": 180}`. Now it shows every such value whole.
+   - **A pipe in `local/`.** Two more files were opened without a check. Now none is.
+   - **A backup of a new log.** `bean init` now makes an empty `blobs/`, so that the `cp` line of the guide does not fail.
+   - **Documents.** The guides now name `bean-deliver` v0.4.0, and the roadmap and the known gaps say what is so today.
