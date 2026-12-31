@@ -136,28 +136,21 @@ func reviewReadings(w io.Writer, archive map[string]any, rd *bufio.Reader) (int,
 }
 
 // oddField names a field that the review line reads and that has another
-// form than a record's, or "". The line would leave such a field out.
+// form than a record's, or "". The line would leave such a field out, and
+// bean would refuse the record only after it kept the file.
 func oddField(r map[string]any) string {
 	if typ, ok := r["type"].(string); !ok || typ == "" {
 		return "type"
 	}
-	if _, ok := r["value"].(map[string]any); !ok && r["value"] != nil {
+	if v, has := r["value"]; has && object(v) == nil {
 		return "value"
 	}
 	times, ok := r["times"].(map[string]any)
 	if !ok && r["times"] != nil {
 		return "times"
 	}
-	observed, ok := times["observed"].(map[string]any)
-	if !ok && times["observed"] != nil {
+	if v := times["observed"]; v != nil && core.CheckObserved(v) != nil {
 		return "times.observed"
-	}
-	for _, k := range []string{"start", "end", "precision"} {
-		if v, has := observed[k]; has {
-			if _, ok := v.(string); !ok {
-				return "times.observed." + k
-			}
-		}
 	}
 	return ""
 }

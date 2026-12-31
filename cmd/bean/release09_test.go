@@ -246,7 +246,11 @@ func TestReviewRefusesOddForms(t *testing.T) {
 		`{"type":"weight","value":["a",1]}`:         "value",
 		`{"type":"weight","times":"now"}`:           "times",
 		`{"type":"weight","times":{"observed":""}}`: "times.observed",
-		`{"type":"weight","times":{"observed":{"start":"2026-10-01T08:00:00Z","end":7,"precision":"second"}}}`: "times.observed.end",
+		`{"type":"weight","times":{"observed":{"start":"2026-10-01T08:00:00Z","end":7,"precision":"second"}}}`: "times.observed",
+		`{"type":"weight","times":{"observed":{"start":"2026-10-01T08:00:00Z","precision":"hidden words"}}}`:   "times.observed",
+		`{"type":"weight","times":{"observed":{"start":"2026-10-01T08:00:00Z","precision":["day"]}}}`:          "times.observed",
+		`{"type":"weight","times":{"observed":{"start":"2026-10-01T08:00:00Z"}}}`:                              "times.observed",
+		`{"type":"weight","value":null}`: "value",
 	} {
 		_, err := reviewReadings(io.Discard, nil, bufio.NewReader(strings.NewReader(in+"\n")))
 		if err == nil || !strings.Contains(err.Error(), "has a "+field+" of another form") {

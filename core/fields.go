@@ -351,6 +351,10 @@ func ParseTime(s string) (time.Time, bool) {
 	return t, err == nil
 }
 
+// CheckObserved reports why a times.observed that is not null is not one
+// of SPEC.md 3.5, or nil.
+func CheckObserved(v any) error { return checkInterval(v) }
+
 func checkInterval(v any) error {
 	obj, ok := v.(map[string]any)
 	if !ok {
