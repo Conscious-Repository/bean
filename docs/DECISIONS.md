@@ -817,3 +817,11 @@ Source: a fourth lap, on the merged loop, measured against what bean is for: the
    - Keep the default for the reference inbox. Only the sender can choose a fresh key for one connection. A relay refusal never switches modes.
    - Require a matching positive AUTH reply before publishing. Keep any upload key on failure. Check reader access separately.
    - Two synthetic roles exchanged a share and reply through outside services. Their card relay was local. All six checks with two people remain open.
+
+387. **A trial with two people is no gate for 0.9 (2026-12-31).** This narrows 376 (b), (g) and (h), and 384 to 386.
+   - **The owner's words.** "Remove the two person test blocker". He said that he has done this test with a peer, and can do more once 0.9 locks.
+   - **On record.** Two users ran a share, a signed reply and a take-back through the live host on 2026-12-01 (368). That was before hybrid encryption, separate stores and signed routes.
+   - **Choice.** One person runs the six checks of 376 (g) in both roles, with made-up records. The checks themselves stay, with the path that runs no server software of this project.
+   - **What the notes may claim.** One person ran both roles of the six checks. Two people ran the earlier exchange. The notes never join the two into one claim.
+   - **Not shown.** Two people who each choose their services, and a check by voice on the hybrid path. More runs with two people follow the release.
+   - No code changes. This is no word for a tag or a release.

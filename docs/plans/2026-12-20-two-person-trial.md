@@ -7,14 +7,16 @@
 - **Effort:** high
 - **Owns:** R1: this plan, docs/ROADMAP.md and docs/DECISIONS.md
 
-Build 6 of [decision 376](../DECISIONS.md). Keep the [six release checks](../ROADMAP.md#now-toward-09) open until two people run them.
+Build 6 of [decision 376](../DECISIONS.md). For 0.9, one person runs the [six release checks](../ROADMAP.md#now-toward-09) in both roles ([decision 387](../DECISIONS.md)).
+Label those results solo. A run with two people follows the release and gates nothing in 0.9.
 Use made-up data throughout. No change to the protocol, no default operators and no need for a main Nostr identity.
 
 | Phase | Work | Check | Status |
 | --- | --- | --- | --- |
 | R1 | Rehearse both sides on one machine | Four exchanges on loopback and the named tests below | Local only |
 | R2 | Choose services and try them with disposable keys | Operator statements and observed results | Open |
-| R3 | Two people, first across services, then wholly on third-party services | Both private reports, including failures | Open |
+| R3 | One person in both roles, first across services, then wholly on third-party services | One private report, labelled solo, including failures | Open |
+| R4 | After 0.9: two people repeat R3 | Both private reports, including failures | Not a gate |
 
 ## One person first
 
@@ -49,11 +51,11 @@ Run the [controlled checks](#controlled-checks) too. A solo rehearsal can end he
 ## Before going live
 
 Each person decides separately whether to proceed. Each can stop at any step. Read [exit](#exit-even-on-failure) first.
-Two people use fresh test keys on separate devices.
+In R4, two people use fresh test keys on separate devices.
 
-**Optional solo walk-through.** Open separate owner and guest terminals. Repeat setup in each. Keep each role's folder and variables in its own terminal.
+**Solo run, for 0.9.** Open separate owner and guest terminals. Repeat setup in each. Keep each role's folder and variables in its own terminal.
 At a handoff, switch terminals. Compare against the original key, words, address, record ID and file digest shown by the sending role.
-For a call, read the other role's original output directly. Mark voice verification and independent choices pending.
+For a call, read the other role's original output directly. Mark voice verification and independent choices as not shown.
 On one device, disconnect or reconnect both roles together. Label every observation solo. Never sign for a second person.
 This still requires suitable live services. The loopback tests above require none.
 
@@ -445,6 +447,6 @@ Keep signed record IDs and file hashes for private comparison. Omit secrets. Nev
 | Old package, hybrid exchange and classical prompts | | | Open |
 | Six controlled failures and recovery | | | Open |
 
-The same two participants confirm their reports for all six rows. Witnessing means seeing the named test run and its outcome.
+In R3 one person fills both columns, labelled solo. In R4 the same two participants confirm their reports for all six rows. Witnessing means seeing the named test run and its outcome.
 A report cannot prove that two people were there. Keep solo results separate. Name the services used and any unresolved gaps.
 A successful exchange cannot prove who controls a service, what code it ran or whether two operators are independent.

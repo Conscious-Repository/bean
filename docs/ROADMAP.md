@@ -6,7 +6,7 @@ This file is the one place for open paths: what bean does now, what comes next, 
 
 ## Now: toward 0.9
 
-**What 0.9 is now (DECISIONS 376).** On 2026-12-14 the owner adopted a revised brief: "Yes, this is the new canonical 0.9." 0.9 waits until two people exchange sealed records across infrastructure that each person chose. One path runs no server software of this project: a third-party relay and a separate Blossom store. New shares and replies use hybrid post-quantum encryption by default, before that trial. A second host under the same operator shows a choice of host. It does not show that others can join with what they already run.
+**What 0.9 is now (DECISIONS 376, narrowed by 387).** On 2026-12-14 the owner adopted a revised brief: "Yes, this is the new canonical 0.9." Since 2026-12-31 a trial with two people is no gate for 0.9. One person runs the six checks in both roles, with made-up records. One path runs no server software of this project: a third-party relay and a separate Blossom store. New shares and replies use hybrid post-quantum encryption by default, before that trial. A second host under the same operator shows a choice of host. It does not show that others can join with what they already run.
 
 - **Hybrid encryption.** For a reader with only a classical address, the send stops first. The person can allow one exception, for one exchange. It is never saved, and never passes to a later reply or an ongoing share. A send with no person present waits for a decision. Old keys still read old packages. A contact known as hybrid never goes back to classical with no word.
 - **The first send.** A send may start from a public key and records that the key signed. A destination is never guessed. Two peers need no shared secret of a host. The secret path of a host is never published.
@@ -17,7 +17,7 @@ This file is the one place for open paths: what bean does now, what comes next, 
 
 **Released on 2026-12-15.** [bean 0.8.13](https://github.com/Conscious-Repository/bean/releases/tag/v0.8.13) makes hybrid reader keys. [`cmd/bean-deliver/v0.3.0`](https://github.com/Conscious-Repository/bean-courier/tree/4bdb0ca5268a7eddff765f6a719c6aacb3906c9e/cmd/bean-deliver) reads the new addresses and refuses a classical package for a hybrid pin. Both peers [upgrade together](../UPGRADING.md#0813-2026-12-15). The host stays the same.
 
-The [hybrid plan](plans/2026-12-14-hybrid-encryption.md) was build 1. Two test peers exchanged a sealed share and a signed reply on loopback. The trial with two people remains open.
+The [hybrid plan](plans/2026-12-14-hybrid-encryption.md) was build 1. Two test peers exchanged a sealed share and a signed reply on loopback.
 
 **To build, in order (DECISIONS 376 (j)).** Each build gets its own design and review. A build that has a design gets a plan in [plans/](plans/), and its row names it (DECISIONS 377). A person or an assistant can run a plan, one phase at a time.
 
@@ -27,12 +27,12 @@ The [hybrid plan](plans/2026-12-14-hybrid-encryption.md) was build 1. Two test p
 | 3 | Put the receiving relay on the signed card. | [Courier plan](https://github.com/Conscious-Repository/bean-courier/blob/64cd1de844a7b967ebcb3a0cbd83911daf86cd80/docs/plans/2026-12-17-signed-route.md) | Each reader can choose a different inbox. The sender checks the signed route against the pin and an independent relay choice. |
 | 4 | A list of requests and a block list. | [Courier plan](https://github.com/Conscious-Repository/bean-courier/blob/fa549d43a56dde764ed6dfba0c0ddbac4e589caf/docs/plans/2026-12-17-requests-and-blocks.md) | The reader can inspect unpinned sender keys without fetching packages. A block wins over a pin in that folder. Older readers ignore blocks. |
 | 5 | An open mode of the reference host, beside the closed mode of today, with a new public statement. | [Courier plan](https://github.com/Conscious-Repository/bean-courier/blob/da608b6e639fba4a94386d79f8a6e9c931572381/docs/plans/2026-12-20-open-host.md) | Source build only. Anyone can submit notices for hosted keys. Only their reader can request them after AUTH. Files are public by hash. Uploads need separate permission. |
-| 6 | The trial of the release evidence, and its failures. | [Two-person trial](plans/2026-12-20-two-person-trial.md) | The guide checks public store replies, read-back and an optional fresh sender key for an outside inbox. Both live rounds and the six checks with two people remain open. |
+| 6 | The trial of the release evidence, and its failures. | [Trial guide](plans/2026-12-20-two-person-trial.md) | One person runs both roles (DECISIONS 387). The guide checks public store replies, read-back and an optional fresh sender key for an outside inbox. Both live rounds and the six checks remain open. |
 | 7 | Last, the reuse of a Nostr identity: the main identity signs one pointer to a separate delivery key. No test needs it. | not written | |
 
 Cut with no test failing: a remote signer (NIP-46), an invitation or a QR code, and publishing kind 10050. A pin records how it was checked: by voice, or by an entered key. A pin of a key alone never prints "verified".
 
-**The release evidence (DECISIONS 376 (g)).** Made-up records, two real people, and the versions, settings, results and failures on record. All six are still to be shown.
+**The release evidence (DECISIONS 376 (g), 387).** Made-up records, one person in both roles, and the versions, settings, results and failures on record. All six are still to be shown.
 
 | Test | Passing result |
 |---|---|
@@ -43,7 +43,7 @@ Cut with no test failing: a remote signer (NIP-46), an invitation or a QR code, 
 | Encryption migration | An old package reads. New shares and replies are hybrid. Each classical send asks again. A hybrid contact never goes back silently. |
 | Failure handling | A missing protection, a lost blob, a refused upload, a changed key, a wrong digest, and no delete. |
 
-The owner receives on the reference host, and the second person on the third-party stack. One more run stays wholly inside that stack. The notes of 0.9 may claim a round trip through a named third-party relay and Blossom store. They never claim that the operators are independent. Of a key-only pin they say: this key signed this address, heard from a named relay at a named time.
+The owner role receives on the reference host, and the guest role on the third-party stack. One more run stays wholly inside that stack. The notes of 0.9 may claim a round trip through a named third-party relay and Blossom store. They say that one person ran both roles. They never claim that the operators are independent. Of a key-only pin they say: this key signed this address, heard from a named relay at a named time.
 
 **Waits for the review of 1.0.** Forward secrecy, signatures that resist a quantum computer, and the move of old signatures. **Deferred:** a publisher of personal packs, and a port to a home server.
 
@@ -70,7 +70,7 @@ The owner receives on the reference host, and the second person on the third-par
 
 Candidates for a client that talks to a network, none of them audited (DECISIONS 359). Outside a trial on one machine, it refuses to dial loopback, private and CGNAT (`100.64.0.0/10`) addresses. It ignores proxy variables, and it caps the size of a response. Its tests play recorded HTTP exchanges for an outage, a timeout and a replay. A host carrying personal packages deletes a package 7 days after its upload, and keeps no list of readers (DECISIONS 358, 365). Stateless signed capability tokens for fetch and delete are one candidate (DECISIONS 359).
 
-**Live two-person run on real relays and Blossom hosts.** A first live test passed on 2026-12-01: two users ran a share, a signed reply and a take-back through the live host (DECISIONS 368). Left: the six tests of the release evidence above, after the builds before them (DECISIONS 376). The second person needs no host of their own. Record where each person needed help and what failed.
+**Live two-person run on real relays and Blossom hosts.** A first live test passed on 2026-12-01: two users ran a share, a signed reply and a take-back through the live host (DECISIONS 368). That run came before hybrid encryption, and used the reference host only. It meets the need for a second person in 0.9 (DECISIONS 387). More runs with two people follow the release, and gate nothing in 0.9.
 
 **Start with one relay (DECISIONS 381).** A person who knows one relay can look for pack announcements before they know a publisher. The [reader release](EXTERNAL-PACKS.md#start-with-one-relay) `cmd/bean-packs/v0.2.0` includes `browse` and `find -keep`.
 
@@ -82,7 +82,7 @@ The same path could later carry a pack built from voluntary contributions. [The 
 
 **Public trial, 2026-12-15 (DECISIONS 383).** One relay returned all 13 [signed announcements](EXTERNAL-PACKS.md#find-and-fetch-with-bean-packs) to a fresh reader with no keys. After a separate key check, the reader kept one event and fetched the pack from a chosen HTTPS host. A second program reproduced both synthetic comparisons offline and checked the link without the reader's file.
 
-The local trial also covered two publishers of one file and a separate Blossom mirror. The [operator check](../examples/pack-host/README.md#from-a-stele-rehearsal-to-a-publisher-key) compares the signed file with the reviewed draft. These tests cover public packs. The two-person private exchange above still needs its own trial.
+The local trial also covered two publishers of one file and a separate Blossom mirror. The [operator check](../examples/pack-host/README.md#from-a-stele-rehearsal-to-a-publisher-key) compares the signed file with the reviewed draft. These tests cover public packs. The private exchange has the six checks above.
 
 **Public pack discovery for 0.9 (DECISIONS 369, 371).** The first release of `bean-packs` was `cmd/bean-packs/v0.1.0`. The tag `cmd/bean-packs/v0.1.1` builds with Go 1.27.5. Each part of the acceptance test of 369 (d) has a test. `make accept` compares offline with a named release of bean. The other tests run on loopback in `make check`.
 
@@ -90,7 +90,7 @@ The local trial also covered two publishers of one file and a separate Blossom m
 
 ## Next: 0.9, then the lock
 
-**0.9 is the feature-complete beta (DECISIONS 360, replacing 342; narrowed by 369 and 376).** By 0.9, a person with a terminal can import, compare with a local or hosted pack, and optionally discover peers on Nostr. They can discover public reference packs through a separate network client, select and fetch them by digest, and compare offline. They can run 1:1 and ongoing sealed sharing and replies over Nostr relays and Blossom, with passphrase-protected reader key files. New shares and replies use hybrid post-quantum encryption by default. Two real people prove this loop live, across infrastructure that each chose. One path runs no server software of this project. bean itself stays offline.
+**0.9 is the feature-complete beta (DECISIONS 360, replacing 342; narrowed by 369, 376 and 387).** By 0.9, a person with a terminal can import, compare with a local or hosted pack, and optionally discover peers on Nostr. They can discover public reference packs through a separate network client, select and fetch them by digest, and compare offline. They can run 1:1 and ongoing sealed sharing and replies over Nostr relays and Blossom, with passphrase-protected reader key files. New shares and replies use hybrid post-quantum encryption by default. Two people ran a live share and reply on 2026-12-01. One person then runs the six release checks in both roles. One path runs no server software of this project. bean itself stays offline.
 
 **0.9 to 1.0 is bake time and the format lock.** Real use on 0.9 tests whether any record, bundle, seal or reply field is missing before the formats freeze. The host for delivery comes before the lock. A lock does not change it, since a host reads no format that locks (DECISIONS 366). **1.0 is the owner's word that the formats lock** ([CORE.md](../CORE.md) section 6, DECISIONS 343), with Nostr relay and Blossom sharing proven end-to-end. There is no clock.
 
