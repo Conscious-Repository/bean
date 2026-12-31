@@ -44,7 +44,19 @@ A record that is carried forward can get a new id and a new signature. The relea
 
 ## Changes
 
-### Public pack discovery with bean-packs v0.2.0 and signed links in this checkout
+### 0.9.0
+
+The feature-complete beta. **The program is the same as 0.8.13**, apart from the version that it prints and writes in `source.adapter`. A log, a package and a key file from 0.8.13 need no change. From an earlier release, follow [0.8.13](#0813-2026-12-15).
+
+**Update the delivery client.** Both peers need [`bean-deliver` v0.4.0](https://github.com/Conscious-Repository/bean-courier/tree/cmd/bean-deliver/v0.4.0/cmd/bean-deliver) to choose separate inboxes and stores. Older clients ignore a local block.
+
+**What was shown before this release.** One person ran the [six checks](docs/plans/2026-12-20-two-person-trial.md#results-one-person-2026-12-31) in both roles, with made-up records. One round went through a third-party relay (`relay.nostr.com`) and Blossom store (`nostr.download`), with no server software of this project. No claim is made that their operators are independent of each other. Two people ran an earlier exchange on 2026-12-01, on the reference host only.
+
+**What was not shown.** Two people who each choose their own services. A check of the words by voice with hybrid addresses. A live upload to the open reference host, which is tested on loopback only.
+
+The record format is still a draft. It locks at 1.0. The [promise above](#if-the-format-changes-before-10) holds until then.
+
+### Public pack discovery with bean-packs v0.2.0 and signed links (2026-12-15)
 
 **Refresh the rules for an assistant.** Copy rules 6 and 7 of [ONBOARDING.md](docs/ONBOARDING.md) again. You choose the relay, publisher and host separately. Saving an event requires its full ID and a separate request. [Install the reader](docs/EXTERNAL-PACKS.md#find-and-fetch-with-bean-packs) at `cmd/bean-packs/v0.2.0` for `browse` and `find -keep`.
 

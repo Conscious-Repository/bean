@@ -834,3 +834,10 @@ Source: a fourth lap, on the merged loop, measured against what bean is for: the
    - FIRST-RUN.md and ONBOARDING.md told people to wait for a client that was released on 2026-12-15. They now name v0.3.0.
    - **Tested.** On 2026-12-31 one person ran both roles, with made-up records and new keys. A share and a signed reply went both ways through a relay, a store and a card relay that this project does not run. Three of four public stores refused the file type or the upload.
    - **Left.** No tool carries records to a new format, since no change is planned. A change must bring one, with a test on records typed by hand.
+
+389. **0.9.0 is 0.8.13 with its evidence (2026-12-31).** This closes build 6 of 376.
+   - **The owner's words.** Asked whether to run the checks and bring 0.9 to the point of release: "do the first 2, and then have Neon audit a couple more times".
+   - **Shown.** One person ran the six checks in both roles. The [results](plans/2026-12-20-two-person-trial.md#results-one-person-2026-12-31) name the versions, the services, the failures and the gap.
+   - **No code changes.** Only `Version` moves. The number says that the set of features is complete and was tried end to end.
+   - **The gap stays open.** A live upload to the open reference host needs its write line. An assistant never types one. It gates nothing: a sender can use any store.
+   - This is no word for the tag or the release.

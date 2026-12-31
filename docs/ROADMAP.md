@@ -26,13 +26,13 @@ The [hybrid plan](plans/2026-12-14-hybrid-encryption.md) was build 1. Two test p
 | 2 | Name the store in a sealed notice and fetch from it. | [Courier plan](https://github.com/Conscious-Repository/bean-courier/blob/ca5e3778ea84828b5bd6101b1c906742d9e113f9/docs/plans/2026-12-16-named-store.md) | The sender chooses a writable store. The reader approves its exact origin. The two peers still need a shared relay. |
 | 3 | Put the receiving relay on the signed card. | [Courier plan](https://github.com/Conscious-Repository/bean-courier/blob/64cd1de844a7b967ebcb3a0cbd83911daf86cd80/docs/plans/2026-12-17-signed-route.md) | Each reader can choose a different inbox. The sender checks the signed route against the pin and an independent relay choice. |
 | 4 | A list of requests and a block list. | [Courier plan](https://github.com/Conscious-Repository/bean-courier/blob/fa549d43a56dde764ed6dfba0c0ddbac4e589caf/docs/plans/2026-12-17-requests-and-blocks.md) | The reader can inspect unpinned sender keys without fetching packages. A block wins over a pin in that folder. Older readers ignore blocks. |
-| 5 | An open mode of the reference host, beside the closed mode of today, with a new public statement. | [Courier plan](https://github.com/Conscious-Repository/bean-courier/blob/da608b6e639fba4a94386d79f8a6e9c931572381/docs/plans/2026-12-20-open-host.md) | Source build only. Anyone can submit notices for hosted keys. Only their reader can request them after AUTH. Files are public by hash. Uploads need separate permission. |
-| 6 | The trial of the release evidence, and its failures. | [Trial guide](plans/2026-12-20-two-person-trial.md) | One person runs both roles (DECISIONS 387). The guide checks public store replies, read-back and an optional fresh sender key for an outside inbox. Both live rounds and the six checks remain open. |
+| 5 | An open mode of the reference host, beside the closed mode of today, with a new public statement. | [Courier plan](https://github.com/Conscious-Repository/bean-courier/blob/da608b6e639fba4a94386d79f8a6e9c931572381/docs/plans/2026-12-20-open-host.md) | Live since 2026-12-22. Anyone can submit notices for hosted keys. Only their reader can request them after AUTH. Files are public by hash. Uploads need separate permission. |
+| 6 | The trial of the release evidence, and its failures. | [Trial guide](plans/2026-12-20-two-person-trial.md) | One person runs both roles (DECISIONS 387). The guide checks public store replies, read-back and an optional fresh sender key for an outside inbox. Both live rounds and the six checks passed on 2026-12-31. |
 | 7 | Last, the reuse of a Nostr identity: the main identity signs one pointer to a separate delivery key. No test needs it. | not written | |
 
 Cut with no test failing: a remote signer (NIP-46), an invitation or a QR code, and publishing kind 10050. A pin records how it was checked: by voice, or by an entered key. A pin of a key alone never prints "verified".
 
-**The release evidence (DECISIONS 376 (g), 387).** Made-up records, one person in both roles, and the versions, settings, results and failures on record. All six are still to be shown.
+**The release evidence (DECISIONS 376 (g), 387).** Made-up records, one person in both roles, and the versions, settings, results and failures on record. [All six passed on 2026-12-31](plans/2026-12-20-two-person-trial.md#results-one-person-2026-12-31), with one gap: no live upload to the open reference host.
 
 | Test | Passing result |
 |---|---|
@@ -86,7 +86,7 @@ The local trial also covered two publishers of one file and a separate Blossom m
 
 **Public pack discovery for 0.9 (DECISIONS 369, 371).** The first release of `bean-packs` was `cmd/bean-packs/v0.1.0`. The tag `cmd/bean-packs/v0.1.1` builds with Go 1.27.5. Each part of the acceptance test of 369 (d) has a test. `make accept` compares offline with a named release of bean. The other tests run on loopback in `make check`.
 
-**Left for 0.9.** Release the reader with both commands. The owner decides whether to require `accept` on the reader's repository. At the release of 0.9, point `make accept` at that release in place of v0.8.9. A second independent publisher stays a milestone and gates nothing.
+**Left for 0.9.** The reader is released with both commands. The owner decides whether to require `accept` on the reader's repository. At the release of 0.9, point `make accept` at that release in place of v0.8.9. A second independent publisher stays a milestone and gates nothing.
 
 ## Next: 0.9, then the lock
 

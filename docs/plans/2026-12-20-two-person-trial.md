@@ -14,8 +14,8 @@ Use made-up data throughout. No change to the protocol, no default operators and
 | Phase | Work | Check | Status |
 | --- | --- | --- | --- |
 | R1 | Rehearse both sides on one machine | Four exchanges on loopback and the named tests below | Local only |
-| R2 | Choose services and try them with disposable keys | Operator statements and observed results | Open |
-| R3 | One person in both roles, first across services, then wholly on third-party services | One private report, labelled solo, including failures | Open |
+| R2 | Choose services and try them with disposable keys | Operator statements and observed results | Done on 2026-12-31 for one relay and one store, in use |
+| R3 | One person in both roles, first across services, then wholly on third-party services | One report, labelled solo, including failures | [Done](#results-one-person-2026-12-31), with one gap |
 | R4 | After 0.9: two people repeat R3 | Both private reports, including failures | Not a gate |
 
 ## One person first
@@ -427,6 +427,40 @@ The `TestDisposable` cases cover per-send choice, key separation, rejected hands
 `TestRouteRefusal` also checks failed reader AUTH with no fallback. `TestSendRefusesAClassicalPackageForAHybridPin` checks an existing pin.
 Inspect `TestRouteSend`, `TestStoreMixed`, `TestStoreRecovery` and `TestStoreDelete` for what remains to retry.
 `TestRequests` and `TestBlockDelivery` count store traffic locally. `TestOpenInbox` covers the reference implementation only.
+
+## Results: one person, 2026-12-31
+
+**Solo.** One operator ran both roles on one machine, through a script that typed at each program's terminal. The script read the words of one role to the other. No voice check took place. All records were made up, and each round used new keys.
+
+| | |
+| --- | --- |
+| Builds | bean 0.9.0 from the release branch, with the Go code of 0.8.13. `bean-deliver` v0.4.0, `bean-packs` v0.2.0. Go 1.27.5 on macOS |
+| Card relay | `wss://nos.lol` |
+| Outside inbox and store | `wss://relay.nostr.com` and `https://nostr.download` |
+| Reference inbox | An open `bean-courier` that serves every key |
+| Sender AUTH | None, the default |
+
+| Check | Result |
+| --- | --- |
+| Reference path | Passed. A pack was found through one relay, fetched and checked by its digest. The offline comparison gave 64.4 from 346 values. The share, the signed reply and one later share under a permission arrived. |
+| Different couriers | Passed. The owner received on the reference inbox and the guest on the outside one. A send with no card failed and uploaded nothing. The same send worked after the card. |
+| Independent stack | Passed. A share and a signed reply used outside services only. |
+| Recipient control | Passed. A request showed with no fetch. An unknown key, a blocked pin and an unapproved store each left no file. |
+| Encryption migration | Passed in the [controlled checks](#controlled-checks). Each live share and reply says `mlkem768x25519`. |
+| Failure handling | Passed in the controlled checks. |
+
+All controlled checks passed with no skip. They include the four exchanges on loopback and the package of 0.8.12.
+
+**Failures and stops.**
+- The first try of round one stopped at `block add`. The script typed the key where the program asks for the passphrase. The file was taken back, and the round began again with new keys.
+- Three of four public stores refused the upload in an earlier trial that day. They answered 400, 401 and 415. Nothing was sent.
+- One of six public relays gave no answer after the reader signed in.
+
+**The gap.** Both roles uploaded to the outside store. No live upload went to the open reference host, since that needs its write line. The test `open_host` covers it on loopback.
+
+**Not measured.** The sender and reader checks of the relay with ordinary protocol clients, as [Compatibility](#before-going-live) asks. So a claim about how that relay treats other readers has no ground here.
+
+**Cleanup.** Every file was taken back, and each store answer was positive. Each test card was replaced by an empty one. Copies can remain.
 
 ## Private worksheet
 
