@@ -72,7 +72,7 @@ vectors/                  published test vectors (SPEC.md 14); conformance/ has
 
 ## Rules
 
-- **Standard library first.** Ask before you add a dependency. There are two: `btcec/v2`, for secp256k1 signatures, and `filippo.io/age`, for sealed packages.
+- **Standard library first.** Ask before you add a dependency. There are three: `btcec/v2`, for secp256k1 signatures, `filippo.io/age`, for sealed packages, and `golang.org/x/sys`, for locks and the terminal.
 - **Tests before code.** Every crypto primitive has an RFC or BIP vector. Every behavior has a test. A bug fix comes with a test that fails without the fix.
 - **The core knows no source.** Each data source is its own `cmd/bean-import-<source>`. Write an importer from a real export file, never from memory.
 - **Test data is synthetic.** Never commit real health data, keys or the 24 words. The lab importer's tests build fake reports in code, and testdata/real-layout.txt is a real layout with synthetic content.

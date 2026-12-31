@@ -731,13 +731,14 @@ func TestCLIImportReviewNeedsTerminalOrYes(t *testing.T) {
 func TestReviewLinesAndAnswer(t *testing.T) {
 	in := strings.Join([]string{
 		`{"type":"lab.tsh","value":{"n":1.19,"unit":"uIU/mL"},"context":{"raw_value":"1.190"}}`,
+		`{"type":"weight","value":{"n":999,"unit":"kg"},"context":{"raw_value":"70.5"}}`,
 		`{"type":"lab.chloride","value":{"n":95,"unit":"mmol/L"},"context":{"flag":"Low"}}`,
 		`{"type":"lab.glucose","value":{"n":null},"context":{"lab_comment":"Test not performed. Serum was in contact with cells."}}`,
 	}, "\n") + "\n"
 	var b strings.Builder
 	n, err := reviewReadings(&b, bufio.NewReader(strings.NewReader(in)))
-	want := "  lab.tsh  1.190 uIU/mL\n  lab.chloride  95 mmol/L  Low\n  lab.glucose  not performed\n"
-	if err != nil || n != 3 || b.String() != want {
+	want := "  lab.tsh  1.190 uIU/mL\n  weight  999 kg\n  lab.chloride  95 mmol/L  Low\n  lab.glucose  not performed\n"
+	if err != nil || n != 4 || b.String() != want {
 		t.Errorf("review %d %v:\n%s", n, err, b.String())
 	}
 	for a, want := range map[string]bool{"y\n": true, "Yes\n": true, "\n": false, "n\n": false, "": false, "yeah\n": false} {

@@ -176,7 +176,7 @@ Compares with a reference pack: one file of public reference data, with a table 
 - A caveat that the pack states shows as a quote, in the list of a pack and in a comparison: `the pack says: "..."`. A pack can state any words. Only the other caveats are bean's.
 - bean reads the file and goes nowhere. `-sex`, `-age`, `-where` and `-unknown-files` are for the files, and are refused with `-pack`.
 
-`bean-pack-nhanes -out <new file> <DEMO_J.xpt> <a test's .xpt>...` builds the NHANES pack from files that you downloaded. The same files give the same pack, byte for byte.
+`bean-pack-nhanes [-unknown-files] -out <new file> <DEMO_J.xpt> <a test's .xpt>...` builds the NHANES pack from files that you downloaded. The same files give the same pack, byte for byte. With `-unknown-files` it also takes a file that is not the one on record, and the pack then says so.
 
 ### `coverage -sources <file> [-assets <folder>] [-cohort <id> [-report <sha256>] [-json] | -list]`
 
@@ -474,7 +474,9 @@ Print the help or the version.
 
 Importers read one source format and write records to stdout. [IMPORTERS.md](IMPORTERS.md) has the contract for writing one. They never sign and never see your keys. Run them with `bean import <source>`, which keeps the file first; run alone, they print the records for `bean append`.
 
-### `bean-import-lab [-blob <id>] [-tz <zone>] <report.pdf | report.txt | report.html>`
+### `bean-import-lab [-blob <id>] [-tz <zone>] [-count] <report.pdf | report.txt | report.html>`
+
+`-count` says how far each reader gets on a report, in counts, with no value and no word of the report.
 
 Reads a lab report PDF in a layout it knows: the Labcorp patient report (`cmd/bean-import-lab/labcorp.go`) and the Quest Diagnostics report (`quest.go`). A report in any other layout is kept, encrypted, and none of its values is read: bean says `no reading was read`, and why. A file that does not look like a lab report is refused, and nothing is written. Needs `pdftotext` (`brew install poppler`), or what it makes: `-layout` text for Labcorp, `-bbox-layout` output for Quest. One record per result: type `lab.<test name>`, value and unit, and the flag, reference interval, panel, lab and comments. Your name, birth date and patient ids are not copied.
 

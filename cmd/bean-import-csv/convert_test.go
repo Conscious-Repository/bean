@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"strings"
 	"testing"
 
@@ -103,5 +104,16 @@ func TestConvertOutOfRangeNumber(t *testing.T) {
 	want := []string{`{"s":"1e17"}`, `{"s":"1.5e17"}`, `{"n":9007199254740991}`}
 	if strings.Join(got, " ") != strings.Join(want, " ") {
 		t.Errorf("got %v want %v", got, want)
+	}
+}
+
+// bean reads raw_value as the printed digits of the value, and
+// migrated_imported as a time of its own. A column may not say either.
+func TestConvertRefusesBeansOwnNames(t *testing.T) {
+	for _, name := range []string{"raw_value", "Migrated_Imported"} {
+		in := "value," + name + ",time\n999,70.5,2026-10-20T08:00:00Z\n"
+		if err := convert(strings.NewReader(in), io.Discard, options{typ: "weight", precision: "second"}); err == nil || !strings.Contains(err.Error(), "Rename the column") {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }

@@ -637,6 +637,10 @@ func (m manifestTokens) more() bool {
 // "identity" string.
 func readManifestIdentity(root *os.Root) (string, error) {
 	bad := errors.New("bad field: manifest.json identity")
+	// A pipe never answers an open, so look before it is opened.
+	if info, err := root.Lstat("manifest.json"); err == nil && !info.Mode().IsRegular() {
+		return "", errors.New("bad path: manifest.json")
+	}
 	f, err := root.Open("manifest.json")
 	if err != nil {
 		return "", err

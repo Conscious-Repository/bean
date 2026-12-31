@@ -543,6 +543,19 @@ func main() {
 	}
 }
 
+// readPlain reads a small file of another folder. A pipe there would never
+// end, so anything but a plain file is refused before it is opened.
+func readPlain(p string) ([]byte, error) {
+	info, err := os.Stat(p)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() || info.Size() > core.MaxRecordSize {
+		return nil, errors.New("bad path: " + p)
+	}
+	return os.ReadFile(p)
+}
+
 // ownCopy refuses a sync source that is not a copy of this log. sync copies
 // every record of its source into the log, for good, which is right for the
 // person's own copies and wrong for anyone else's folder, such as a bundle
@@ -559,14 +572,14 @@ func ownCopy(s *core.Store, src string) error {
 		return nil // sync itself says that the folder holds no log
 	}
 	no := fmt.Errorf("%s is not a copy of your log. bean sync copies every record of its source into your log, for good. To read a bundle someone sent you, run bean check-bundle %s", src, src)
-	if theirs, err := os.ReadFile(filepath.Join(src, "local", "identity")); err == nil {
+	if theirs, err := readPlain(filepath.Join(src, "local", "identity")); err == nil {
 		if strings.TrimSpace(string(theirs)) != me {
 			return no
 		}
 		return nil
 	}
-	data, err := os.ReadFile(filepath.Join(src, filepath.FromSlash(core.PathOf(me))))
-	if err != nil || len(data) > core.MaxRecordSize {
+	data, err := readPlain(filepath.Join(src, filepath.FromSlash(core.PathOf(me))))
+	if err != nil {
 		return no
 	}
 	if fr := core.CheckFile(core.PathOf(me), data); fr.Err != nil || fr.Record == nil || fr.Record.Type != "bean.genesis" {

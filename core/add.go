@@ -45,12 +45,17 @@ func ParseWhen(s string, loc *time.Location) (string, string, error) {
 		if err != nil {
 			continue
 		}
+		// A day exists also where its midnight does not. It then starts at
+		// 01:00, which is midnight on the clock of the day before.
+		if layout == "2006-01-02" {
+			if t.Hour() != 0 || t.Format(layout) != s {
+				t = t.AddDate(0, 0, -1)
+			}
+			return s + "T00:00:00" + t.Format("Z07:00"), "day", nil
+		}
 		// The same text read in UTC has the wall clock that was typed.
 		if wall, _ := time.Parse(layout, s); t.Format(time.DateTime) != wall.Format(time.DateTime) {
 			return "", "", fmt.Errorf("bad time: %q does not exist in this time zone: the clock changed then", s)
-		}
-		if layout == "2006-01-02" {
-			return s + "T00:00:00" + t.Format("Z07:00"), "day", nil
 		}
 		return t.Format(time.RFC3339), "minute", nil
 	}
@@ -139,6 +144,10 @@ func (s *Store) Add(typ, value string, o AddOptions) (string, error) {
 		r, err := l.Resolve(ref.id)
 		if err != nil {
 			return "", err
+		}
+		// An agent does not learn the id of a deleted record from its prefix.
+		if _, purged := l.Report.Purged[r.ID]; o.Agent && (purged || l.Hidden[r.ID]) {
+			return "", fmt.Errorf("input missing: %s: no record has this id", ref.id)
 		}
 		refs = append(refs, map[string]any{"rel": ref.rel, "id": r.ID})
 	}

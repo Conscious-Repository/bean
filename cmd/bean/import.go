@@ -185,7 +185,10 @@ func reviewLine(line []byte) string {
 	switch {
 	case r.Value["n"] != nil:
 		v = fmt.Sprint(r.Value["n"])
-		if raw, ok := r.Context["raw_value"].(string); ok {
+		// The printed digits, 1.190 for 1.19, but only when they are the
+		// number that bean signs: a file can put any text there.
+		n, _ := r.Value["n"].(float64)
+		if raw, ok := r.Context["raw_value"].(string); ok && core.SameDecimal(raw, n) {
 			v = raw
 		}
 	case r.Value["s"] != nil:

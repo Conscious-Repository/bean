@@ -64,10 +64,14 @@ func TestAddRefusesTextThatIsNotUTF8(t *testing.T) {
 // A folder sync brings a deleted record back while its hidden copy waits.
 // The next load takes it out of objects/ again, and gc erases it.
 func TestDeletedRecordThatReturnsIsHiddenAgain(t *testing.T) {
-	setup := func(t *testing.T) (a *Store, rec string, data []byte) {
-		a, _ = initStore(t)
-		rec = appendLines(t, a, partial("hrv.rmssd", 1, nil)).IDs[0]
-		data, err := os.ReadFile(a.path(PathOf(rec)))
+	setup := func(t *testing.T) (*Store, string, []byte) {
+		var data []byte
+		a, _ := initStore(t)
+		rec, err := a.Add("photo", "private", AddOptions{Photo: []byte("a deleted picture"), PhotoType: "image/png"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err = os.ReadFile(a.path(PathOf(rec)))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -92,14 +96,21 @@ func TestDeletedRecordThatReturnsIsHiddenAgain(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	gone := func(p string) bool { _, err := os.Stat(p); return errors.Is(err, os.ErrNotExist) }
+	there := func(p string) bool { _, err := os.Lstat(p); return err == nil }
+	exported := func(t *testing.T, a *Store) int {
+		_, n, err := a.Export(filepath.Join(t.TempDir(), "exp"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
 	gcLater := func(t *testing.T, a *Store, rec string) {
 		later := a.Now().Add((HoldDays + 1) * 24 * time.Hour)
 		a.Now = func() time.Time { return later }
-		if n, _, err := a.GC(); err != nil || n != 1 {
-			t.Errorf("gc erased %d: %v", n, err)
+		if n, b, err := a.GC(); err != nil || n != 1 || b != 1 {
+			t.Errorf("gc erased %d records, %d blobs: %v", n, b, err)
 		}
-		if !gone(a.path(PathOf(rec))) || !gone(hiddenPath(a.Dir, rec)) {
+		if there(a.path(PathOf(rec))) || there(hiddenPath(a.Dir, rec)) {
 			t.Error("gc left a copy of the deleted record")
 		}
 	}
@@ -109,26 +120,102 @@ func TestDeletedRecordThatReturnsIsHiddenAgain(t *testing.T) {
 		if l, err := a.Load(); err != nil || !l.Hidden[rec] {
 			t.Fatalf("load: %v", err)
 		}
-		if !gone(a.path(PathOf(rec))) || gone(hiddenPath(a.Dir, rec)) {
+		if there(a.path(PathOf(rec))) || !there(hiddenPath(a.Dir, rec)) {
 			t.Error("the deleted record stayed in objects/, or its hidden copy is gone")
 		}
 		gcLater(t, a, rec)
 	})
-	t.Run("a damaged file never replaces the good copy", func(t *testing.T) {
+	// What a hostile or broken sync can put at the record's path. The hidden
+	// copy stays whole and is the one that is read, the photo stays out of an
+	// export, nothing hangs, and gc erases both.
+	for name, plant := range map[string]func(p, hidden string) error{
+		"a damaged file":            func(p, _ string) error { return os.WriteFile(p, []byte("damaged"), 0o600) },
+		"a link to the hidden copy": func(p, hidden string) error { return os.Symlink(hidden, p) },
+		"a pipe":                    func(p, _ string) error { return mkfifo(p) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			a, rec, data := setup(t)
+			p := a.path(PathOf(rec))
+			if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := plant(p, hiddenPath(a.Dir, rec)); err != nil {
+				t.Skip(err)
+			}
+			for range 2 { // the second load reads the cache of the first
+				if l, err := a.Load(); err != nil || !l.Hidden[rec] || l.Report.Records[rec] == nil {
+					t.Fatalf("load: %v", err)
+				}
+			}
+			if info, err := os.Lstat(hiddenPath(a.Dir, rec)); err != nil || !info.Mode().IsRegular() {
+				t.Fatalf("the hidden copy is gone: %v", err)
+			}
+			if kept, err := os.ReadFile(hiddenPath(a.Dir, rec)); err != nil || string(kept) != string(data) {
+				t.Errorf("the hidden copy changed: %v", err)
+			}
+			if n := exported(t, a); n != 0 {
+				t.Errorf("the export holds %d files of a deleted record", n)
+			}
+			gcLater(t, a, rec)
+			if n := exported(t, a); n != 0 {
+				t.Errorf("after gc the export holds %d files", n)
+			}
+		})
+	}
+	// The other way round: a damaged hidden copy gives way to a good file.
+	t.Run("a good file mends a damaged hidden copy", func(t *testing.T) {
 		a, rec, data := setup(t)
-		bring(t, a, rec, []byte("damaged"))
-		if _, err := a.Load(); err != nil {
+		if err := os.WriteFile(hiddenPath(a.Dir, rec), []byte("damaged"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if kept, err := os.ReadFile(hiddenPath(a.Dir, rec)); err != nil || string(kept) != string(data) {
-			t.Errorf("the hidden copy changed: %v", err)
-		}
-		// verify names the damaged file. Once it is gone, gc goes on.
-		if err := os.Remove(a.path(PathOf(rec))); err != nil {
-			t.Fatal(err)
+		bring(t, a, rec, data)
+		if l, err := a.Load(); err != nil || !l.Hidden[rec] || l.Report.Records[rec] == nil {
+			t.Fatalf("load: %v", err)
 		}
 		gcLater(t, a, rec)
 	})
+}
+
+// An agent that names a deleted record by a short id learns no more of it.
+func TestAgentCannotNameADeletedRecord(t *testing.T) {
+	a, id := initStore(t)
+	rec := appendLines(t, a, partial("hrv.rmssd", 1, nil)).IDs[0]
+	b := cloneLocal(t, a)
+	if _, err := b.Purge(rec, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Sync(b); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := a.AgentInit(id, "helper"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Add("note", "x", AddOptions{About: rec[7:15], Agent: true}); err == nil || strings.Contains(err.Error(), rec[7:]) {
+		t.Errorf("about a deleted record: %v", err)
+	}
+}
+
+// Some zones put the clock forward at midnight. That day still exists, and
+// it starts at 01:00.
+func TestParseWhenOnADayWithNoMidnight(t *testing.T) {
+	for zone, tc := range map[string][2]string{
+		"America/Havana":   {"2026-03-08", "2026-03-08T00:00:00-05:00"},
+		"America/Santiago": {"2026-09-06", "2026-09-06T00:00:00-04:00"},
+		"America/Chicago":  {"2026-03-08", "2026-03-08T00:00:00-06:00"},
+	} {
+		loc, err := time.LoadLocation(zone)
+		if err != nil {
+			t.Skip("no zone data")
+		}
+		start, precision, err := ParseWhen(tc[0], loc)
+		if err != nil || start != tc[1] || precision != "day" {
+			t.Errorf("%s: %s %s %v", zone, start, precision, err)
+			continue
+		}
+		if at, _ := time.Parse(time.RFC3339, start); at.In(loc).Format("2006-01-02") != tc[0] {
+			t.Errorf("%s: shows as %s", zone, at.In(loc))
+		}
+	}
 }
 
 // A frozen log that is restored from an export has no signing key. Its files

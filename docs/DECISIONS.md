@@ -851,3 +851,11 @@ Source: a fourth lap, on the merged loop, measured against what bean is for: the
    - **Documents.** The guide said that the 24 words show during a restore, and that bean encrypts no key file. Both ended with 0.8.9.
    - **Numbers.** `bean add` read `1_000` and `0x10p2` as numbers, and rounded a decimal that a float cannot hold. Now each stays text, as in 114, and is refused with a unit.
    - **Left for later.** `bean import csv` keeps the file before it finds a wrong `-type`.
+
+391. *Corrects the second point of 390.* **A second lap found the fix of 390 wrong in three cases (2026-12-31).**
+   - **The hidden copy wins.** `objects/` won when a deleted record was in both places. A damaged file there hid the good copy from the verifier. Then `gc` erased nothing, and an export wrote the deleted photo as a file that no record names. Now the hidden copy is the one that is read. Before that, each load moves a good file from `objects/` over it.
+   - **A link or a pipe.** The first form of the fix followed a link back to the hidden copy, moved the link over it, and lost the bytes. A pipe held the command. Now only a plain file of a bounded size is opened or moved.
+   - **What the review shows.** `bean import` showed `context.raw_value` in place of the number. A CSV column of that name let a file show 70.5 and sign 999. Now the printed digits show only when they are the same decimal. The CSV importer refuses the names `raw_value` and `migrated_imported`.
+   - **A day with no midnight.** 145 refuses a local time that a clock change skips. A whole day is no such time. It starts at 01:00, so its start is written with the offset of the day before.
+   - **Smaller.** `sync` and `import-export` look before they open a file of another folder. `stats` leaves out what overflows. A short id gives an agent no full id of a deleted record or file.
+   - **Left for later.** Three small points are in [KNOWN-GAPS.md](KNOWN-GAPS.md).
