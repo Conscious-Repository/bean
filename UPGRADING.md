@@ -36,6 +36,12 @@ The second shows each record that only one build shows. A line with `<` is valid
 The script deletes its folder when it ends.
 Do not run `purge` or `gc` on the copies. Only they erase anything.
 
+## If the format changes before 1.0
+
+A release before 1.0 can change the record format. That release then brings a way to carry forward each record that the release before it accepted. That includes records typed by hand, which have no source file. It does not leave this to a new import.
+
+A record that is carried forward can get a new id and a new signature. The release says so when it does. The promise is about the records in your log. It does not cover a package that was already sealed for another person. Keep a backup before each upgrade.
+
 ## Changes
 
 ### Public pack discovery with bean-packs v0.2.0 and signed links in this checkout
