@@ -6,7 +6,9 @@ This file is the one place for open paths: what bean does now, what comes next, 
 
 Two programs of [`bean-courier`](https://github.com/Conscious-Repository/bean-courier) use the network. `bean-deliver` moves sealed packages over relays and stores that each person chooses. `bean-packs` finds signed announcements of packs and fetches them. The same repository has the reference host, which nobody needs. [UPGRADING.md](../UPGRADING.md) says what each release changed. On 2026-12-14 the owner revised what 0.9 is (DECISIONS 376), and 0.9.0 is that release. Two people keep a log, so `main` is a release, with or without a tag (DECISIONS 310).
 
-## Now: release 0.9
+## 0.9, released
+
+**Released on 2026-12-31.** [bean 0.9.0](https://github.com/Conscious-Repository/bean/releases/tag/v0.9.0) is the beta that holds every feature planned before 1.0. Its client is [`cmd/bean-deliver/v0.4.1`](https://github.com/Conscious-Repository/bean-courier/tree/cmd/bean-deliver/v0.4.1/cmd/bean-deliver).
 
 **What 0.9 is now (DECISIONS 376, narrowed by 387).** On 2026-12-14 the owner adopted a revised brief: "Yes, this is the new canonical 0.9." Since 2026-12-31 a trial with two people is no gate for 0.9. One person runs the six checks in both roles, with made-up records. One path runs no server software of this project: a third-party relay and a separate Blossom store. New shares and replies use hybrid post-quantum encryption by default, before that trial. A second host under the same operator shows a choice of host. It does not show that others can join with what they already run.
 
