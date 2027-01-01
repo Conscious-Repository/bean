@@ -520,7 +520,7 @@ func TestCLIImportSignalRemovesSnapshot(t *testing.T) {
 			}
 			deadline := time.Now().Add(5 * time.Second)
 			for {
-				if m, _ := filepath.Glob(filepath.Join(tmp, "bean-import-*", "out")); len(m) > 0 || time.Now().After(deadline) {
+				if m, _ := filepath.Glob(filepath.Join(tmp, "bean-import-*", "source")); len(m) > 0 || time.Now().After(deadline) {
 					break
 				}
 				time.Sleep(20 * time.Millisecond)
@@ -549,8 +549,16 @@ func TestImporterOutputCapped(t *testing.T) {
 	if _, _, err := runImporter(bin, "sha256:"+strings.Repeat("0", 64), nil, "x", dir); err == nil || !strings.Contains(err.Error(), "more than") {
 		t.Errorf("err %v", err)
 	}
-	if info, err := os.Stat(filepath.Join(dir, "out")); err != nil || info.Size() > 1<<20 {
-		t.Errorf("spool: %v %v", info, err)
+	if left, err := os.ReadDir(dir); err != nil || len(left) > 0 {
+		t.Errorf("the output has a name: %v %v", left, err)
+	}
+	var b strings.Builder
+	c := &capped{w: &b, left: 3}
+	if n, err := c.Write([]byte("abc")); n != 3 || err != nil {
+		t.Errorf("within the cap: %d %v", n, err)
+	}
+	if _, err := c.Write([]byte("d")); err == nil || !c.over || b.String() != "abc" {
+		t.Errorf("past the cap: %v %q", err, b.String())
 	}
 }
 
@@ -731,13 +739,24 @@ func TestCLIImportReviewNeedsTerminalOrYes(t *testing.T) {
 func TestReviewLinesAndAnswer(t *testing.T) {
 	in := strings.Join([]string{
 		`{"type":"lab.tsh","value":{"n":1.19,"unit":"uIU/mL"},"context":{"raw_value":"1.190"}}`,
+		`{"type":"weight","value":{"n":999,"unit":"kg"},"context":{"raw_value":"70.5"}}`,
+		`{"type":"weight","value":{"n":"999","unit":"kg"},"context":{"raw_value":"0"}}`,
+		`{"type":"weight","value":{"n":64,"unit":"kg"},"context":{"raw_value":"0o100"}}`,
+		`{"type":"weight","value":{"n":64,"s":"65","unit":"kg"}}`,
+		`{"type":"weight","VALUE":null,"Value":{"n":1},"value":{"n":2,"unit":"kg"}}`,
+		`{"type":"weight","value":{"n":3},"times":{"observed":{"start":"2025-12-31T23:59:59-23:59","end":"2026-02-01T00:00:00Z","precision":"year"}}}`,
+		`{"type":"weight","value":{"n":70.5,"unit":"kg"},"times":{"observed":{"start":"1999-01-01T00:00:00Z","precision":"day"}},"context":{"note":"a note"}}`,
 		`{"type":"lab.chloride","value":{"n":95,"unit":"mmol/L"},"context":{"flag":"Low"}}`,
 		`{"type":"lab.glucose","value":{"n":null},"context":{"lab_comment":"Test not performed. Serum was in contact with cells."}}`,
 	}, "\n") + "\n"
 	var b strings.Builder
-	n, err := reviewReadings(&b, bufio.NewReader(strings.NewReader(in)))
-	want := "  lab.tsh  1.190 uIU/mL\n  lab.chloride  95 mmol/L  Low\n  lab.glucose  not performed\n"
-	if err != nil || n != 3 || b.String() != want {
+	n, err := reviewReadings(&b, nil, "", noCheck, bufio.NewReader(strings.NewReader(in)))
+	want := "  -  lab.tsh  1.190 uIU/mL\n  -  weight  999 kg\n  -  weight  {\"n\":\"999\",\"unit\":\"kg\"}\n  -  weight  64 kg\n" +
+		"  -  weight  {\"n\":64,\"s\":\"65\",\"unit\":\"kg\"}\n  -  weight  2 kg\n  2025-12-31T23:59:59-23:59 to 2026-02-01T00:00:00Z  weight  3\n" +
+		"  1999-01-01  weight  70.5 kg  # a note\n  -  lab.chloride  95 mmol/L  Low\n  -  lab.glucose  not performed\n" +
+		"  These readings also hold:\n    \"VALUE\", in 1: null\n    \"Value\".n, in 1: 1\n    context.lab_comment, in 1: \"Test not performed. Serum was in contact with cells.\"\n" +
+		"    context.raw_value, in 3: \"70.5\", \"0\", \"0o100\"\n"
+	if err != nil || n != 10 || b.String() != want {
 		t.Errorf("review %d %v:\n%s", n, err, b.String())
 	}
 	for a, want := range map[string]bool{"y\n": true, "Yes\n": true, "\n": false, "n\n": false, "": false, "yeah\n": false} {
@@ -872,5 +891,47 @@ func TestADeletedFileStaysDeletedUnderAnotherLabName(t *testing.T) {
 	}
 	if ls, _, _ := run(t, dir, "", "ls", "-all", "-json"); strings.Contains(ls, `"type":"x.file"`) {
 		t.Errorf("the log holds the deleted file:\n%s", ls)
+	}
+}
+
+// TestRestoreExportOfAFrozenLog: a frozen log gets no new key from restore
+// -export, and exit 4 says so. Its files come back all the same, since the
+// message sends the person to bean migrate, which needs them.
+func TestRestoreExportOfAFrozenLog(t *testing.T) {
+	dir := t.TempDir()
+	out, errs, code := run(t, dir, "", "init", "-force")
+	if code != 0 {
+		t.Fatalf("init: %s", errs)
+	}
+	words := wordsFrom(out)
+	photo := filepath.Join(t.TempDir(), "p.png")
+	if err := os.WriteFile(photo, []byte("\x89PNG\r\n\x1a\nmade up"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, errs, code := run(t, dir, "", "add", "meal", "soup", "-photo", photo); code != 0 {
+		t.Fatalf("add: %s", errs)
+	}
+	other := t.TempDir()
+	if err := os.CopyFS(other, os.DirFS(dir)); err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range []string{dir, other} {
+		if _, errs, code := run(t, d, words, "rotate", "-seal-all"); code != 0 {
+			t.Fatalf("rotate: %s", errs)
+		}
+	}
+	run(t, dir, "", "sync", other)
+	exp := filepath.Join(t.TempDir(), "export")
+	if _, errs, _ := run(t, dir, "", "export", exp); !strings.Contains(errs, "exported") {
+		t.Logf("export: %s", errs)
+	}
+	fresh := t.TempDir()
+	out, errs, code = run(t, fresh, words, "restore", "-export", exp)
+	if code != 4 || !strings.Contains(out, "imported 1 files from the export") || !strings.Contains(errs, "bean migrate") {
+		t.Fatalf("restore -export: %d\n%s\n%s", code, out, errs)
+	}
+	out, errs, code = run(t, fresh, "", "migrate", filepath.Join(t.TempDir(), "new"))
+	if code != 0 || !strings.Contains(out+errs, "1 blobs, 0 blobs missing") {
+		t.Errorf("migrate: %d %s", code, errs) // out holds the new words
 	}
 }

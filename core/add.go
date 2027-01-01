@@ -3,7 +3,6 @@ package core
 import (
 	"errors"
 	"fmt"
-	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -12,9 +11,11 @@ import (
 // Writing a claim by hand or through an agent (bean add, MCP log_entry).
 
 // ManualValue turns a typed-in value into a value object (SPEC.md 3.4):
-// a number with an optional unit, true or false, or text.
+// a number with an optional unit, true or false, or text. A number is a plain
+// decimal that a record holds exactly. Any other spelling stays text, as an
+// importer keeps it: 1_000, 0x10p2, or more digits than a float64 has.
 func ManualValue(text, unit string) map[string]any {
-	if n, err := strconv.ParseFloat(text, 64); err == nil && !math.IsNaN(n) && !math.IsInf(n, 0) {
+	if n, err := strconv.ParseFloat(text, 64); err == nil && !strings.ContainsAny(text, "_xX") && ExactNumber(n) && SameDecimal(text, n) {
 		v := map[string]any{"n": n}
 		if unit != "" {
 			v["unit"] = unit
@@ -44,12 +45,22 @@ func ParseWhen(s string, loc *time.Location) (string, string, error) {
 		if err != nil {
 			continue
 		}
+		// A day exists also where its midnight does not. It then starts at
+		// 01:00, which is midnight on the clock of the day before.
+		if layout == "2006-01-02" {
+			if t.Hour() != 0 || t.Format(layout) != s {
+				t = t.AddDate(0, 0, -1)
+			}
+			start := s + "T00:00:00" + t.Format("Z07:00")
+			// Samoa had no 2011-12-30 at all.
+			if at, err := time.Parse(time.RFC3339, start); err != nil || at.In(loc).Format(layout) != s {
+				return "", "", fmt.Errorf("bad time: %q does not exist in this time zone: the clock changed then", s)
+			}
+			return start, "day", nil
+		}
 		// The same text read in UTC has the wall clock that was typed.
 		if wall, _ := time.Parse(layout, s); t.Format(time.DateTime) != wall.Format(time.DateTime) {
 			return "", "", fmt.Errorf("bad time: %q does not exist in this time zone: the clock changed then", s)
-		}
-		if layout == "2006-01-02" {
-			return s + "T00:00:00" + t.Format("Z07:00"), "day", nil
 		}
 		return t.Format(time.RFC3339), "minute", nil
 	}
@@ -112,6 +123,11 @@ func (s *Store) Add(typ, value string, o AddOptions) (string, error) {
 	if len(ctx) > 0 {
 		obj["context"] = ctx
 	}
+	// Canonical writes a byte that is not UTF-8 as another character, so the
+	// signature would cover text that nobody typed.
+	if err := checkValue(obj); err != nil {
+		return "", err
+	}
 	unlock, err := s.lock()
 	if err != nil {
 		return "", err
@@ -134,17 +150,32 @@ func (s *Store) Add(typ, value string, o AddOptions) (string, error) {
 		if err != nil {
 			return "", err
 		}
+		// An agent does not learn the id of a deleted record from its prefix.
+		if _, purged := l.Report.Purged[r.ID]; o.Agent && (purged || l.Hidden[r.ID]) {
+			return "", fmt.Errorf("input missing: %s: no record has this id", ref.id)
+		}
 		refs = append(refs, map[string]any{"rel": ref.rel, "id": r.ID})
 	}
 	if refs != nil {
 		obj["refs"] = refs
 	}
 	if o.Photo != nil {
-		blob, err := s.PutBlob(o.Photo)
+		// The record is checked before the photo is stored. A photo that no
+		// record names stays for good, and export writes it out.
+		blob, err := s.BlobIDOf(o.Photo)
 		if err != nil {
 			return "", err
 		}
 		obj["blobs"] = []any{map[string]any{"hash": blob, "role": "photo", "media_type": o.PhotoType}}
+		if err := checkValue(obj); err != nil {
+			return "", err
+		}
+		if err := s.checkAdd(l, w, Canonical(obj)); err != nil {
+			return "", err
+		}
+		if _, err := s.PutBlob(o.Photo); err != nil {
+			return "", err
+		}
 	}
 	res, err := s.appendWith(l, w, strings.NewReader(string(Canonical(obj))+"\n"))
 	if err != nil {
@@ -154,4 +185,33 @@ func (s *Store) Add(typ, value string, o AddOptions) (string, error) {
 		return "", errors.New("not added")
 	}
 	return res.IDs[0], nil
+}
+
+// checkAdd reports why appendWith would refuse this line of Add, and writes
+// nothing. Add's line has no source ref, so no dedupe applies to it.
+func (s *Store) checkAdd(l *Loaded, w writer, line []byte) error {
+	if err := l.canWrite(w); err != nil {
+		return err
+	}
+	obj, _, err := s.completePartial(w, line, nil, 1)
+	if err != nil {
+		return err
+	}
+	refs, _ := obj["refs"].([]any)
+	for _, x := range refs {
+		m, _ := x.(map[string]any)
+		id, _ := m["id"].(string)
+		if t := l.Report.Records[id]; m["rel"] == "supersedes" && t != nil && t.Author != w.author {
+			return ErrNotAuthor
+		}
+	}
+	id, data, err := SignRecord(obj, w.signer)
+	if err != nil {
+		return err
+	}
+	fr := CheckFile(PathOf(id), data)
+	if fr.Err != nil {
+		return fr.Err
+	}
+	return l.canWriteRecord(fr.Record)
 }

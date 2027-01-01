@@ -26,7 +26,6 @@ What bean does not do well today, said out loud. [ROADMAP.md](ROADMAP.md) says w
   - Purging a correction brings the older value back. `-corrections` cannot tell an older report from a newer one.
   - Two current records with one ref migrate as one: the other is counted as left out, but `migrate -list` does not show it.
   - While a purge with an erased target exists, undoing another deletion keeps its purged ref, so a later import of that reading is skipped.
-  - `stats` fails on values whose sum overflows.
   - Importers: a day-precision date lands in the wrong local day, and a note line can become a lab value (DECISIONS 201).
 - From the seventh to thirteenth audits (DECISIONS 203 to 229):
   - `sync` proves every file of this copy on each run, which costs about as much as `verify`.
@@ -41,7 +40,10 @@ What bean does not do well today, said out loud. [ROADMAP.md](ROADMAP.md) says w
   - A pull request's build of the check page names the merge commit, which nobody can build again. The build on `main` and on a tag names a real commit.
   - A cell's n is not checked against its weights: with sample weights the two are not tied.
   - Two packs can place one reading differently, and both claims are kept. Each row names its pack.
-  - `bean add` with a whole number above 9007199254740991 says `bad json`.
+- From the audit before 0.9.0 (DECISIONS 390, 391):
+  - A `restore -nostr <file>` that stops just before its last write cannot run again with the same key: `key reuse`. Nothing is lost. Run it with `-nostr new`.
+  - `bean export` needs to write a lock, so it refuses a log on read-only media. Copy the log first.
+  - `bean import csv` keeps the file before it finds a wrong `-type`. Run it again with the right one.
 - From the reviews of the share review (DECISIONS 324):
   - `view.Safe` shows a space other than U+0020, a combining mark and a few rare blank characters as they are. A value can look blank, struck through, or like another value. It cannot hide a name: the letters are shown.
   - A field of more than 50 different numbers or times shows its count. Many numbers could still spell a message.

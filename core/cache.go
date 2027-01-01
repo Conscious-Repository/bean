@@ -59,8 +59,8 @@ type objectSet struct {
 
 // listObjects lists objects/ and local/hidden/ with their stamps, the ids
 // in local/hidden/, and the entries of objects/ that are not record
-// files. objects/ wins when an id is in both; the id still counts as
-// hidden.
+// files. The hidden copy wins when an id is in both: hideAgain has moved a
+// good file over it, so what is left in objects/ is damaged.
 func (s *Store) listObjects() ([]diskObject, map[string]bool, []string, error) {
 	var out []diskObject
 	seen := map[string]bool{}
@@ -80,6 +80,20 @@ func (s *Store) listObjects() ([]diskObject, map[string]bool, []string, error) {
 		out = append(out, diskObject{rel, path, stamp{info.Size(), info.ModTime().UnixNano()}})
 		return nil
 	}
+	hidden, err := os.ReadDir(s.path(dirHidden))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, nil, nil, err
+	}
+	for _, e := range hidden {
+		id := hiddenID(e)
+		if id == "" {
+			continue
+		}
+		hiddenIDs[id] = true
+		if err := add(dirHidden+"/"+e.Name(), PathOf(id), e); err != nil {
+			return nil, nil, nil, err
+		}
+	}
 	files, bad, err := listShards(s.Dir, dirObjects)
 	if err != nil {
 		return nil, nil, nil, err
@@ -89,21 +103,17 @@ func (s *Store) listObjects() ([]diskObject, map[string]bool, []string, error) {
 			return nil, nil, nil, err
 		}
 	}
-	hidden, err := os.ReadDir(s.path(dirHidden))
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return nil, nil, nil, err
-	}
-	for _, e := range hidden {
-		name := e.Name()
-		if !e.Type().IsRegular() || !strings.HasSuffix(name, ".json") || len(name) != 69 {
-			continue
-		}
-		hiddenIDs["sha256:"+name[:64]] = true
-		if err := add(dirHidden+"/"+name, PathOf("sha256:"+name[:64]), e); err != nil {
-			return nil, nil, nil, err
-		}
-	}
 	return out, hiddenIDs, bad, nil
+}
+
+// hiddenID is the record id of an entry of local/hidden/, or "" for one that
+// is not a hidden record.
+func hiddenID(e os.DirEntry) string {
+	name := e.Name()
+	if !e.Type().IsRegular() || !strings.HasSuffix(name, ".json") || len(name) != 69 {
+		return ""
+	}
+	return "sha256:" + name[:64]
 }
 
 // errMoved: a listed file was gone when read. Another bean process hid or
@@ -117,7 +127,7 @@ type cached struct {
 
 func (s *Store) readObjCache() map[string]cached {
 	out := map[string]cached{}
-	f, err := os.Open(s.path(fileObjCache))
+	f, err := openLocalFile(s.path(fileObjCache))
 	if err != nil {
 		return out
 	}

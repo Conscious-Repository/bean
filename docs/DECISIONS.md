@@ -834,3 +834,60 @@ Source: a fourth lap, on the merged loop, measured against what bean is for: the
    - FIRST-RUN.md and ONBOARDING.md told people to wait for a client that was released on 2026-12-15. They now name v0.3.0.
    - **Tested.** On 2026-12-31 one person ran both roles, with made-up records and new keys. A share and a signed reply went both ways through a relay, a store and a card relay that this project does not run. Three of four public stores refused the file type or the upload.
    - **Left.** No tool carries records to a new format, since no change is planned. A change must bring one, with a test on records typed by hand.
+
+389. *Narrowed by 390 (the code changes after all).* **0.9.0 is 0.8.13 with its evidence (2026-12-31).** This closes build 6 of 376.
+   - **The owner's words.** Asked whether to run the checks and bring 0.9 to the point of release: "do the first 2, and then have Neon audit a couple more times".
+   - **Shown.** One person ran the six checks in both roles. The [results](plans/2026-12-20-two-person-trial.md#results-one-person-2026-12-31) name the versions, the services, the failures and the gap.
+   - **No code changes.** Only `Version` moves. The number says that the set of features is complete and was tried end to end.
+   - **The gap stays open.** A live upload to the open reference host needs its write line. An assistant never types one. It gates nothing: a sender can use any store.
+   - This is no word for the tag or the release.
+
+390. **Fix what the audit before 0.9.0 found (2026-12-31).** Three reviewers took the lenses of Linus, Satoshi and buildtall. The faults in the log are older than this release. So 0.9.0 is 0.8.13 with these fixes, and 389 (no code changes) no longer holds.
+   - **Files of a frozen log.** `restore -export` stopped at `compromised:` before it brought the files back, and sent the person to `bean migrate`. `import-export` refused such a log too, for lack of a signing key. The identity and its secret are enough for both.
+   - **A deleted record that returns.** While the hidden copy waits for `gc`, a folder sync can put the file back in `objects/`. The load passed over it. Now it moves the file over the hidden copy. It removes nothing, since another process can restore the record at that moment. A damaged file never replaces a good hidden copy.
+   - **A photo with no record.** `bean add -photo` stored the photo before it checked the record. This is the fault of 205, by another command. Now the check comes first.
+   - **Text that is not UTF-8.** `bean add` wrote U+FFFD for a bad byte before 108's check saw it. Now `Add` runs that check first.
+   - **Packs.** A `same` entry may not name `reply` or a bare `comparison`. A claim by a pack on record about a reading with no number is marked `MISSTATES`.
+   - **Documents.** The guide said that the 24 words show during a restore, and that bean encrypts no key file. Both ended with 0.8.9.
+   - **Numbers.** `bean add` read `1_000` and `0x10p2` as numbers, and rounded a decimal that a float cannot hold. Now each stays text, as in 114, and is refused with a unit.
+   - **Left for later.** `bean import csv` keeps the file before it finds a wrong `-type`.
+
+391. *Corrects the second point of 390.* **A second lap found the fix of 390 wrong in three cases (2026-12-31).**
+   - **The hidden copy wins.** `objects/` won when a deleted record was in both places. A damaged file there hid the good copy from the verifier. Then `gc` erased nothing, and an export wrote the deleted photo as a file that no record names. Now the hidden copy is the one that is read. Before that, each load moves a good file from `objects/` over it.
+   - **A link or a pipe.** The first form of the fix followed a link back to the hidden copy, moved the link over it, and lost the bytes. A pipe held the command. Now only a plain file of a bounded size is opened or moved.
+   - **What the review shows.** `bean import` showed `context.raw_value` in place of the number. A CSV column of that name let a file show 70.5 and sign 999. Now the printed digits show only when they are the same decimal. The CSV importer refuses the names `raw_value` and `migrated_imported`.
+   - **A day with no midnight.** 145 refuses a local time that a clock change skips. A whole day is no such time. It starts at 01:00, so its start is written with the offset of the day before.
+   - **Smaller.** `sync` and `import-export` look before they open a file of another folder. `stats` leaves out what overflows. A short id gives an agent no full id of a deleted record or file.
+   - **Left for later.** Three small points are in [KNOWN-GAPS.md](KNOWN-GAPS.md).
+
+392. **The third lap: the review shows what bean signs (2026-12-31).** One reviewer found nothing that must be fixed. The other two found these.
+   - **The record of the file.** `bean import` passed over it in the review. A hostile importer could put a reading in it, while bean said that no value was in the log. Now it may hold the file and nothing else.
+   - **Each reading.** The review shows the time and the note, as `ls` does later. A number that is no number shows as it is written. Past 300 readings it counts the rest by type.
+   - **Plain decimals.** `SameDecimal` took `141/2`, `0o100` and `7_0.5`. Now it takes a plain decimal only.
+   - **A text with a unit.** `ls`, `share` and `check-bundle` dropped the unit of `<0.5 mg/dL`. Now they show it.
+   - **Smaller.** A hard link is moved like any file. A pipe in `local/` holds nothing. A file name with control characters shows safely. Samoa had no 2011-12-30.
+   - **Any other value.** A value that is a file, that is two values, or that has a field of another name shows whole in the review.
+   - **Documents.** The README did not name `bean gc`, which erases on one copy what was deleted on another.
+
+393. **The fourth lap (2026-12-31).** A fourth reviewer joined, who reads the delivery side as the author of Nostr would.
+   - **A value that is not text.** `ls`, `share` and `check-bundle` showed `{"s": [...]}` as a blank. Now they show it as it is written.
+   - **The review of an import.** It said "no value" for a value of another shape, such as `{"systolic": 180}`. Now it shows every such value whole.
+   - **One parser.** The review read each line with Go's own JSON reader, which takes `Value` for `value`. So a hostile importer could show one reading and have another signed. Now the review reads a line with the parser that bean signs by, and it checks every line before anything is written.
+   - **Every field.** The review names each field that has no place in a reading's line, with up to three values. A lab's comment, a patient's name in a CSV column and an odd time no longer pass unseen.
+   - **What only bean writes.** An importer may no longer write a comparison or an old entry time. A reading may no longer name the file: a purge would then not erase it, and a share would carry it.
+   - **A pipe in `local/`.** Two more files were opened without a check. Now none is.
+   - **A backup of a new log.** `bean init` now makes an empty `blobs/`, so that the `cp` line of the guide does not fail.
+   - **Documents.** The guides now name `bean-deliver` v0.4.0, and the roadmap and the known gaps say what is so today.
+
+394. **The fifth lap (2026-12-31).** This mends 392 and 393, which said more of the import review than it did.
+   - **The record of the file.** The review named only its context. So an importer could put a text beside it, in `times` or in the entry of the file, and have it signed unseen. Now the review names every field of that record.
+   - **A field with no value.** A field that is null was left out, and its name can be any text. Now it shows.
+   - **One line, one reading.** The text `5.1 mmol/L  H` read like the number with its unit and flag. Now a text that could pass for something else stands in quotation marks. So does such a unit or flag.
+   - **Another hash.** The review left out any 64 hex digits that stood as the file's SHA-256. Now it leaves out only the hash of the file itself.
+   - **Every line is checked first.** bean kept the file and then refused a line that it could not sign, such as one with an odd time. Now it completes, signs and checks every line in memory before it writes anything. A precision that is a list ended the review with a Go panic. Now it is refused like the others.
+   - **No swap after the review.** bean read the importer's output twice, for the review and to sign. A process that the importer left behind could change it in between. Now that file has no name when the importer starts, so no such process can open it.
+   - **A ready-made name.** An importer's reading could carry its own `source.ref`, which the review of a share leaves out. Now bean refuses it.
+   - **The seconds of a time.** The review showed a time to the minute, whatever the record said. Now it shows the seconds, and the start as it is written when the line would say less.
+   - **A bare comparison.** An importer could write a record of type `comparison`, though not one under `comparison.`. Now bean refuses both.
+   - **Documents.** The first-run guide makes the folder that `receive` needs, and says what to do with no private host. The roadmap no longer says that a pin can be made without the call.
+   - **The notes of a reply.** `bean accept` showed the text of a note, and stored the other fields that the peer's key had signed. Now it shows every field and the time of each note. A note that `bean reply` wrote adds only its time.

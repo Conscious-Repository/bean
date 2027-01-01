@@ -492,7 +492,7 @@ func permitMake(s *core.Store, args []string) {
 	fmt.Fprintf(w, "  sealed to the address whose words passed the gate: %s\n", terms.Address)
 	fmt.Fprintf(w, "  records of the types %s\n", strings.Join(terms.Types, ", "))
 	fmt.Fprintf(w, "  whose observed time is at or after %s\n", terms.Since)
-	fmt.Fprintf(w, "  each package written into %s\n", terms.Out)
+	fmt.Fprintf(w, "  each package written into %s\n", safe(terms.Out))
 	if prev != nil {
 		// A change of the terms shows what it changes.
 		was := prev.Terms

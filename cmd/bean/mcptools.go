@@ -248,10 +248,22 @@ func summarize(rs []reading) map[string]any {
 	if len(vals) > 1 {
 		m["stdev"] = round(math.Sqrt(ss / float64(len(vals)-1)))
 	}
+	// Very large readings overflow a sum, and JSON has no infinity. Leave out
+	// what cannot be computed, so that the rest still answers.
+	for k, v := range m {
+		if n, ok := v.(float64); ok && (math.IsInf(n, 0) || math.IsNaN(n)) {
+			delete(m, k)
+		}
+	}
 	return m
 }
 
-func round(x float64) float64 { return math.Round(x*1e4) / 1e4 }
+func round(x float64) float64 {
+	if math.Abs(x) >= 1e15 {
+		return x // no digits after the point, and x*1e4 can overflow
+	}
+	return math.Round(x*1e4) / 1e4
+}
 
 func bucketStart(t time.Time, bucket string) time.Time {
 	t = t.Local()
@@ -413,6 +425,7 @@ func toolReadBlob(s *core.Store, f core.Filter, id string, most int) (any, error
 		return nil, l.TooNewError()
 	}
 	// A short id works as in blob get.
+	asked := id
 	if full, err := s.ResolveBlob(id); err == nil {
 		id = full
 	}
@@ -431,7 +444,7 @@ func toolReadBlob(s *core.Store, f core.Filter, id string, most int) (any, error
 		}
 	}
 	if !named {
-		return nil, errors.New("blob missing: " + id) // no current record names it
+		return nil, errors.New("blob missing: " + asked) // no current record names it, so do not give its full id
 	}
 	pt, err := s.GetBlob(id)
 	if err != nil {

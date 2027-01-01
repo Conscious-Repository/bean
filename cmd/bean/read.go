@@ -256,7 +256,9 @@ func cmdAdd(s *core.Store, args []string) {
 		// Two corrections of one record both stay current. And a correction
 		// with no -at is dated now, which moves a reading in time.
 		if l, err := s.Load(); err == nil {
-			if t, err := l.Resolve(o.Corrects); err == nil {
+			t, err := l.Resolve(o.Corrects)
+			// An agent hears nothing of a deleted record: Add refuses it.
+			if _, deleted := l.Report.Purged[idOf(t)]; err == nil && !(o.Agent && (deleted || l.Hidden[t.ID])) {
 				if by := l.Report.Superseded[t.ID]; len(by) > 0 {
 					fail(fmt.Errorf("%s was corrected already, by %s: correct that record instead", t.ID[7:19], by[len(by)-1][7:19]))
 				}
@@ -382,4 +384,12 @@ func whenText(r *core.Record) string {
 		return t.Local().Format("2006-01-02 15:04") // same zone as -since and -until
 	}
 	return start
+}
+
+// idOf is the id of a record, or "" for none.
+func idOf(r *core.Record) string {
+	if r == nil {
+		return ""
+	}
+	return r.ID
 }

@@ -1,6 +1,6 @@
 # Upgrading
 
-Read this before you run a new build of `bean` on a log that you already have. It lists the changes that alter what an existing log shows. Records, ids and signatures never change. A new build reads the same files and can judge them differently.
+Read this before you run a new build of `bean` on a log that you already have. It lists the changes that alter what an existing log shows. A new build changes no record, id or signature. Only [a change of the format](#if-the-format-changes-before-10) could. A new build reads the same files and can judge them differently.
 
 ## Check a new build on copies of your log
 
@@ -44,7 +44,35 @@ A record that is carried forward can get a new id and a new signature. The relea
 
 ## Changes
 
-### Public pack discovery with bean-packs v0.2.0 and signed links in this checkout
+### 0.9.0
+
+The feature-complete beta. It is 0.8.13 with the fixes below. A log, a package and a key file from 0.8.13 need no change. From an earlier release, follow [0.8.13](#0813-2026-12-15).
+
+**What is fixed.**
+
+- `restore -export` of a frozen log left its files out, and then told you to run `bean migrate`. Now the files come back first. If you did this with an earlier release, keep the export and restore from it again.
+- A folder sync could bring back a deleted record that waits for `bean gc`. It then stayed in `objects/`, where the next sync copied it on. Now the next command that loads the log hides it again, and `gc` erases it. A damaged file in its place no longer stops `gc`, or puts the deleted photo into an export.
+- `bean add` that refused a record could still store its photo, encrypted. No record named the photo, and an export wrote it out. Now the record is checked first. An export counts such photos on the line `blobs that no record names`.
+- `bean add` signed text that is not UTF-8 with other characters in place of the bad bytes. Now it refuses the text. It also keeps `1_000`, `0x10p2` and a number with too many digits as text, and refuses them with a unit.
+- The review of `bean import` could differ from what bean then signed. A CSV column named `raw_value` stood in place of the number, and the CSV importer now refuses that name. The review now also shows each reading's time and note, and the types of the readings past the first 300. Below them it names every other field, such as a lab's comment. A text that could pass for a number, a unit or a flag stands in quotation marks.
+- An importer's first record keeps the file, and the review did not show it. Now it names each other field of that record. bean refuses one that also holds a value, a time, a note or a flag. It also refuses a reading that names a file, and a comparison from an importer.
+- `bean import` kept the file and then refused a line that it could not sign. Now it checks every line first. A process that an importer left behind could change a reading after the review. Now it cannot open that file.
+- `bean accept` showed only the text of a note. Now it shows the time of the note, and any other field that its writer signed.
+- `bean ls` and `check-bundle` left out the unit of a value that is text, such as `<0.5 mg/dL`. Now they show it.
+- `ls`, `share` and `check-bundle` showed some values that are not text or a number as a blank. Now they show them as written.
+- `-at` and `-since` refused a day whose midnight a clock change skips, as in Havana or Santiago. Now they take it.
+- A pipe in place of a file no longer holds `sync` or `import-export`. The `stats` tool answers for very large readings. An assistant no longer learns the full id of a deleted record or file from a short one.
+- A reference pack can no longer claim a reply or a bare `comparison` as a reading. A claim by a pack on record about a text is now marked as misstating the pack.
+
+**Update the delivery client.** Both peers need [`bean-deliver` v0.4.1](https://github.com/Conscious-Repository/bean-courier/tree/cmd/bean-deliver/v0.4.1/cmd/bean-deliver). Version 0.4.0 lets them choose separate inboxes and stores. Version 0.4.1 also finds older notices on a public inbox that gives only some at a time. Older clients ignore a local block.
+
+**What was shown before this release.** One person ran the [six checks](docs/plans/2026-12-20-two-person-trial.md#results-one-person-2026-12-31) in both roles, with made-up records. One round went through a third-party relay (`relay.nostr.com`) and Blossom store (`nostr.download`), with no server software of this project. No claim is made that their operators are independent of each other. Two people ran an earlier exchange on 2026-12-01, on the reference host only.
+
+**What was not shown.** Two people who each choose their own services. A check of the words by voice with hybrid addresses. A live upload to the open reference host, which is tested on loopback only. Whether `relay.nostr.com` refuses to show a reader's notices to others was not measured.
+
+The record format is still a draft. It locks at 1.0. The [promise above](#if-the-format-changes-before-10) holds until then.
+
+### Public pack discovery with bean-packs v0.2.0 and signed links (2026-12-15)
 
 **Refresh the rules for an assistant.** Copy rules 6 and 7 of [ONBOARDING.md](docs/ONBOARDING.md) again. You choose the relay, publisher and host separately. Saving an event requires its full ID and a separate request. [Install the reader](docs/EXTERNAL-PACKS.md#find-and-fetch-with-bean-packs) at `cmd/bean-packs/v0.2.0` for `browse` and `find -keep`.
 

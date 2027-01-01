@@ -40,7 +40,7 @@ echo 'export PATH="$PATH:$(go env GOPATH)/bin"' >> ~/.zshrc && source ~/.zshrc
 bean version
 ```
 
-Poppler provides `pdftotext`, which reads PDFs. `go install` puts `bean`, `bean-import-lab`, `bean-import-apple-health`, `bean-import-csv`, `bean-import-nhanes` and `bean-pack-nhanes` in `$(go env GOPATH)/bin`, or in `$GOBIN` if you set it. `bean version` should say `bean 0.8.9 (records v 0)` or later. An older version means another `bean` comes first on your `PATH`: `which -a bean` lists them. Go 1.21 or later downloads the Go that bean needs. `requires go >= 1.27.5` means that your Go is older and `GOTOOLCHAIN` is `local`. `invalid go version` means a Go older than 1.21. Then run `brew upgrade go`.
+Poppler provides `pdftotext`, which reads PDFs. `go install` puts `bean`, `bean-import-lab`, `bean-import-apple-health`, `bean-import-csv`, `bean-import-nhanes` and `bean-pack-nhanes` in `$(go env GOPATH)/bin`, or in `$GOBIN` if you set it. `bean version` should say `bean 0.9.0 (records v 0)` or later. An older version means another `bean` comes first on your `PATH`: `which -a bean` lists them. Go 1.21 or later downloads the Go that bean needs. `requires go >= 1.27.5` means that your Go is older and `GOTOOLCHAIN` is `local`. `invalid go version` means a Go older than 1.21. Then run `brew upgrade go`.
 
 ## 2. Create your log
 
@@ -87,14 +87,19 @@ bean reads the report and shows what it read, before it writes anything:
 
 ```
 Read from lab-result.pdf:
-  lab.wbc  5.5 x10E3/uL
-  lab.chloride  95 mmol/L  Low
-  lab.glucose  not performed
+  2026-03-02 08:15  lab.wbc  5.5 x10E3/uL
+  2026-03-02 08:15  lab.chloride  95 mmol/L  Low
+  2026-03-02 08:15  lab.glucose  not performed
   ...
+  These readings also hold:
+    context.panel, in 71: "CBC With Differential/Platelet", "Lipid Panel", and other values
+    context.performing_lab, in 71: "EXAMPLE LAB"
+    ...
+  The file is kept as lab.report, application/pdf.
 Save 71 readings and keep the file? [y/N]
 ```
 
-Compare each value, unit and flag with the PDF. The importer reads the PDF's text layout; you are the last check. Values show as printed (`1.190`, `3.0`). A test the lab did not perform shows `not performed`. Type `y` to save. Anything else writes nothing.
+Below the readings, bean names what else each record will hold, such as the panel, the lab and its comments. Compare each time, value, unit and flag with the PDF. The importer reads the PDF's text layout; you are the last check. Values show as printed (`1.190`, `3.0`). A test the lab did not perform shows `not performed`. Type `y` to save. Anything else writes nothing.
 
 Then:
 
@@ -171,7 +176,7 @@ Nothing is written until you add `-save`. Then each result is a record that you 
 - **A reader with no bean,** such as a doctor. `bean share -seal -out for-ana.bean <id>` writes one encrypted file that opens with six words, in a browser or with bean. Send the file over one channel and share the six words over another.
 - **Check versions first.** From 0.8.13, new addresses start with `age1pq1`. Both peers need that version or later. Keep old key files for older packages. See [UPGRADING.md](../UPGRADING.md) for the change of address.
 - **A peer who runs bean (manual exchange).** [FIRST-RUN.md](FIRST-RUN.md) walks two people through a sealed package, a signed reply, and a pack comparison with no six words read out. Protect your key file with a passphrase and type it only in a terminal that no assistant reads.
-- **A peer who runs bean (through a courier host).** Both need `bean-deliver` v0.3.0 or later, since version 0.2.0 refuses hybrid addresses and packages. Install `bean-deliver` from [bean-courier](https://github.com/Conscious-Repository/bean-courier) to send and receive sealed packages and replies over a shared relay and blob host. [FIRST-RUN.md](FIRST-RUN.md#or-send-through-a-courier-bean-deliver) covers this workflow. `bean-deliver card publish` can also put your delivery key and reader address on relays that you choose. It is public for good, and it never stands in for the call.
+- **A peer who runs bean (through a courier host).** Both need `bean-deliver` v0.4.1 or later. Version 0.4.0 can miss a notice on a full public inbox. Older ones do not read a notice that names a separate store, and ignore a block. Install `bean-deliver` from [bean-courier](https://github.com/Conscious-Repository/bean-courier) to send and receive sealed packages and replies over a shared relay and blob host. [FIRST-RUN.md](FIRST-RUN.md#or-send-through-a-courier-bean-deliver) covers this workflow. `bean-deliver card publish` can also put your delivery key and reader address on relays that you choose. It is public for good, and it never stands in for the call.
 
 The reader checks that each record is yours and unchanged. They cannot check that a value is true, or that you sent everything. [SHARE.md](SHARE.md) has the limits, and [examples/blood](../examples/blood/README.md) runs an import, a comparison with the survey's files and a share on a synthetic report.
 
@@ -258,7 +263,7 @@ bean -dir ~/health-restored restore -export ~/bean-export -nostr new
 ```
 
 1. The first run copies the records, shows what your old key signed, and stops with `bean: undecided: ...`, exit 1. That is expected: nothing is kept until you decide.
-2. If every record on the list is yours, run it again with `-seal-all`. A line `DELETES A RECORD NOT IN THIS FOLDER` is a deletion of your own: the record is gone, and its deletion stays. Type the 24 words and press Ctrl-D. They show on screen as you type: clear the scrollback afterwards (Cmd-K).
+2. If every record on the list is yours, run it again with `-seal-all`. A line `DELETES A RECORD NOT IN THIS FOLDER` is a deletion of your own: the record is gone, and its deletion stays. Type the 24 words and press Ctrl-D. Nothing shows as you type.
 3. bean rebuilds your keys, makes a new signing key, and imports the files: `imported <n> files from the export`.
 
 Check it:
@@ -270,7 +275,7 @@ bean -dir ~/health-restored blob get <stored as id> | shasum -a 256
 
 The hash matches your original. To use the restored log, point `BEAN_DIR` and your MCP config at `~/health-restored`. Never `bean init` for this: a new identity cannot read your export.
 
-Saved comparisons, the reference files you kept and the records of your shares are in the export like every record. A comparison with the survey's files can be checked from the export alone ([COMPARE.md](COMPARE.md)). A comparison with a reference pack also needs the pack. Your log names it and does not hold it, so keep that file with your export. The bundles and packages that you sent or received are outside your log: keep those yourself. A key file from `bean address` is outside your log too, and the 24 words do not bring it back. Without it, no package that was sealed to its address opens again. bean does not encrypt a key file, so keep it as any secret key is kept.
+Saved comparisons, the reference files you kept and the records of your shares are in the export like every record. A comparison with the survey's files can be checked from the export alone ([COMPARE.md](COMPARE.md)). A comparison with a reference pack also needs the pack. Your log names it and does not hold it, so keep that file with your export. The bundles and packages that you sent or received are outside your log: keep those yourself. A key file from `bean address` is outside your log too, and the 24 words do not bring it back. Without it, or without its passphrase, no package that was sealed to its address opens again. A key file made with `-plain`, or before 0.8.9, has no passphrase: keep it as any secret key is kept.
 
 ## Troubleshooting
 

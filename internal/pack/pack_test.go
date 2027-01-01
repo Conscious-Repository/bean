@@ -182,6 +182,12 @@ func TestRefuses(t *testing.T) {
 		"a measure that claims a share": func(top map[string]any) {
 			measure(top, "M2")["same"] = []any{map[string]any{"type": "share", "unit": "{record}"}}
 		},
+		"a measure that claims a reply": func(top map[string]any) {
+			measure(top, "M2")["same"] = []any{map[string]any{"type": "reply", "unit": "{note}"}}
+		},
+		"a measure that claims a bare comparison": func(top map[string]any) {
+			measure(top, "M2")["same"] = []any{map[string]any{"type": "comparison", "unit": "{percentile}"}}
+		},
 		"a measure that claims a comparison": func(top map[string]any) {
 			measure(top, "M2")["same"] = []any{map[string]any{"type": "comparison.percentile", "unit": "{percentile}"}}
 		},

@@ -59,14 +59,15 @@ It writes JSON lines to stdout ([SPEC.md](../SPEC.md) 9.2, partial records), the
  "context": {"test": "GLUCOSE", "report_sha256": "<hex of the file>"}}
 ```
 
-- A reading names the file by its SHA-256 in `context`, not in `blobs`, so that purging the file's record erases the file.
+- A reading names the file by its SHA-256 in `context`, not in `blobs`, so that purging the file's record erases the file. bean refuses a reading with `blobs` or `value.blob`, a ready-made `source.ref`, and one with the `source.ref_input` of the file. It also refuses a type `comparison` or under `comparison.`, and `context.migrated_imported`.
+- Before anything is written, bean checks every line as it would sign it, and one that it would refuse stops the import. The person sees each field that bean will sign. Two are not listed: `source.ref_input`, of which bean signs a keyed hash, and the SHA-256 of the file.
 - `source.ref_input` makes the import repeatable: the same file again adds nothing. Use the source's own id when it has one (`"id"`), else the reading itself (`"tuple"`).
 - Types come from [cmd/bean/vocabulary.md](../cmd/bean/vocabulary.md), or are the source's own, lowercased with `-` for spaces (`lab.bun-creatinine-ratio`).
 
 ## Rules
 
 1. **Refuse a reading that you cannot read for sure, never the file.** A wrong value in a health record is worse than none, so write no reading that you are not sure of. The file is still the person's. With `-blob`, write the first line, which keeps the file, and exit 0 with one line on stderr that says why nothing was read. That line shows no word of the file: put what you take from the file between quotation marks, and mask it. Without `-blob`, exit non-zero and write nothing: a person ran the importer by hand, and the reason may quote their file. A file that is not of your kind at all is refused: exit non-zero, and write nothing.
-2. **All the readings or none.** Stage your output; never write half of it. A report whose readings cannot all be read for sure gives the first line alone.
+2. **All the readings or none.** Stage your output; never write half of it. A report whose readings cannot all be read for sure gives the first line alone. That line holds the file and nothing else: no value, time, note or flag.
 3. **Keep the source's words.** The value as printed (`raw_value`), the test name as printed (`test`), the flag as printed. No interpretation, no unit conversion.
 4. **No identity in readings.** Names, birth dates, patient and account ids stay in the kept file, not in readings.
 5. **Bounded.** Limit input size, lines, records and output.

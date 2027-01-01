@@ -244,8 +244,8 @@ func note(r *core.Record, key, to string) (text, problem string) {
 }
 
 // oneTime reports a note that states one time: when it was written. Its
-// observed time is null, or lies in the minute of its imported time. So a
-// note cannot place itself at another point of the person's history.
+// observed time is null, or lies in the minute of its imported time. The
+// review of bean accept shows that time, which is the writer's word.
 func oneTime(r *core.Record) bool {
 	if r.Observed == nil {
 		return true

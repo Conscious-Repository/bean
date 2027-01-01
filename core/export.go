@@ -459,7 +459,9 @@ func (s *Store) ImportExportAll(dir string) (ImportResult, error) {
 		return res, err
 	}
 	defer unlock()
-	local, err := s.ReadLocal()
+	// The identity and its secret are enough. A frozen log restored from the
+	// words has no signing key, and its files come back all the same.
+	local, err := s.Identity()
 	if err != nil {
 		return res, err
 	}
@@ -477,8 +479,8 @@ func (s *Store) ImportExportAll(dir string) (ImportResult, error) {
 	if err != nil {
 		return res, err
 	}
-	if who != local.Identity {
-		return res, fmt.Errorf("export of identity %s, this log is %s", who, local.Identity)
+	if who != local {
+		return res, fmt.Errorf("export of identity %s, this log is %s", who, local)
 	}
 	blobEntries, err := exportEntries(dir, "blobs", true)
 	if err != nil {
@@ -635,6 +637,10 @@ func (m manifestTokens) more() bool {
 // "identity" string.
 func readManifestIdentity(root *os.Root) (string, error) {
 	bad := errors.New("bad field: manifest.json identity")
+	// A pipe never answers an open, so look before it is opened.
+	if info, err := root.Lstat("manifest.json"); err == nil && !info.Mode().IsRegular() {
+		return "", errors.New("bad path: manifest.json")
+	}
 	f, err := root.Open("manifest.json")
 	if err != nil {
 		return "", err

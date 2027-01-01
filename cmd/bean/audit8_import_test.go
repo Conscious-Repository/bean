@@ -92,7 +92,7 @@ func TestImportSignalsRemoveCopy(t *testing.T) {
 			}
 			deadline := time.Now().Add(5 * time.Second)
 			for {
-				if m, _ := filepath.Glob(filepath.Join(tmp, "bean-import-*", "out")); len(m) > 0 || time.Now().After(deadline) {
+				if m, _ := filepath.Glob(filepath.Join(tmp, "bean-import-*", "source")); len(m) > 0 || time.Now().After(deadline) {
 					break
 				}
 				time.Sleep(20 * time.Millisecond)

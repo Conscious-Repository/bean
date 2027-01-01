@@ -271,7 +271,7 @@ func ownType(typ string) bool {
 			return true
 		}
 	}
-	return typ == "share"
+	return typ == "share" || typ == "reply" || typ == "comparison"
 }
 
 func (r *reader) texts(v any, where string) []string {

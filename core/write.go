@@ -159,8 +159,9 @@ func ExactNumber(f float64) bool {
 // decimal; an importer refuses it, or keeps raw as text, rather than store a
 // number the source did not write. raw is at most 256 bytes, with an exponent
 // of at most 1000 either way, so the comparison is bounded.
+// raw must be a plain decimal: big.Rat also reads 141/2, 0x46 and 7_0.
 func SameDecimal(raw string, n float64) bool {
-	if len(raw) > 256 {
+	if len(raw) > 256 || strings.Trim(raw, "0123456789+-.eE") != "" || strings.ContainsAny(raw, "/_xXoObBpP") {
 		return false
 	}
 	if i := strings.IndexAny(raw, "eE"); i >= 0 {

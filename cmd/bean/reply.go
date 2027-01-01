@@ -536,7 +536,8 @@ func cmdAccept(s *core.Store, args []string) {
 		default:
 			take = append(take, n)
 		}
-		fmt.Printf("  about %s (%s)%s:\n    %q\n", safe(what), n.About[7:19], state, safe(n.Text))
+		fmt.Printf("  about %s (%s), written %s%s:\n    %q\n", safe(what), n.About[7:19], safe(n.Written), state, safe(n.Text))
+		noteFields(n).print(os.Stdout, "  This note also holds:")
 	}
 	if len(take) == 0 {
 		fmt.Println("Your log holds every note of this reply already, or you deleted it: nothing was taken.")
@@ -695,4 +696,41 @@ func cmdUnpair(s *core.Store, args []string) {
 		fmt.Println("unpaired", key)
 	}
 	fmt.Println("The records that these keys signed stay in your log, and show as an unpaired key's. To delete one: bean purge <id>.")
+}
+
+// noteFields gathers what a note says beside its text, the record that it
+// is about and the time that it was written. A note that bean reply wrote
+// says nothing more, but its writer can sign any field, and the log keeps it.
+func noteFields(n reply.Note) *otherFields {
+	o := newOtherFields("")
+	o.whole = true
+	r, err := partial(n.Bytes)
+	if err != nil {
+		return o // the check of the reply read it
+	}
+	for _, k := range []string{"v", "id", "sig", "kid", "author", "subject", "nonce", "type", "value"} {
+		delete(r, k)
+	}
+	times, source := object(r["times"]), object(r["source"])
+	delete(times, "imported")
+	if seen := object(times["observed"]); len(seen) == 2 && seen["precision"] == "minute" && len(n.Written) > 16 && seen["start"] == n.Written[:16]+":00Z" {
+		delete(times, "observed")
+	}
+	delete(source, "system")
+	if source["adapter"] == core.Adapter {
+		delete(source, "adapter")
+	}
+	if refs, _ := r["refs"].([]any); len(refs) == 1 {
+		ref := object(refs[0])
+		delete(ref, "rel")
+		delete(ref, "id")
+		r["refs"] = ref
+	}
+	for _, k := range []string{"times", "source", "refs"} {
+		if len(object(r[k])) == 0 {
+			delete(r, k)
+		}
+	}
+	o.add(r, false)
+	return o
 }

@@ -93,7 +93,7 @@ Then change places: Ana shares, and Ben answers.
 
 ## Or send through a courier (`bean-deliver`)
 
-**Both need `bean-deliver` v0.3.0 or later.** Version 0.2.0 refuses a hybrid address and a package sealed to it.
+**Both need `bean-deliver` v0.4.1 or later.** Version 0.4.0 can miss a notice on a full public inbox. Older ones do not read a notice that names a separate store.
 
 Instead of passing `.bean` files manually, two peers can route sealed packages and replies through any [bean-courier](https://github.com/Conscious-Repository/bean-courier) host using `bean-deliver`. `bean` stays offline; `bean-deliver` handles only sealed bytes and encrypted notices.
 
@@ -106,7 +106,7 @@ Instead of passing `.bean` files manually, two peers can route sealed packages a
 2. **One-time setup (both peers, at your own terminal):**
    - Read the courier operator's public statement before sending real health records.
    - Run `bean-deliver init` to create a passphrase-protected delivery key.
-   - Run `bean-deliver host` and paste the courier address from the operator at the hidden prompt.
+   - Run `bean-deliver host` and paste the courier address from the operator at the hidden prompt. With no private host, skip this. Then `send` and `receive` take `-inbox` and `-store`, as in [Use a signed inbox](https://github.com/Conscious-Repository/bean-courier/blob/main/cmd/bean-deliver/README.md#use-a-signed-inbox).
    - Run `bean-deliver me -address <your age1 address> -out me.contact` and exchange contact files.
    - In the voice call, also compare the first 16 digits of each delivery key, then pin each other: `bean-deliver contact add <name> <peer.contact>`.
 
@@ -115,7 +115,7 @@ Instead of passing `.bean` files manually, two peers can route sealed packages a
    - Run `bean-deliver send <name> <file> <share or reply id>`. Send that id to your peer out of band.
 
 4. **Receive and verify (at your own terminal):**
-   - Run `bean-deliver receive -out ~/inbox`.
+   - Run `mkdir -p ~/inbox`, then `bean-deliver receive -out ~/inbox`.
    - For a share, run the printed `bean check-bundle` line with your key file and the sender's share id.
    - For a reply, run `bean accept -key ~/keys/bean.key -signer "<their eight identity words>" -reply <their whole reply id> -label=<name> <file>`. `bean-deliver` v0.1.0 prints this line without `-signer` and `-reply`.
 

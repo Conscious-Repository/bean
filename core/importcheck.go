@@ -3,6 +3,7 @@ package core
 import (
 	"errors"
 	"fmt"
+	"strings"
 )
 
 // CheckPartial reports whether Append would refuse a partial record line
@@ -17,11 +18,24 @@ func (s *Store) CheckPartial(line []byte) error {
 	return err
 }
 
-// CheckImported is CheckPartial for a line of an importer that bean ran:
-// it also holds the line to what an importer may write (AppendImported).
-func (s *Store) CheckImported(line []byte) error {
-	_, _, err := s.signPartial(line, byImporter, false)
-	return err
+// ImportCheck returns a check of the lines of an importer that bean ran: it
+// completes and signs a line as Append would, checks the record, and writes
+// nothing. It reads the log once, so it can check every line of a long
+// export. n is the line's number, for the error.
+func (s *Store) ImportCheck() (func(line []byte, n int) error, error) {
+	unlock, err := s.lock()
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+	l, w, err := s.signer(byImporter, false)
+	if err != nil {
+		return nil, err
+	}
+	return func(line []byte, n int) error {
+		_, _, err := s.signLine(l, w, line, n)
+		return err
+	}, nil
 }
 
 // importable reports why a partial record is not one that an importer may
@@ -32,8 +46,15 @@ func (s *Store) CheckImported(line []byte) error {
 // nothing, corrects nothing by id or by ref, and pairs no key.
 func importable(obj map[string]any, identity string) error {
 	typ, _ := obj["type"].(string)
-	if IsCoreType(typ) || typ == "agent.pair" || typ == "share" || typ == "reply" {
+	if IsCoreType(typ) || typ == "agent.pair" || typ == "share" || typ == "reply" ||
+		typ == "comparison" || strings.HasPrefix(typ, "comparison.") {
 		return fmt.Errorf("an importer writes readings, not a record of type %q", typ)
+	}
+	// bean migrate alone says when a record came in before.
+	if ctx, _ := obj["context"].(map[string]any); ctx != nil {
+		if _, has := ctx["migrated_imported"]; has {
+			return errors.New("an importer's record carries no context.migrated_imported: bean writes it")
+		}
 	}
 	if subject, has := obj["subject"]; has && subject != identity {
 		return errors.New("an importer writes about the person of this log, and about nobody else")
@@ -47,6 +68,11 @@ func importable(obj map[string]any, identity string) error {
 	// the person passes with -corrections, after they saw it. A line that
 	// names the reading it replaces would pass without that.
 	if src, _ := obj["source"].(map[string]any); src != nil {
+		// A share leaves source.ref out of its review, since it is a keyed
+		// hash that bean made. A ready-made one could be any 32 bytes.
+		if src["ref"] != nil {
+			return errors.New("an importer's record carries no ready-made source.ref: bean makes it from source.ref_input")
+		}
 		if _, has := src["supersedes_ref"]; has {
 			return errors.New("an importer's record carries no source.supersedes_ref: a changed reading is a correction that you pass with -corrections")
 		}
@@ -72,28 +98,39 @@ func (s *Store) signPartial(line []byte, from origin, share bool) (string, []byt
 		return "", nil, err
 	}
 	defer unlock()
-	l, err := s.load(false)
+	l, w, err := s.signer(from, share)
 	if err != nil {
 		return "", nil, err
+	}
+	return s.signLine(l, w, line, 1)
+}
+
+// signer reads the log and the key that signs for it. The caller holds the
+// lock.
+func (s *Store) signer(from origin, share bool) (*Loaded, writer, error) {
+	l, err := s.load(false)
+	if err != nil {
+		return nil, writer{}, err
 	}
 	w, err := s.writerFor(l, false)
 	if err != nil {
-		return "", nil, err
-	}
-	if err := l.canWrite(w); err != nil {
-		return "", nil, err
+		return nil, writer{}, err
 	}
 	w.importer = from == byImporter
 	w.share = share
+	return l, w, l.canWrite(w)
+}
+
+func (s *Store) signLine(l *Loaded, w writer, line []byte, n int) (string, []byte, error) {
 	var key []byte
 	if w.secret != nil {
 		key = DedupeKey(w.secret)
 	}
-	obj, src, err := s.completePartial(w, line, key, 1)
+	obj, src, err := s.completePartial(w, line, key, n)
 	if err != nil {
 		return "", nil, err
 	}
-	if _, _, err := inputRef(src, "supersedes_ref", key, 1); err != nil {
+	if _, _, err := inputRef(src, "supersedes_ref", key, n); err != nil {
 		return "", nil, err
 	}
 	id, data, err := SignRecord(obj, w.signer)

@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -16,7 +17,7 @@ import (
 
 // Version is the version of this implementation, not of the record format
 // (records are v 0, SPEC 8.1).
-const Version = "0.8.13"
+const Version = "0.9.0"
 
 // Adapter is the source.adapter string the core writes on its own records.
 const Adapter = "bean@" + Version
@@ -66,7 +67,7 @@ func (s *Store) ReadLocal() (*Local, error) {
 		return nil, err
 	}
 	l := &Local{Identity: id}
-	sb, err := os.ReadFile(s.path(fileSecret))
+	sb, err := readLocalFile(s.path(fileSecret))
 	if err != nil {
 		return nil, err
 	}
@@ -74,7 +75,7 @@ func (s *Store) ReadLocal() (*Local, error) {
 	if err != nil || len(l.Secret) != 32 {
 		return nil, errors.New("bad field: local/identity-secret")
 	}
-	kb, err := os.ReadFile(s.path(fileSignKey))
+	kb, err := readLocalFile(s.path(fileSignKey))
 	if err != nil {
 		return nil, err
 	}
@@ -176,6 +177,11 @@ func (s *Store) Init(key NewKey) (string, []string, error) {
 	if _, err := writeIfAbsent(s.path(PathOf(id)), bytes, 0o600); err != nil {
 		return "", nil, err
 	}
+	// Empty until a file is kept. A backup copies objects/ and blobs/, and cp
+	// fails on a folder that is not there.
+	if err := os.MkdirAll(s.path("blobs"), 0o700); err != nil {
+		return "", nil, err
+	}
 	if err := writeFileAtomic(s.path(fileSecret), []byte(hex.EncodeToString(secret)+"\n"), 0o600); err != nil {
 		return "", nil, err
 	}
@@ -199,7 +205,7 @@ type Hold struct {
 
 func (s *Store) readHolds() (map[string]Hold, error) {
 	out := map[string]Hold{}
-	b, err := os.ReadFile(s.path(fileHolds))
+	b, err := readLocalFile(s.path(fileHolds))
 	if errors.Is(err, os.ErrNotExist) {
 		return out, nil
 	}
@@ -230,7 +236,7 @@ func (s *Store) writeHolds(h map[string]Hold) error {
 
 func (s *Store) readPurgedRefs() (map[string]bool, error) {
 	out := map[string]bool{}
-	f, err := os.Open(s.path(filePurgedRef))
+	f, err := openLocalFile(s.path(filePurgedRef))
 	if errors.Is(err, os.ErrNotExist) {
 		return out, nil
 	}
@@ -397,9 +403,87 @@ func (s *Store) load(full bool) (*Loaded, error) { return s.loadWith(full, false
 // restores, no cache. Sync reads its source this way.
 func (s *Store) loadReadOnly() (*Loaded, error) { return s.loadWith(false, true) }
 
+// readLocalFile reads a file of local/. A pipe there would hold the read for
+// good, so it is refused before it is opened.
+func readLocalFile(p string) ([]byte, error) {
+	f, err := openLocalFile(p)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return io.ReadAll(f)
+}
+
+func openLocalFile(p string) (*os.File, error) {
+	info, err := os.Stat(p)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, errors.New("bad path: not a plain file: " + p)
+	}
+	return os.Open(p)
+}
+
+// moveFile renames from to to. A rename of two hard links to one file does
+// nothing and reports no error, so then it removes from.
+func moveFile(from, to string) error {
+	a, err := os.Lstat(from)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	move := func() error { return os.Rename(from, to) }
+	if b, err := os.Lstat(to); err == nil && os.SameFile(a, b) {
+		move = func() error { return os.Remove(from) }
+	}
+	err = move()
+	if errors.Is(err, os.ErrNotExist) {
+		return nil // another process moved it first
+	}
+	return err
+}
+
+// hideAgain moves a deleted record out of objects/ when its hidden copy is
+// there too: a folder sync brought the file back. It moves the file over the
+// hidden copy and removes nothing, so another process that restores the
+// record at the same time loses no bytes. It leaves a damaged file, a link
+// or a pipe where it is: the hidden copy is the one that is read, and gc
+// erases both.
+func (s *Store) hideAgain() error {
+	entries, err := os.ReadDir(s.path(dirHidden))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	for _, e := range entries {
+		id := hiddenID(e)
+		if id == "" {
+			continue
+		}
+		p := s.path(PathOf(id))
+		info, err := os.Lstat(p)
+		if err != nil || !info.Mode().IsRegular() || info.Size() > MaxSuccessionSize {
+			continue // almost always: no such file
+		}
+		data, err := os.ReadFile(p)
+		if err != nil || CheckFile(PathOf(id), data).Err != nil {
+			continue
+		}
+		if err := moveFile(p, hiddenPath(s.Dir, id)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (s *Store) loadWith(full, readOnly bool) (*Loaded, error) {
 	if !readOnly {
 		removeStaleTemps(s.path(dirObjects), s.path(dirBlobs), s.path(dirLocal))
+		if err := s.hideAgain(); err != nil {
+			return nil, err
+		}
 	}
 	local, err := s.ReadLocal()
 	if err != nil && !errors.Is(err, ErrNotInitialized) && !errors.Is(err, os.ErrNotExist) {
@@ -518,7 +602,7 @@ func (s *Store) loadWith(full, readOnly bool) (*Loaded, error) {
 		if err := os.MkdirAll(filepath.Dir(s.path(PathOf(target))), 0o700); err != nil {
 			return nil, err
 		}
-		if err := os.Rename(hiddenPath(s.Dir, target), s.path(PathOf(target))); err != nil && !errors.Is(err, os.ErrNotExist) {
+		if err := moveFile(hiddenPath(s.Dir, target), s.path(PathOf(target))); err != nil {
 			return nil, err
 		}
 		delete(hidden, target)
@@ -695,8 +779,10 @@ func (s *Store) GC() (records, blobs int, err error) {
 		return 0, blobs, err
 	}
 	for _, t := range targets {
-		if err := os.Remove(hiddenPath(s.Dir, t)); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return records, blobs, err
+		for _, p := range []string{hiddenPath(s.Dir, t), s.path(PathOf(t))} {
+			if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
+				return records, blobs, err
+			}
 		}
 		for tid, o := range l.Holds {
 			if o.Target == t {

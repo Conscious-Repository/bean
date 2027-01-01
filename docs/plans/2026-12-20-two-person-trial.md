@@ -7,15 +7,15 @@
 - **Effort:** high
 - **Owns:** R1: this plan, docs/ROADMAP.md and docs/DECISIONS.md
 
-Build 6 of [decision 376](../DECISIONS.md). For 0.9, one person runs the [six release checks](../ROADMAP.md#now-toward-09) in both roles ([decision 387](../DECISIONS.md)).
+Build 6 of [decision 376](../DECISIONS.md). For 0.9, one person runs the [six release checks](../ROADMAP.md#now-release-09) in both roles ([decision 387](../DECISIONS.md)).
 Label those results solo. A run with two people follows the release and gates nothing in 0.9.
 Use made-up data throughout. No change to the protocol, no default operators and no need for a main Nostr identity.
 
 | Phase | Work | Check | Status |
 | --- | --- | --- | --- |
 | R1 | Rehearse both sides on one machine | Four exchanges on loopback and the named tests below | Local only |
-| R2 | Choose services and try them with disposable keys | Operator statements and observed results | Open |
-| R3 | One person in both roles, first across services, then wholly on third-party services | One private report, labelled solo, including failures | Open |
+| R2 | Choose services and try them with disposable keys | Operator statements and observed results | Done on 2026-12-31 for one relay and one store, in use |
+| R3 | One person in both roles, first across services, then wholly on third-party services | One report, labelled solo, including failures | [Done](#results-one-person-2026-12-31), with one gap |
 | R4 | After 0.9: two people repeat R3 | Both private reports, including failures | Not a gate |
 
 ## One person first
@@ -31,8 +31,8 @@ work=$(mktemp -d "$HOME/bean-trial.XXXXXXXX")
 cd "${work:?}"
 git clone https://github.com/Conscious-Repository/bean.git bean
 git clone https://github.com/Conscious-Repository/bean-courier.git courier
-git -C bean checkout --detach v0.8.13
-git -C courier checkout --detach cmd/bean-deliver/v0.4.0
+git -C bean checkout --detach v0.9.0
+git -C courier checkout --detach cmd/bean-deliver/v0.4.1
 mkdir bin
 go build -C bean -trimpath -o "$work/bin/" ./cmd/bean ./cmd/bean-import-csv
 go build -C courier -trimpath -o "$work/bin/bean-courier" .
@@ -82,7 +82,7 @@ For example, the owner's reply in round one would start with `bean-deliver -dir 
 The relay still sees the recipient key, your network address and timing. The sender's choice changes neither cards nor reader authentication.
 A refusal never grants permission to change modes or try another service.
 
-**Operator.** Follow [open host setup](https://github.com/Conscious-Repository/bean-courier/blob/cmd/bean-deliver/v0.4.0/docs/OPEN-HOST.md).
+**Operator.** Follow [open host setup](https://github.com/Conscious-Repository/bean-courier/blob/cmd/bean-deliver/v0.4.1/docs/OPEN-HOST.md).
 Keep the existing private service separate. Use `-readers-file`, start empty, and enroll only consenting delivery public keys.
 Publish the completed statement before use. Record the revision, binary SHA-256, TLS operator, limits, logging and retention as operator claims.
 Give only the owner the write line privately. Anyone holding it can upload repeatedly. The client also signs each upload.
@@ -97,7 +97,7 @@ Keep the observations separate from advertised features. Record a missing check 
   Use `card find` on both sides. The kind 19944 query has no author filter. Its upper time bound is five minutes ahead.
   Require matching EOSE. Reject a failed relay or 1,000 events, even with exit 0.
   Publish a test route. From the other side confirm the event and a replacement signed in a later second. Withdraw and check both views.
-- **Inbox.** Use the operator's agreed test session or witnessed results. Follow the [wire example](https://github.com/Conscious-Repository/bean-courier/blob/cmd/bean-deliver/v0.4.0/docs/OPEN-HOST.md#wire-examples) and [example frames](https://github.com/Conscious-Repository/bean-courier/blob/cmd/bean-deliver/v0.4.0/open_cross_test.go).
+- **Inbox.** Use the operator's agreed test session or witnessed results. Follow the [wire example](https://github.com/Conscious-Repository/bean-courier/blob/cmd/bean-deliver/v0.4.1/docs/OPEN-HOST.md#wire-examples) and [example frames](https://github.com/Conscious-Repository/bean-courier/blob/cmd/bean-deliver/v0.4.1/open_cross_test.go).
   Use only two controlled, hosted reader keys. For the reference host, enroll both consenting disposable readers and restart before the check.
   Check a signed kind 1059 event in the chosen mode. By default, require acceptance without sender AUTH.
   With disposable sender AUTH, require an immediate challenge. Sign kind 22242 once with a fresh key for that origin and challenge.
@@ -378,7 +378,7 @@ Either person can stop without the other. Stopping cannot recall a file or remov
   Inspect `bean-deliver -dir delivery list`, including unconfirmed uploads. Reconnect for the network steps.
 - Offer take-back before shutdown. For each upload use its original origin and the **bare file digest**.
   Run `bean-deliver -dir delivery take-back -store "${original_store:?}" "${digest:?}"`. Preserve keys on uncertainty. An outside store may remove other uploaders' copies too.
-  For interrupted sends see [recovery](https://github.com/Conscious-Repository/bean-courier/blob/cmd/bean-deliver/v0.4.0/cmd/bean-deliver/README.md#use-a-separate-store). Use the original round's file in place of the default inventory.
+  For interrupted sends see [recovery](https://github.com/Conscious-Repository/bean-courier/blob/cmd/bean-deliver/v0.4.1/cmd/bean-deliver/README.md#use-a-separate-store). Use the original round's file in place of the default inventory.
   This private command shows only the line number, digest and store. Never print the whole file. It contains deletion keys.
 
   ```sh
@@ -427,6 +427,40 @@ The `TestDisposable` cases cover per-send choice, key separation, rejected hands
 `TestRouteRefusal` also checks failed reader AUTH with no fallback. `TestSendRefusesAClassicalPackageForAHybridPin` checks an existing pin.
 Inspect `TestRouteSend`, `TestStoreMixed`, `TestStoreRecovery` and `TestStoreDelete` for what remains to retry.
 `TestRequests` and `TestBlockDelivery` count store traffic locally. `TestOpenInbox` covers the reference implementation only.
+
+## Results: one person, 2026-12-31
+
+**Solo.** One operator ran both roles on one machine, through a script that typed at each program's terminal. The script read the words of one role to the other. No voice check took place. All records were made up, and each round used new keys.
+
+| | |
+| --- | --- |
+| Builds | bean 0.9.0 from the release branch. The rounds ran three times that day: on the Go code of 0.8.13, on commit `64b6987`, and on commit `c622711` after the audit. The last run used the code of `bean-deliver` v0.4.1. `bean-packs` v0.2.0. Go 1.27.5 on macOS |
+| Card relay | `wss://nos.lol` |
+| Outside inbox and store | `wss://relay.nostr.com` and `https://nostr.download` |
+| Reference inbox | An open `bean-courier` that serves every key |
+| Sender AUTH | None, the default |
+
+| Check | Result |
+| --- | --- |
+| Reference path | Passed. A pack was found through one relay, fetched and checked by its digest. The offline comparison gave 64.4 from 346 values. The share, the signed reply and one later share under a permission arrived. |
+| Different couriers | Passed. The owner received on the reference inbox and the guest on the outside one. A send with no card failed and uploaded nothing. The same send worked after the card. |
+| Independent stack | Passed. A share and a signed reply used outside services only. |
+| Recipient control | Passed. A request showed with no fetch. An unknown key, a blocked pin and an unapproved store each left no file. |
+| Encryption migration | Passed in the [controlled checks](#controlled-checks). Each live share and reply says `mlkem768x25519`. |
+| Failure handling | Passed in the controlled checks. |
+
+All controlled checks passed with no skip. They include the four exchanges on loopback and the package of 0.8.12.
+
+**Failures and stops.**
+- The first try of round one stopped at `block add`. The script typed the key where the program asks for the passphrase. The file was taken back, and the round began again with new keys.
+- Three of four public stores refused the upload in an earlier trial that day. They answered 400, 401 and 415. Nothing was sent.
+- One of six public relays gave no answer after the reader signed in.
+
+**The gap.** Both roles uploaded to the outside store. No live upload went to the open reference host, since that needs its write line. The test `open_host` covers it on loopback.
+
+**Not measured.** The sender and reader checks of the relay with ordinary protocol clients, as [Compatibility](#before-going-live) asks. So a claim about how that relay treats other readers has no ground here.
+
+**Cleanup.** Every file was taken back, and each store answer was positive. Each test card was replaced by an empty one. Copies can remain.
 
 ## Private worksheet
 

@@ -97,7 +97,7 @@ Here `$address` holds the complete address you received. The example shortens it
 
 For a key file with a passphrase, bean says the lines that differ in other words. The key is the file and its passphrase. A lost passphrase is a lost key. Whoever copies the file can guess the passphrase with no limit. A program that runs as you needs the passphrase too. `bean address -out` then says to write the address and its words down now: to show them again takes the passphrase.
 
-**A key file with a passphrase.**
+### A key file with a passphrase
 
 - **The format is what `age -p` makes of a plain key file:** an age file, not in armor, with exactly one stanza, `-> scrypt`. Its payload is the plain key file. bean invents no cipher.
 - **So you can leave with it.** `age -d -i <key file>` reads it and asks for the passphrase. `age -d <key file>` gives the plain file back. `tools/second/unseal.py -key` reads a classical key only.
