@@ -47,7 +47,7 @@ func (s *Store) ImportCheck() (func(line []byte, n int) error, error) {
 func importable(obj map[string]any, identity string) error {
 	typ, _ := obj["type"].(string)
 	if IsCoreType(typ) || typ == "agent.pair" || typ == "share" || typ == "reply" ||
-		strings.HasPrefix(typ, "comparison.") {
+		typ == "comparison" || strings.HasPrefix(typ, "comparison.") {
 		return fmt.Errorf("an importer writes readings, not a record of type %q", typ)
 	}
 	// bean migrate alone says when a record came in before.

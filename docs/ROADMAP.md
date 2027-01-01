@@ -32,7 +32,7 @@ The [hybrid plan](plans/2026-12-14-hybrid-encryption.md) was build 1. Two test p
 | 6 | The trial of the release evidence, and its failures. | [Trial guide](plans/2026-12-20-two-person-trial.md) | One person runs both roles (DECISIONS 387). The guide checks public store replies, read-back and an optional fresh sender key for an outside inbox. Both live rounds and the six checks passed on 2026-12-31. |
 | 7 | Last, the reuse of a Nostr identity: the main identity signs one pointer to a separate delivery key. No test needs it. | not written | |
 
-Cut with no test failing: a remote signer (NIP-46), an invitation or a QR code, and publishing kind 10050. A pin records how it was checked: by voice, or by an entered key. A pin of a key alone never prints "verified".
+Cut with no test failing: a remote signer (NIP-46), an invitation or a QR code, and publishing kind 10050. So is a pin of an entered key that nobody checked by voice: every pin needs the eight words from a call.
 
 **The release evidence (DECISIONS 376 (g), 387).** Made-up records, one person in both roles, and the versions, settings, results and failures on record. [All six passed on 2026-12-31](plans/2026-12-20-two-person-trial.md#results-one-person-2026-12-31), with one gap: no live upload to the open reference host. How the outside relay treats other readers was not measured.
 
@@ -45,7 +45,7 @@ Cut with no test failing: a remote signer (NIP-46), an invitation or a QR code, 
 | Encryption migration | An old package reads. New shares and replies are hybrid. Each classical send asks again. A hybrid contact never goes back silently. |
 | Failure handling | A missing protection, a lost blob, a refused upload, a changed key, a wrong digest, and no delete. |
 
-The owner role receives on the reference host, and the guest role on the third-party stack. One more run stays wholly inside that stack. The notes of 0.9 may claim a round trip through a named third-party relay and Blossom store. They say that one person ran both roles. They never claim that the operators are independent. Of a key-only pin they say: this key signed this address, heard from a named relay at a named time.
+The owner role receives on the reference host, and the guest role on the third-party stack. One more run stays wholly inside that stack. The notes of 0.9 may claim a round trip through a named third-party relay and Blossom store. They say that one person ran both roles. They never claim that the operators are independent.
 
 **Waits for the review of 1.0.** Forward secrecy, signatures that resist a quantum computer, and the move of old signatures. **Deferred:** a publisher of personal packs, and a port to a home server.
 
@@ -104,7 +104,7 @@ The local trial also covered two publishers of one file and a separate Blossom m
 - **Four pack labels came in one day** (`pack/1` to `pack/4`, DECISIONS 346). Each names one added rule, and a later label takes the rules before it. Is that one format with optional parts, or a label for each rule? Each rule is written three times: in bean, in `tools/pack/check.py` and in `tools/compare/reproduce.py`.
 - **Nostr kind 29944 is not registered,** but the validity rules use it. Register it, or accept the risk in writing?
 - **P-256 lets a hardware signer use random nonces,** and no device exists yet. A weak random source can leak the key. Should P-256 stay out of the lock until a real device signs?
-- **A stolen Nostr key could swap the address of every peer** who finds addresses on Nostr. Does an address from Nostr still need a check by voice once, and again when it changes? For a card of the delivery key: yes, and yes (DECISIONS 375). A pin may also record an entered key, not checked by voice, and says so at each send and receive (DECISIONS 376).
+- **A stolen Nostr key could swap the address of every peer** who finds addresses on Nostr. Does an address from Nostr still need a check by voice once, and again when it changes? For a card of the delivery key: yes, and yes (DECISIONS 375). A pin of an entered key, not checked by voice, is not built (DECISIONS 376).
 - **A deletion stays only on the copy where it was made** (`local/purged-refs.jsonl`). Should a deletion travel with the log?
 - **A saved comparison can carry another time than its reading,** and no check refuses it. The made-up pool on record holds such a claim. Must a claim's time be its reading's (DECISIONS 347)?
 - **bean keeps one of two comparisons that state the same, under the lowest id.** The record around a claim is not in that test. So a copy with another source could be the one that stays. Should the test read the whole record?

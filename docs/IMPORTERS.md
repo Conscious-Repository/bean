@@ -59,7 +59,7 @@ It writes JSON lines to stdout ([SPEC.md](../SPEC.md) 9.2, partial records), the
  "context": {"test": "GLUCOSE", "report_sha256": "<hex of the file>"}}
 ```
 
-- A reading names the file by its SHA-256 in `context`, not in `blobs`, so that purging the file's record erases the file. bean refuses a reading with `blobs` or `value.blob`, a ready-made `source.ref`, one with the `source.ref_input` of the file, a type under `comparison.`, and `context.migrated_imported`.
+- A reading names the file by its SHA-256 in `context`, not in `blobs`, so that purging the file's record erases the file. bean refuses a reading with `blobs` or `value.blob`, a ready-made `source.ref`, one with the `source.ref_input` of the file, a type `comparison` or under `comparison.`, and `context.migrated_imported`.
 - Before anything is written, bean checks every line as it would sign it, and one that it would refuse stops the import. The person sees each field that bean will sign. Two are not listed: `source.ref_input`, of which bean signs a keyed hash, and the SHA-256 of the file.
 - `source.ref_input` makes the import repeatable: the same file again adds nothing. Use the source's own id when it has one (`"id"`), else the reading itself (`"tuple"`).
 - Types come from [cmd/bean/vocabulary.md](../cmd/bean/vocabulary.md), or are the source's own, lowercased with `-` for spaces (`lab.bun-creatinine-ratio`).

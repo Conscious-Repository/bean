@@ -172,6 +172,7 @@ func TestImportRefusesReadingsThatSayMore(t *testing.T) {
 		"the ref of the file":      {fmt.Sprintf(reading, "weight", `"n":70`, "file", ""), "ref_input of the file"},
 		"no record":                {`{"type":"weight","type":"weight"}`, "not a record"},
 		"a comparison":             {fmt.Sprintf(reading, "comparison.nhanes", `"n":99`, "r1", ""), "an importer writes readings"},
+		"a bare comparison":        {fmt.Sprintf(reading, "comparison", `"n":99`, "r1", ""), "an importer writes readings"},
 		"an old entry time":        {fmt.Sprintf(reading, "weight", `"n":70`, "r1", `,"context":{"migrated_imported":"2010-01-01T00:00:00Z"}`), "migrated_imported"},
 	} {
 		out, ok := importEvil(t, dir, f, file+"'\necho '"+tc[0])

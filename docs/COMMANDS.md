@@ -10,7 +10,7 @@ bean [-dir <folder>] <command> [arguments]
 
 - `-dir` is the log folder. If you do not give it, `bean` uses `$BEAN_DIR`, then the current folder. An empty `-dir` is an error of use, and `$BEAN_DIR` does not count then.
 - Most flags that take a value refuse an empty one, as from a shell variable that is not set: exit 2. `-note` takes an empty value. [UPGRADING.md](../UPGRADING.md) lists the flags.
-- Flags can come before or after the arguments of `add`, `ls`, `compare`, `share`, `agent` and `migrate`. `import` takes `-yes` and `-corrections` anywhere. For other commands, put flags first.
+- Flags can come before or after the arguments of `add`, `ls`, `compare`, `share`, `agent`, `migrate` and `purge`. `import` takes `-yes` and `-corrections` anywhere. For other commands, put flags first.
 - An **id** is `sha256:` and 64 hex digits. Commands that take an id also take its first 6 or more hex digits, if no other record starts with them.
 - A **time** is RFC 3339 (`2026-10-28T13:00:00-05:00`), `YYYY-MM-DD HH:MM`, or `YYYY-MM-DD`. The last two use your local time zone.
 - Output goes to stdout. Errors go to stderr and start with `bean:`.
