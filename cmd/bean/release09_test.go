@@ -273,6 +273,7 @@ func TestImportRefusesOddForms(t *testing.T) {
 		"a version":           odd(`"type"`, `"v":0,"type"`),
 		"someone else":        odd(`"type"`, `"subject":"other","type"`),
 		"a padded line":       odd(`{"type"`, "{'\"$(printf '%1050000s' '')\"'\"type\""),
+		"a long blank line":   "'\"$(printf '%1050000s' '')\"'",
 		"an odd ref_input":    odd(`["bean/v0/ref","id","evil","r",0]`, `{"a":1}`),
 	} {
 		out, ok := importEvil(t, dir, f, file+"'\necho '"+good+"'\necho '"+line)

@@ -92,11 +92,11 @@ func reviewReadings(w io.Writer, archive map[string]any, digest string, check fu
 	}
 	for {
 		line, err := rd.ReadBytes('\n')
+		if len(line) > core.MaxRecordSize { // Append reads no longer line, a blank one too
+			return n, fmt.Errorf("reading %d of the importer is longer than %d bytes", n+1, core.MaxRecordSize)
+		}
 		if len(bytes.TrimSpace(line)) > 0 {
 			n++
-			if len(line) > core.MaxRecordSize { // Append reads no longer line
-				return n, fmt.Errorf("reading %d of the importer is longer than %d bytes", n, core.MaxRecordSize)
-			}
 			r, perr := partial(line)
 			if perr != nil {
 				return n, fmt.Errorf("reading %d of the importer is not a record: %w", n, perr)
