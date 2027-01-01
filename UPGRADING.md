@@ -56,7 +56,7 @@ The feature-complete beta. It is 0.8.13 with the fixes below. A log, a package a
 - `bean add` signed text that is not UTF-8 with other characters in place of the bad bytes. Now it refuses the text. It also keeps `1_000`, `0x10p2` and a number with too many digits as text, and refuses them with a unit.
 - The review of `bean import` could differ from what bean then signed. A CSV column named `raw_value` stood in place of the number, and the CSV importer now refuses that name. The review now also shows each reading's time and note, and the types of the readings past the first 300. Below them it names every other field, such as a lab's comment. A text that could pass for a number, a unit or a flag stands in quotation marks.
 - An importer's first record keeps the file, and the review did not show it. Now it names each other field of that record. bean refuses one that also holds a value, a time, a note or a flag. It also refuses a reading that names a file, and a comparison from an importer.
-- `bean import` kept the file and then refused a line that it could not sign. Now it checks every line first.
+- `bean import` kept the file and then refused a line that it could not sign. Now it checks every line first. A process that an importer left behind could change a reading after the review. Now it cannot open that file.
 - `bean accept` showed only the text of a note. Now it shows the time of the note, and any other field that its writer signed.
 - `bean ls` and `check-bundle` left out the unit of a value that is text, such as `<0.5 mg/dL`. Now they show it.
 - `ls`, `share` and `check-bundle` showed some values that are not text or a number as a blank. Now they show them as written.

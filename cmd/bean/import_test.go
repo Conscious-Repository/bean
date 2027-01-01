@@ -520,7 +520,7 @@ func TestCLIImportSignalRemovesSnapshot(t *testing.T) {
 			}
 			deadline := time.Now().Add(5 * time.Second)
 			for {
-				if m, _ := filepath.Glob(filepath.Join(tmp, "bean-import-*", "out")); len(m) > 0 || time.Now().After(deadline) {
+				if m, _ := filepath.Glob(filepath.Join(tmp, "bean-import-*", "source")); len(m) > 0 || time.Now().After(deadline) {
 					break
 				}
 				time.Sleep(20 * time.Millisecond)
@@ -549,8 +549,16 @@ func TestImporterOutputCapped(t *testing.T) {
 	if _, _, err := runImporter(bin, "sha256:"+strings.Repeat("0", 64), nil, "x", dir); err == nil || !strings.Contains(err.Error(), "more than") {
 		t.Errorf("err %v", err)
 	}
-	if info, err := os.Stat(filepath.Join(dir, "out")); err != nil || info.Size() > 1<<20 {
-		t.Errorf("spool: %v %v", info, err)
+	if left, err := os.ReadDir(dir); err != nil || len(left) > 0 {
+		t.Errorf("the output has a name: %v %v", left, err)
+	}
+	var b strings.Builder
+	c := &capped{w: &b, left: 3}
+	if n, err := c.Write([]byte("abc")); n != 3 || err != nil {
+		t.Errorf("within the cap: %d %v", n, err)
+	}
+	if _, err := c.Write([]byte("d")); err == nil || !c.over || b.String() != "abc" {
+		t.Errorf("past the cap: %v %q", err, b.String())
 	}
 }
 

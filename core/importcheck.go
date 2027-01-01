@@ -68,6 +68,11 @@ func importable(obj map[string]any, identity string) error {
 	// the person passes with -corrections, after they saw it. A line that
 	// names the reading it replaces would pass without that.
 	if src, _ := obj["source"].(map[string]any); src != nil {
+		// A share leaves source.ref out of its review, since it is a keyed
+		// hash that bean made. A ready-made one could be any 32 bytes.
+		if src["ref"] != nil {
+			return errors.New("an importer's record carries no ready-made source.ref: bean makes it from source.ref_input")
+		}
 		if _, has := src["supersedes_ref"]; has {
 			return errors.New("an importer's record carries no source.supersedes_ref: a changed reading is a correction that you pass with -corrections")
 		}

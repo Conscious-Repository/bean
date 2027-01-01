@@ -403,11 +403,18 @@ func snapshot(src, dst string) ([]byte, error) {
 }
 
 // runImporter runs the importer with its temporary files in dir, writes its
-// output to a private file in dir, at most maxImporterOutput bytes, and
+// output to a private file with no name, at most maxImporterOutput bytes, and
 // returns that file at its start and the last line it wrote to stderr.
 func runImporter(bin, blob string, args []string, file, dir string) (*os.File, string, error) {
 	f, err := os.OpenFile(filepath.Join(dir, "out"), os.O_RDWR|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
+		return nil, "", err
+	}
+	// bean reads this file twice: for the review, and to sign. So it has no
+	// name by the time the importer runs, and no process that the importer
+	// leaves behind can open it and change a reading after the person saw it.
+	if err := os.Remove(f.Name()); err != nil {
+		f.Close()
 		return nil, "", err
 	}
 	cmd := exec.Command(bin, append(append([]string{"-blob", blob}, args...), file)...)

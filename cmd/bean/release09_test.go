@@ -269,6 +269,7 @@ func TestImportRefusesOddForms(t *testing.T) {
 		"no precision":        odd(`,"precision":"day"`, ""),
 		"an odd precision":    odd(`"day"`, `"hidden words"`),
 		"a list of precision": odd(`"day"`, `["day"]`),
+		"a ready-made ref":    odd(`"ref_input":["bean/v0/ref","id","evil","r",0]`, `"ref":"hmac-sha256:`+strings.Repeat("a", 64)+`"`),
 		"a version":           odd(`"type"`, `"v":0,"type"`),
 		"someone else":        odd(`"type"`, `"subject":"other","type"`),
 		"a padded line":       odd(`{"type"`, "{'\"$(printf '%1050000s' '')\"'\"type\""),
@@ -334,6 +335,52 @@ func TestAcceptShowsEveryFieldOfANote(t *testing.T) {
 		noteFields(n).print(&b, "H")
 		if got := strings.TrimSpace(strings.TrimPrefix(b.String(), "H\n")); got != tc[1] {
 			t.Errorf("%s: %q, want %q", old, got, tc[1])
+		}
+	}
+}
+
+// A process that the importer leaves behind finds no file to change between
+// the review and the signing.
+func TestImporterCannotReachItsOutput(t *testing.T) {
+	bin := filepath.Join(t.TempDir(), "bean-import-evil")
+	if err := os.WriteFile(bin, []byte("#!/bin/sh\necho one\nls -a \"$TMPDIR\" >&2\nls -a \"$TMPDIR\" | tr '\\n' ' ' >&2\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	out, seen, err := runImporter(bin, "b", nil, "f", dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer out.Close()
+	if line, err := bufio.NewReader(out).ReadString('\n'); err != nil || line != "one\n" {
+		t.Errorf("%q %v", line, err)
+	}
+	if seen != ". .." {
+		t.Errorf("the importer finds %q", seen)
+	}
+}
+
+func TestReviewShowsTheWholeTime(t *testing.T) {
+	zone := time.Local
+	time.Local = time.FixedZone("", -5*3600)
+	defer func() { time.Local = zone }()
+	for in, want := range map[string]string{
+		`"2026-01-05T08:00:00Z","precision":"minute"`:         "2026-01-05 03:00",
+		`"2026-01-05T08:00:07Z","precision":"minute"`:         "2026-01-05T08:00:07Z",
+		`"2026-01-05T08:00:07Z","precision":"second"`:         "2026-01-05 03:00:07",
+		`"2026-01-05T08:00:07.5Z","precision":"second"`:       "2026-01-05T08:00:07.5Z",
+		`"2026-01-05T08:00:07+23:59","precision":"second"`:    "2026-01-05T08:00:07+23:59",
+		`"2026-01-05T08:00:00Z","precision":"hour"`:           "2026-01-05T08:00:00Z",
+		`"2026-01-05T08:00:00.25Z","precision":"millisecond"`: "2026-01-05T08:00:00.25Z",
+		`"2026-01-05T00:00:00-13:59","precision":"day"`:       "2026-01-05T00:00:00-13:59",
+		`"2026-01-05T00:00:00+12:45","precision":"day"`:       "2026-01-05",
+	} {
+		v, err := partial([]byte(`{"start":` + in + "}"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := reviewWhen(v); got != want {
+			t.Errorf("%s: %s, want %s", in, got, want)
 		}
 	}
 }

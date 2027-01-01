@@ -203,8 +203,15 @@ func reviewLine(r map[string]any) string {
 }
 
 // wholeDay is a time that a day, a month or a year stands for in full:
-// midnight, in an offset that some place has.
-var wholeDay = regexp.MustCompile(`T00:00:00(\.0+)?(Z|[+-](0\d|1[0-3]):[0-5]\d|[+-]14:00)$`)
+// midnight, in an offset that some place has. wholeMinute and wholeSecond
+// are the same for a minute and a second.
+const placeOffset = `(Z|[+-](0\d|1[01]):[0-5]\d|-12:00|\+1[23]:[0-5]\d|\+14:00)$`
+
+var (
+	wholeDay    = regexp.MustCompile(`T00:00:00(\.0+)?` + placeOffset)
+	wholeMinute = regexp.MustCompile(`:00(\.0+)?` + placeOffset)
+	wholeSecond = regexp.MustCompile(`:\d\d(\.0+)?` + placeOffset)
+)
 
 // reviewWhen is the time as ls shows it. A start that says more than its
 // precision shows whole, and so does the end of an interval.
@@ -218,6 +225,21 @@ func reviewWhen(v any) string {
 	precision, _ := observed["precision"].(string)
 	first := map[string]string{"year": "-01-01T", "month": "-01T", "day": "T"}[precision]
 	if first != "" && (!wholeDay.MatchString(start) || !strings.HasPrefix(start[len(when):], first)) {
+		when = start
+	}
+	switch precision {
+	case "year", "month", "day":
+	case "minute":
+		if !wholeMinute.MatchString(start) {
+			when = start
+		}
+	case "second":
+		if t, ok := core.ParseTime(start); ok && wholeSecond.MatchString(start) {
+			when = t.Local().Format("2006-01-02 15:04:05")
+		} else {
+			when = start
+		}
+	default: // an hour, a millisecond: the precision shows below the list
 		when = start
 	}
 	if end, ok := observed["end"].(string); ok {
@@ -291,8 +313,10 @@ func (o *otherFields) add(r map[string]any, shown bool) {
 			return !o.whole
 		case "times.observed", "source.ref":
 			return v == nil // no time and no name, which a record says so
-		case "value", "times.observed.start", "times.observed.end", "times.observed.precision":
+		case "value", "times.observed.start", "times.observed.end":
 			return shown
+		case "times.observed.precision":
+			return shown && v != "hour" && v != "millisecond" // the time shows the others
 		case "context.flag", "context.note":
 			return shown && text && v != ""
 		case "context.sha256", "context.file_sha256", "context.report_sha256":
