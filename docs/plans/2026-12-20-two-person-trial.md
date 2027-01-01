@@ -7,7 +7,7 @@
 - **Effort:** high
 - **Owns:** R1: this plan, docs/ROADMAP.md and docs/DECISIONS.md
 
-Build 6 of [decision 376](../DECISIONS.md). For 0.9, one person runs the [six release checks](../ROADMAP.md#now-release-09) in both roles ([decision 387](../DECISIONS.md)).
+Build 6 of [decision 376](../DECISIONS.md). For 0.9, one person runs the [six release checks](../ROADMAP.md#09-released) in both roles ([decision 387](../DECISIONS.md)).
 Label those results solo. A run with two people follows the release and gates nothing in 0.9.
 Use made-up data throughout. No change to the protocol, no default operators and no need for a main Nostr identity.
 
