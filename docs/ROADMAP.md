@@ -23,7 +23,7 @@ Two programs of [`bean-courier`](https://github.com/Conscious-Repository/bean-co
 
 The [hybrid plan](plans/2026-12-14-hybrid-encryption.md) was build 1. Two test peers exchanged a sealed share and a signed reply on loopback.
 
-**The builds, in order (DECISIONS 376 (j)).** Builds 2 to 6 are done and released in 0.9.0: the named store, the signed route, requests and blocks, the open host, and the trial of the release evidence. Their rows left this table on 2027-01-01; their plans stay in [plans/](plans/) and in bean-courier's, and the work is in the git history. Build 7 follows 0.9. Each build gets its own design and review. A build that has a design gets a plan in [plans/](plans/), and its row names it (DECISIONS 377). A person or an assistant can run a plan, one phase at a time.
+**The builds, in order (DECISIONS 376 (j)).** Builds 2 to 6 are done and released in 0.9.0. They are the named store, the signed route, requests and blocks, the open host, and the trial of the release evidence. Their rows left this table on 2027-01-01. Their plans stay in [plans/](plans/) and in bean-courier's, and the work is in the git history. Build 7 follows 0.9. Each build gets its own design and review. A build that has a design gets a plan in [plans/](plans/), and its row names it (DECISIONS 377). A person or an assistant can run a plan, one phase at a time.
 
 | # | Bet | Plan | Why now |
 |---|---|---|---|
