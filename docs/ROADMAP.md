@@ -23,15 +23,10 @@ Two programs of [`bean-courier`](https://github.com/Conscious-Repository/bean-co
 
 The [hybrid plan](plans/2026-12-14-hybrid-encryption.md) was build 1. Two test peers exchanged a sealed share and a signed reply on loopback.
 
-**The builds, in order (DECISIONS 376 (j)).** Builds 2 to 6 are done. Build 7 follows 0.9. Each build gets its own design and review. A build that has a design gets a plan in [plans/](plans/), and its row names it (DECISIONS 377). A person or an assistant can run a plan, one phase at a time.
+**The builds, in order (DECISIONS 376 (j)).** Builds 2 to 6 are done and released in 0.9.0: the named store, the signed route, requests and blocks, the open host, and the trial of the release evidence. Their rows left this table on 2027-01-01; their plans stay in [plans/](plans/) and in bean-courier's, and the work is in the git history. Build 7 follows 0.9. Each build gets its own design and review. A build that has a design gets a plan in [plans/](plans/), and its row names it (DECISIONS 377). A person or an assistant can run a plan, one phase at a time.
 
 | # | Bet | Plan | Why now |
 |---|---|---|---|
-| 2 | Name the store in a sealed notice and fetch from it. | [Courier plan](https://github.com/Conscious-Repository/bean-courier/blob/ca5e3778ea84828b5bd6101b1c906742d9e113f9/docs/plans/2026-12-16-named-store.md) | The sender chooses a writable store. The reader approves its exact origin. Build 3 then lets each reader choose an inbox. |
-| 3 | Put the receiving relay on the signed card. | [Courier plan](https://github.com/Conscious-Repository/bean-courier/blob/64cd1de844a7b967ebcb3a0cbd83911daf86cd80/docs/plans/2026-12-17-signed-route.md) | Each reader can choose a different inbox. The sender checks the signed route against the pin and an independent relay choice. |
-| 4 | A list of requests and a block list. | [Courier plan](https://github.com/Conscious-Repository/bean-courier/blob/fa549d43a56dde764ed6dfba0c0ddbac4e589caf/docs/plans/2026-12-17-requests-and-blocks.md) | The reader can inspect unpinned sender keys without fetching packages. A block wins over a pin in that folder. Older readers ignore blocks. |
-| 5 | An open mode of the reference host, beside the closed mode of today, with a new public statement. | [Courier plan](https://github.com/Conscious-Repository/bean-courier/blob/da608b6e639fba4a94386d79f8a6e9c931572381/docs/plans/2026-12-20-open-host.md) | Live since 2026-12-22, and open to any key since 2026-12-31. Anyone can submit notices. Only the reader of a notice can request it, after AUTH. Files are public by hash. Uploads need separate permission. |
-| 6 | The trial of the release evidence, and its failures. | [Trial guide](plans/2026-12-20-two-person-trial.md) | One person runs both roles (DECISIONS 387). The guide checks public store replies, read-back and an optional fresh sender key for an outside inbox. Both live rounds and the six checks passed on 2026-12-31. |
 | 7 | Last, the reuse of a Nostr identity: the main identity signs one pointer to a separate delivery key. No test needs it. | not written | |
 
 Cut with no test failing: a remote signer (NIP-46), an invitation or a QR code, and publishing kind 10050. So is a pin of an entered key that nobody checked by voice: every pin needs the eight words from a call.
